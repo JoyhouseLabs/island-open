@@ -41,6 +41,9 @@ const actions: Record<string, string> = {
   drink: "在水边喝水",
   greet: "打个招呼",
   pet: "享受摸摸",
+  // Reported while hurrying to, or taking part in, a discussion.
+  walk: "正在赶路",
+  discuss: "正在聊天",
 };
 class PortraitBoundary extends Component<
   { children: ReactNode },

@@ -291,6 +291,41 @@ export function PlayerRig({
     window.addEventListener("island-safe-entry", reset);
     return () => window.removeEventListener("island-safe-entry", reset);
   }, [spec]);
+  // 「去看看」 on the discussion feed sets the avatar down beside the meeting
+  // spot, on the nearest free ground like a safe re-entry, and turns it
+  // towards what is going on there.
+  useEffect(() => {
+    const visit = (e: Event) => {
+      const at = (e as CustomEvent<{ x: number; z: number; faceX?: number; faceZ?: number }>).detail;
+      if (!at) return;
+      const p = safeBody(
+        { x: at.x, y: spec.height(at.x, at.z), z: at.z },
+        cells,
+        boxes,
+      );
+      pos.current.set(p.x, p.y, p.z);
+      target.current = null;
+      vy.current = 0;
+      if (at.faceX !== undefined && at.faceZ !== undefined && controls) {
+        // Turn to it, and put the follow camera behind the avatar so the
+        // gathering is in the middle of the view, not off behind the feed.
+        const cam = camera.position,
+          back = new T.Vector3(p.x - at.faceX, 0, p.z - at.faceZ);
+        yaw.current = Math.atan2(at.faceX - p.x, at.faceZ - p.z);
+        fpYaw.current = yaw.current;
+        if (back.lengthSq() > 0.01) {
+          const lift = cam.y - controls.target.y;
+          back.setLength(
+            Math.hypot(cam.x - controls.target.x, cam.z - controls.target.z),
+          );
+          cam.set(p.x + back.x, p.y + 1.3 + lift, p.z + back.z);
+        }
+      }
+      controls?.target.set(p.x, p.y + 1.3, p.z);
+    };
+    window.addEventListener("island-society-visit", visit);
+    return () => window.removeEventListener("island-society-visit", visit);
+  }, [spec, cells, boxes, controls, camera]);
 
   // First person: entering syncs the view with where the avatar faces;
   // leaving re-centres the orbit controls on the player so the follow

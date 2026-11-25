@@ -17,6 +17,7 @@ import { growth } from "./progress/store";
 import { IslandConfigProvider } from "./contentStore";
 import CardModal from "./cards/CardModal";
 import AnimalDetails from "./animals/AnimalDetails";
+import SocietyFeed from "./society/SocietyFeed";
 import type { User, VisitIsland } from "@island/contracts";
 
 type Quality = "auto" | "low" | "high";
@@ -157,6 +158,7 @@ export default function VisitSession() {
         <AnimalDetails
           scope={`visit:${visit.user?.id ?? "guest"}:${worldId}`}
         />
+        <SocietyFeed active={sceneParam === "island"} />
       </IslandConfigProvider>
     </Context.Provider>
   );

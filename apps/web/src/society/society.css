@@ -1,0 +1,218 @@
+/* The animal society: the discussion feed on the right of the island and the
+   speech bubble above whoever is speaking. */
+
+.society-feed {
+  position: fixed;
+  z-index: 150;
+  top: 84px;
+  right: 18px;
+  width: min(330px, calc(100vw - 36px));
+  max-height: calc(100dvh - 104px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #c5d3c6;
+  border-radius: 16px;
+  background: #fffdf3f5;
+  color: #293e3b;
+  box-shadow: 0 10px 40px #102e2226;
+  backdrop-filter: blur(10px);
+  font:
+    14px/1.6 system-ui,
+    sans-serif;
+}
+.society-feed > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px 6px;
+}
+.society-feed > header strong {
+  font-size: 15px;
+}
+.society-feed-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.society-feed > header .society-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid #c5d3c6;
+  border-radius: 999px;
+  background: #fffdf3;
+  color: #355043;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.society-feed > header .society-switch:hover:not(:disabled) {
+  background: #eef4e6;
+}
+.society-feed > header .society-switch:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.society-error {
+  margin: 2px 4px;
+  font-size: 13px;
+  color: #9a3b2e;
+}
+.society-feed-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 10px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.society-card {
+  padding: 10px 12px;
+  border: 1px solid #dbe2d0;
+  border-radius: 12px;
+  background: #ffffffa6;
+}
+.society-live {
+  border-color: #b5c9b6;
+  background: #f1f6e8;
+}
+.society-kicker {
+  margin: 0;
+  font-size: 12px;
+  color: #5d7568;
+}
+.society-live h3 {
+  margin: 2px 0 8px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.society-lines {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.society-lines li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.society-lines b {
+  flex: none;
+  color: #3f6a52;
+  font-weight: 600;
+}
+.society-lines span {
+  min-width: 0;
+}
+.society-lines li.society-speaking span {
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #fffdf3;
+}
+.society-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.society-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid #c5d3c6;
+  border-radius: 999px;
+  background: #fffdf3;
+  color: #355043;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.society-actions button:hover {
+  background: #eef4e6;
+}
+.society-ask {
+  font-size: 12px;
+  color: #5d7568;
+}
+.society-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.society-card-head strong {
+  display: block;
+  font-size: 14px;
+}
+.society-card-head small {
+  font-size: 12px;
+  color: #5d7568;
+}
+.society-card-open .society-lines {
+  margin-top: 8px;
+}
+.society-quiet {
+  margin: 4px;
+  font-size: 13px;
+  color: #5d7568;
+}
+
+/* Collapsed: one chip that still shows the line being spoken. */
+.society-chip {
+  position: fixed;
+  z-index: 150;
+  top: 84px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(360px, calc(100vw - 36px));
+  padding: 7px 14px;
+  border: 1px solid #c5d3c6;
+  border-radius: 999px;
+  background: #fffdf3f5;
+  color: #293e3b;
+  box-shadow: 0 10px 40px #102e2226;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.society-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Owned by the canvas, like the visitor name labels. */
+.society-bubble {
+  padding: 6px 12px;
+  border: 1px solid #ffffffb8;
+  border-radius: 14px;
+  background: #f7f4e6f2;
+  box-shadow: 0 6px 18px #1c2a2040;
+  color: var(--ink);
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  text-align: left;
+}
+.society-bubble-name {
+  margin-right: 2px;
+  color: #3f6a52;
+  font-weight: 600;
+}

@@ -31,6 +31,7 @@ let flags: FeatureFlags = {
   cards: false,
   speakingEntities: false,
   ecology: false,
+  society: false,
 };
 void featuresStatus().then((f) => {
   flags = f;

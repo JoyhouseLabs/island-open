@@ -10,6 +10,7 @@ import { contentFeed, useIslandConfig } from "../contentStore";
 import { Emote } from "../animals/Emote";
 import { playVoice } from "../animals/voices";
 import { emitGrowth } from "../progress/store";
+import { society } from "../society/runtime";
 import { presence } from "./client";
 
 function lerpAngle(from: number, to: number, t: number) {
@@ -82,6 +83,14 @@ function RemoteAnimal({
     mouth: 0,
   });
   const at = useRef({ x: agent.x, z: agent.z, yaw: agent.yaw ?? 0, seen: true });
+  // A visitor has no local animal for a speaker: the speech bubble follows
+  // this eased pose instead.
+  useEffect(
+    () => () => {
+      society.remote.delete(agent.id);
+    },
+    [agent.id],
+  );
 
   useFrame((_, rawDt) => {
     if (!root.current) return;
@@ -96,6 +105,11 @@ function RemoteAnimal({
       Math.min(1, dt * 10);
     root.current.rotation.y = lerpAngle(root.current.rotation.y, s.yaw, k);
     anim.current.phase += dt;
+    society.remote.set(agent.id, {
+      x: root.current.position.x,
+      z: root.current.position.z,
+      kind: agent.kind,
+    });
   });
 
   return (

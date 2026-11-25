@@ -6,6 +6,9 @@ export type MenuPanel =
   "map" | "bag" | "build" | "partners" | "more" | "growth" | null;
 export type SceneActions = {
   travel?: (path: string) => void | Promise<void>;
+  /** Brings the view, and the walking avatar, to a place on the current scene,
+   *  the avatar turned towards what there is to see. */
+  visit?: (x: number, z: number, faceX: number, faceZ: number) => void;
   build?: () => void;
   buildReason?: string;
   shop?: () => void;

@@ -9,6 +9,7 @@ import {
   pond,
   pondShape,
   random,
+  aroundHulls,
   type Interest,
   type Resident,
 } from "@island/world-core";
@@ -20,6 +21,7 @@ import { activeEncounter } from "./ecologyStore";
 import { playVoice } from "./voices";
 import { emitGrowth } from "../progress/store";
 import { dialogue } from "../dialogue/store";
+import { societySlotFor } from "../society/runtime";
 import { animalDetails } from "./detailsStore";
 
 const actionFor = (prefer: Interest, species: Resident["species"]): AnimalAction => {
@@ -46,7 +48,15 @@ function lerpAngle(from: number, to: number, t: number) {
   return from + d * t;
 }
 
-type Mode = "idle" | "walk" | "act" | "greet" | "follow" | "chat" | "play";
+type Mode =
+  | "idle"
+  | "walk"
+  | "act"
+  | "greet"
+  | "follow"
+  | "chat"
+  | "play"
+  | "discuss";
 const chatEmotes = ["heart", "sparkle", "note"] as const;
 
 /**
@@ -92,6 +102,12 @@ export function Animal({
     petUntil: -1,
     voiceNext: 0,
     pauseUntil: -1,
+    /** The discussion this animal is hurrying to or taking part in. */
+    gatherId: null as string | null,
+    /** Seconds spent unable to move towards it; a blocked path gives up. */
+    stuckFor: 0,
+    /** Walking somewhere far (home from a discussion): go around the houses. */
+    trip: false,
   });
   const anim = useRef<AnimalAnim>({ phase: 0, moving: false, action: "none", mouth: 0 });
 
@@ -219,6 +235,83 @@ export function Animal({
       greetings.delete(id);
       if (greetUntil > Date.now()) { petFlag.current = 1.8; showEmote("heart"); callVoice(true); }
     }
+
+    // A society discussion gathers its members at a meeting spot until it
+    // ends. It outranks resting, wandering and encounters, but not the player:
+    // being talked to or petted still comes first.
+    const gathering = societySlotFor(id);
+    if (!gathering && s.gatherId) {
+      // Over: back to one's own business — home first, around the houses.
+      s.gatherId = null;
+      s.stuckFor = 0;
+      s.target = pickTarget();
+      s.mode = "walk";
+      s.trip =
+        Math.hypot(s.target.x - s.x, s.target.z - s.z) > resident.home.r + 2;
+    }
+    if (gathering && !petFlag.current) {
+      s.gatherId = gathering.id;
+      s.followUntil = -1;
+      s.ecoBehavior = null;
+      s.partnerId = null;
+      s.meetWith = null;
+      s.target = null;
+      s.action = "none";
+      const dist = Math.hypot(gathering.x - s.x, gathering.z - s.z);
+      // Hurrying to join in is brisker than the usual wander and goes around
+      // the houses; a path that stays blocked gives up and listens from there.
+      const walking = dist > 0.5 && s.stuckFor < 3;
+      if (walking) {
+        const goal = aroundHulls({ x: s.x, z: s.z }, { x: gathering.x, z: gathering.z }),
+          gx = goal.x - s.x,
+          gz = goal.z - s.z,
+          reach = Math.hypot(gx, gz) || 1,
+          ox = s.x,
+          oz = s.z,
+          step = Math.min(dist, speed * 1.8 * dt),
+          nx = s.x + (gx / reach) * step,
+          nz = s.z + (gz / reach) * step;
+        if (spec.walkable(nx, nz)) {
+          s.x = nx;
+          s.z = nz;
+        } else if (spec.walkable(nx, s.z)) s.x = nx;
+        else if (spec.walkable(s.x, nz)) s.z = nz;
+        s.stuckFor = s.x === ox && s.z === oz ? s.stuckFor + dt : 0;
+        s.yaw = lerpAngle(s.yaw, Math.atan2(gx, gz), 1 - Math.exp(-dt * 6));
+      } else {
+        s.yaw = lerpAngle(
+          s.yaw,
+          Math.atan2(gathering.cx - s.x, gathering.cz - s.z),
+          1 - Math.exp(-dt * 6),
+        );
+        if (gathering.speaking && t >= s.voiceNext) {
+          s.voiceNext = t + 2.4;
+          callVoice();
+        }
+      }
+      s.mode = walking ? "walk" : "discuss";
+      s.phase += dt;
+      anim.current.phase = s.phase;
+      anim.current.moving = walking;
+      anim.current.action = "none";
+      const ground = spec.height(s.x, s.z);
+      s.y += (ground - s.y) * Math.min(1, dt * 10);
+      if (root.current) {
+        root.current.position.set(s.x, s.y, s.z);
+        root.current.rotation.y = s.yaw;
+      }
+      emoteAge.current += dt;
+      reportAgent(id, {
+        kind: resident.species,
+        x: s.x,
+        z: s.z,
+        name: resident.name,
+        yaw: s.yaw,
+        action: walking ? "walk" : "discuss",
+      });
+      return;
+    }
+
     const restAt = restDestinations.get(id);
     if (restAt && restAt.until > Date.now() && !petFlag.current) {
       const dx = restAt.x - s.x, dz = restAt.z - s.z, dist = Math.hypot(dx, dz);
@@ -337,11 +430,16 @@ export function Animal({
       }
 
       if (s.target && s.mode !== "idle" && s.mode !== "act" && s.mode !== "greet") {
-        const dx = s.target.x - s.x,
-          dz = s.target.z - s.z,
-          dist = Math.hypot(dx, dz);
+        const dist = Math.hypot(s.target.x - s.x, s.target.z - s.z);
+        // A trip back from afar goes around the houses; around home the old
+        // slide along a wall is enough.
+        const goal = s.trip ? aroundHulls({ x: s.x, z: s.z }, s.target) : s.target;
+        const gx = goal.x - s.x,
+          gz = goal.z - s.z,
+          reach = Math.hypot(gx, gz) || 1;
         const arrive = s.meetWith ? 2.6 : 0.7;
         if (dist < arrive) {
+          s.trip = false;
           if (s.meetWith) {
             // Meeting a friend becomes a little face-to-face chat.
             s.mode = "chat";
@@ -365,23 +463,28 @@ export function Animal({
           }
           s.target = null;
         } else {
-          const vx = dx / dist,
-            vz = dz / dist;
-          const nx = s.x + vx * speed * dt,
-            nz = s.z + vz * speed * dt;
+          const nx = s.x + (gx / reach) * speed * dt,
+            nz = s.z + (gz / reach) * speed * dt;
           if (spec.walkable(nx, nz)) {
             s.x = nx;
             s.z = nz;
             moving = true;
-          } else if (spec.walkable(nx, s.z)) {
+            s.stuckFor = 0;
+          } else if (spec.walkable(nx, s.x)) {
             s.x = nx;
             moving = true;
+            s.stuckFor = 0;
           } else if (spec.walkable(s.x, nz)) {
             s.z = nz;
             moving = true;
-          } else s.target = null;
-          faceX = dx;
-          faceZ = dz;
+            s.stuckFor = 0;
+          } else if (!s.trip || (s.stuckFor += dt) > 3) {
+            // A trip may need a moment to find its way; a wander gives up at once.
+            s.target = null;
+            s.trip = false;
+          }
+          faceX = gx;
+          faceZ = gz;
         }
       }
 

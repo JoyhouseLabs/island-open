@@ -34,7 +34,7 @@ export {
   beachFeatures,
 } from "./scenes.js";
 export type { SubSceneDef } from "./scenes.js";
-export { walkSpecs } from "./walk.js";
+export { aroundHulls, walkSpecs } from "./walk.js";
 export { tableTops } from "./furniture.js";
 export type { WalkSpec, Gate } from "./walk.js";
 export * from "./surfaces.js";

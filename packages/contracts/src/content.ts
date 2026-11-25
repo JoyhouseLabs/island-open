@@ -183,6 +183,9 @@ export const npcChatRequestSchema = z
     /** Device speakers live on a concrete island; visitors add the token. */
     world: z.string().uuid().optional(),
     token: z.string().min(1).max(200).optional(),
+    /** A discussion this speaker just took part in; the server lends it to
+     *  this one reply as read-only context. It is not saved to memory. */
+    discussionId: z.string().uuid().optional(),
   })
   .strict();
 export type NpcChatRequest = z.infer<typeof npcChatRequestSchema>;

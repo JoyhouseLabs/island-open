@@ -1,4 +1,5 @@
 import StoryPlayLayer from "./stories/StoryPlayLayer";
+import SocietyFeed from "./society/SocietyFeed";
 import GameNavigation from "./navigation/GameNavigation";
 import { ResidentLife } from "./animals/mind";
 import { residentWorld } from "./animals/mindState";
@@ -131,6 +132,7 @@ export default function HomeSession() {
         <IslandConfigProvider userId={world.user?.id ?? null}>
           <Outlet />
           <StoryPlayLayer key={world.user?.id ?? "local"} userId={world.user?.id ?? null} />
+          <SocietyFeed active={location.pathname === paths.island} />
           <GameNavigation context={{ userId: world.user?.id ?? null, homeId: world.record?.id, seed: world.snapshot.seed, scene: location.pathname === paths.wilderness ? "wilderness" : scene, compact: /^\/(books|studio|stories)(\/|$)/.test(location.pathname) }} />
           <CardModal />
           <ResidentLife

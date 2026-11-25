@@ -360,6 +360,16 @@ export default function IslandPage() {
   useSceneActions({
     build: beginDecorating, buildReason: editReason, moreContent: creations.button,
     travel: async (path) => { if (world.status === "dirty" || world.status === "offline") await world.save(); void navigate(path); },
+    visit: (x, z, faceX, faceZ) => {
+      // The orbit view glides there; the walking view brings the avatar along.
+      setTool("explore");
+      setPanel(null);
+      toggleDressing(false);
+      setFocus({ x: faceX, z: faceZ, stamp: Date.now() });
+      window.dispatchEvent(
+        new CustomEvent("island-society-visit", { detail: { x, z, faceX, faceZ } }),
+      );
+    },
     shop: () => shop.show("shop"), furniture: () => shop.show("bag"),
     settings: () => setPanel("environment"), save: () => setPanel("storage"),
     sound: () => audio.masterButton(), dress: () => toggleDressing(true), about: () => setPanel("credits"),

@@ -4,6 +4,7 @@ import type { NearSpeaker } from "./proximity";
 import { greeting, replyTo, type DialogueNode, type SpeakerKind } from "./scripts";
 import { intelligenceStatus } from "../contentStore";
 import { personaFor, type SpeakerPersona } from "../animals/personas";
+import { agentById } from "../animals/registry";
 
 type OpenDialogue = {
   speaker: NearSpeaker;
@@ -14,6 +15,8 @@ type OpenDialogue = {
 type NpcChat = SpeakerPersona & {
   /** Registry agent id of the speaker, so animals keep facing them. */
   speakerId: string;
+  /** A discussion the speaker just took part in, lent to its first reply. */
+  discussionId?: string;
 };
 /** Quick-phrase chat with another player (visitor agents). */
 type PlayerChatState = { id: string; name: string } | null;
@@ -96,6 +99,21 @@ class DialogueStore {
       this.open = { ...this.open, node: { text: reply ?? "……" }, pending: null };
       animalDetails.append(this.open.speaker.id, { role: "assistant", text: this.open.node.text, source: "script" });
     }
+    this.bump();
+  }
+
+  /** Opens the deep chat with one resident straight away — the discussion
+   *  feed's 「我也想说说」— carrying the discussion it just took part in. */
+  openNpcChat(agentId: string, discussionId: string) {
+    if (this.open || this.npc || this.playerChat) return;
+    const persona = personaFor(agentId);
+    if (!persona) return;
+    this.npc = {
+      ...persona,
+      name: agentById(agentId)?.name ?? persona.name,
+      speakerId: agentId,
+      discussionId,
+    };
     this.bump();
   }
 

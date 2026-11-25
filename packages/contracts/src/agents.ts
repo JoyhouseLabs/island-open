@@ -90,7 +90,7 @@ export type AgentView = {
 };
 
 export const agentRequestSchema = npcChatRequestSchema
-  .omit({ message: true })
+  .omit({ message: true, discussionId: true })
   .extend({
     requestId: z.string().uuid().optional(),
     memoryId: z.string().uuid().optional(),

@@ -47,6 +47,7 @@ import { FoxEyes, useFoxPet } from "./animals/FoxDressing";
 import { PlayerRig } from "./player/Player";
 import { moveBus, playerIntent } from "./player/avatar";
 import { Residents } from "./animals";
+import { SocietyBubbles } from "./society/SocietyBubbles";
 import Collectibles from "./collect/Collectibles";
 import { reportAgent, dropAgent, playerAgent } from "./animals/registry";
 import { dialogue } from "./dialogue/store";
@@ -741,6 +742,7 @@ function Scene(props: Props) {
         seed={props.world.seed}
         season={props.world.environment.season}
       />
+      <SocietyBubbles />
       <Collectibles scene="island" seed={props.world.seed} />
       {props.onNote && <FoxNote onNote={props.onNote} />}
       {props.walk && props.avatar && props.onGate && (

@@ -187,3 +187,49 @@ export const walkSpecs: Record<"island" | SubSceneId, WalkSpec> = {
     gates: roomGate(34),
   },
 };
+
+/** Radius of the unwalkable hull around each island building. */
+const HULL = 9;
+/** How far outside a hull an animal passes on a long trip. */
+const HULL_CLEAR = 2.2;
+
+/**
+ * Where an animal should head for on a long walk across the island. The
+ * wander's slide-along-a-wall is enough near home, but a straight line from
+ * one side of the settlement to the other stops dead at a house. When the
+ * line to `to` runs through a building hull, this names a point beside that
+ * hull — on the side the line already passes — to walk to first. Without a
+ * hull in the way it returns `to` itself.
+ */
+export function aroundHulls(from: Point, to: Point): Point {
+  const dx = to.x - from.x,
+    dz = to.z - from.z,
+    dist = Math.hypot(dx, dz);
+  if (dist < 0.001) return to;
+  const ux = dx / dist,
+    uz = dz / dist,
+    // Sideways to the line of travel.
+    nx = -uz,
+    nz = ux,
+    open = (p: Point) => walkSpecs.island.walkable(p.x, p.z);
+  // The first hull the line runs into.
+  let hull: null | { along: number; x: number; z: number; side: number } =
+    null;
+  for (const b of buildings) {
+    const bx = b.x - from.x,
+      bz = b.z - from.z,
+      along = bx * ux + bz * uz;
+    // Behind us, or too far past the goal to be in the way.
+    if (along <= 0 || Math.hypot(bx, bz) > dist + HULL) continue;
+    const side = bx * uz - bz * ux;
+    if (Math.abs(side) > HULL + HULL_CLEAR) continue;
+    if (!hull || along < hull.along) hull = { along, x: b.x, z: b.z, side };
+  }
+  if (!hull) return to;
+  // A point beside that hull on the side the line passes; the other side
+  // when something stands there.
+  const offset = (HULL + HULL_CLEAR) * Math.sign(hull.side || 1),
+    first = { x: hull.x + nx * offset, z: hull.z + nz * offset },
+    second = { x: hull.x - nx * offset, z: hull.z - nz * offset };
+  return open(first) ? first : open(second) ? second : to;
+}

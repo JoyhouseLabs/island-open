@@ -52,6 +52,7 @@ export default function NpcChat() {
   const request = useRef<AbortController | null>(null);
   const currentSession = useRef(session);
   currentSession.current = session;
+  const discussionUsed = useRef(false);
   const [showMemory, setShowMemory] = useState(false);
   useEffect(() => {
     request.current?.abort();
@@ -92,6 +93,7 @@ export default function NpcChat() {
     setStreaming(false);
     setMessages([]);
     setShowMemory(false);
+    discussionUsed.current = false;
     setInput("");
     setError("");
     stopSpeaking();
@@ -145,6 +147,10 @@ export default function NpcChat() {
       hour: proximity.env.night ? 21 : 10,
     };
     setMessages((m) => [...m, { role: "assistant", content: "" }]);
+    // The discussion this chat was opened from rides along once, with the
+    // child's first message, and never after.
+    const discussionId = discussionUsed.current ? undefined : session.discussionId;
+    discussionUsed.current = true;
     let reply = "";
     void streamChat(
       "/api/npc/chat",
@@ -155,6 +161,7 @@ export default function NpcChat() {
         ...(session.world?.worldId
           ? { world: session.world.worldId, token: session.world.token }
           : {}),
+        ...(discussionId ? { discussionId } : {}),
       },
       {
         delta: (chunk) => {
