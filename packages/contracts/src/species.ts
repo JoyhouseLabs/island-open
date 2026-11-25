@@ -7,7 +7,7 @@
  * every other consumer derives from this table and must not grow its own
  * species lists.
  */
-export const SPECIES = ["fox", "panda", "giraffe", "wolf", "vaporeon", "cat", "umbreon", "pikachu", "sylveon"] as const;
+export const SPECIES = ["fox", "panda", "giraffe", "wolf", "vaporeon", "cat", "umbreon", "pikachu", "sylveon", "leafeon"] as const;
 export type Species = (typeof SPECIES)[number];
 
 export type Interest = "flower" | "tree" | "bench" | "water" | "grass";
@@ -220,6 +220,33 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
       encounters: false,
       prefer: "flower",
       nameParts: { first: ["花", "绒", "彩"], second: ["铃", "带", "梦"] },
+    },
+  },
+  leafeon: {
+    label: "叶子伊布",
+    persona: {
+      temperament: "温和、安静，像林边的叶子一样放松",
+      speechStyle: "轻声的短句，爱说“沙沙”这样的叶子声，喜欢邀请一起观察植物",
+      likes: "晒太阳、叶子的沙沙声、雨后的泥土味和林间散步",
+    },
+    lines: {
+      greeting: ["沙沙——${name}抖了抖耳朵上的叶尖，低头蹭了蹭你。"],
+      smallTalk: [
+        "我身上长着好多绿叶，晒一会儿太阳，就变得特别有精神。",
+        "你听，风穿过树林的时候，叶子会一起说悄悄话。",
+        "书屋旁边的小草又长高了一点，是我每天看着长大的。",
+      ],
+      taskHint: "一起去找一片形状最特别的叶子吧，找到后讲给我听。",
+      taskLabel: "一起找叶子",
+    },
+    voice: "voice-leafeon",
+    voiceBeats: [[0.04, 0.34], [0.42, 0.78]],
+    behavior: { speed: 1.5, headY: 2.3, shadow: "#b7c88e", browse: "tree" },
+    ecology: {
+      naturalBirth: false,
+      encounters: false,
+      prefer: "tree",
+      nameParts: { first: ["叶", "芽", "青"], second: ["尖", "露", "萌"] },
     },
   },
   pikachu: {

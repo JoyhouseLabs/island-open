@@ -59,3 +59,24 @@ test("Sylveon's flower-garden home is clear of scene gates and fixed obstacles",
     expect(distance - r).toBeGreaterThan(1.6);
   }
 });
+
+test("Leafeon's woodland home south of the bookshop is clear of scene gates and fixed obstacles", async () => {
+  const { staticObstacles } = await import("./src/index.js");
+  const leafeon = residents.island!.find(r => r.species === "leafeon")!;
+  expect(leafeon).toBeDefined();
+  const { x, z, r } = leafeon.home;
+  for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 16)
+    expect(walkSpecs.island.walkable(x + Math.cos(angle) * r, z + Math.sin(angle) * r)).toBe(true);
+  for (const gate of walkSpecs.island.gates)
+    expect(Math.hypot(x - gate.x, z - gate.z) - r).toBeGreaterThan(gate.radius + 0.5);
+  for (const obstacle of staticObstacles("island")) {
+    const distance = obstacle.halfSize
+      ? Math.hypot(Math.max(0, Math.abs(x - obstacle.x) - obstacle.halfSize.x), Math.max(0, Math.abs(z - obstacle.z) - obstacle.halfSize.z))
+      : Math.hypot(x - obstacle.x, z - obstacle.z) - obstacle.r;
+    expect(distance - r).toBeGreaterThan(1.6);
+  }
+  // Its roam disc does not overlap another companion's.
+  for (const other of residents.island!)
+    if (other !== leafeon)
+      expect(Math.hypot(x - other.home.x, z - other.home.z)).toBeGreaterThan(r + other.home.r);
+});

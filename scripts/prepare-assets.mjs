@@ -202,6 +202,16 @@ const voiceRecipes = [
       [0.4, 0.14, [520, 760], { noise: 0.08, curve: 1.8 }],
     ],
   },
+  // Leafeon: a light two-note call that ends in a leafy rustle, not a sampled voice.
+  {
+    id: "voice-leafeon",
+    seconds: 1.24,
+    tones: [
+      [0.04, 0.3, [560, 760, 660], { vib: 0.012, vibHz: 5.5, curve: 1.5 }],
+      [0.42, 0.36, [700, 920, 620], { vib: 0.014, vibHz: 6, noise: 0.06, curve: 1.4 }],
+      [0.86, 0.3, [180, 140], { noise: 4, gain: 0.14, curve: 2 }],
+    ],
+  },
 ];
 function renderVoice(recipe) {
   const out = silence(recipe.seconds);

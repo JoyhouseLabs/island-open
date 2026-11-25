@@ -15,3 +15,5 @@ Umbreon: reference-inspired procedural geometry and animation in AnimalMesh.tsx,
 - `voice-pikachu.wav`：原创合成的两段明亮短鸣，由 `prepare-assets.mjs` 生成；不是游戏或动画的皮卡丘录音。皮卡丘外形为根据用户参考图制作的程序几何模型，角色归其原权利方所有。
 
 - `voice-sylveon.wav`：原创三段柔和合成短鸣，由 `prepare-assets.mjs` 生成；不是游戏或动画录音。仙子伊布模型参照用户图片，以程序几何制作；角色归其原权利方所有。
+
+- `voice-leafeon.wav`：原创的两段轻柔短鸣加叶子的沙沙声，由 `prepare-assets.mjs` 生成；不是游戏或动画录音。叶子伊布模型参照用户图片，以程序几何制作；角色归其原权利方所有。

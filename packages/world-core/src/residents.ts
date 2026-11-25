@@ -27,6 +27,8 @@ export const residents: Partial<
     // Main-island summit, west of the mountain gate and clear of its rocks.
     { species: "pikachu", name: "皮卡丘", home: { x: -4, z: -80, r: 3 }, prefer: "grass" },
     { species: "sylveon", name: "仙子伊布", home: { x: -43, z: 56, r: 4 }, prefer: "flower" },
+    // Woods south of the bookshop, clear of its gate and the garden fences.
+    { species: "leafeon", name: "叶子伊布", home: { x: -82, z: 34, r: 4 }, prefer: "tree" },
   ],
   mountain: [
     { species: "wolf", name: "风哨", home: { x: 12, z: -16, r: 8 }, prefer: "grass", unlockId: "resident-wolf" },

@@ -121,6 +121,14 @@
       "sha256": "29a64b6cdbadf73b7959640bbd04f4ebb512849db8a8d73087a8bfc3f3994321",
       "bytes": 25622,
       "mime": "audio/wav"
+    },
+    {
+      "id": "voice-leafeon",
+      "file": "voice-leafeon.wav",
+      "url": "/api/content/core/voice-leafeon",
+      "sha256": "45b3d12959975b63a688ef4bb4c069abb90e448b2dcf4ffb22f799cd25a662cf",
+      "bytes": 54728,
+      "mime": "audio/wav"
     }
   ]
 }
