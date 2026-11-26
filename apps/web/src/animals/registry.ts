@@ -11,6 +11,8 @@ export type AgentInfo = {
   /** Facing and current behaviour, relayed to visiting players. */
   yaw?: number;
   action?: string;
+  /** Height above the ground, for an animal that leaves it (a bird in flight). */
+  y?: number;
 };
 
 /** Live positions of everyone who can interact: the walking player,

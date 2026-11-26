@@ -50,6 +50,7 @@ import {
 import type { Season, Weather } from "@island/contracts";
 import { landmarks } from "@island/world-core";
 import { useHomeSession } from "../HomeSession";
+import { BirdHud } from "../birds/BirdHud";
 import { Link, useLocation, useNavigate } from "react-router";
 import { paths } from "../routes";
 import type { Tool, Focus } from "../Island";
@@ -540,6 +541,7 @@ export default function IslandPage() {
         )}
         <DressingButton />
         <JumpButton visible={walking} />
+        <BirdHud />
       </div>
       <div className="bottom-center">
         <div className="tool-hint">

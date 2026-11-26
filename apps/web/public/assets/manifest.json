@@ -129,6 +129,22 @@
       "sha256": "45b3d12959975b63a688ef4bb4c069abb90e448b2dcf4ffb22f799cd25a662cf",
       "bytes": 54728,
       "mime": "audio/wav"
+    },
+    {
+      "id": "voice-zapdos",
+      "file": "voice-zapdos.wav",
+      "url": "/api/content/core/voice-zapdos",
+      "sha256": "4ef264057868f5f24f3bf524f1c814d09f3ea82dd957ea781e29fb6baf813911",
+      "bytes": 44144,
+      "mime": "audio/wav"
+    },
+    {
+      "id": "voice-zapfist",
+      "file": "voice-zapfist.wav",
+      "url": "/api/content/core/voice-zapfist",
+      "sha256": "cede32acea0c166ba526d1ce38d9c3f223311c777c410aea94f9bfde22d47af7",
+      "bytes": 37970,
+      "mime": "audio/wav"
     }
   ]
 }

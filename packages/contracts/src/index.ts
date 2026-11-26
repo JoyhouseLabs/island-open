@@ -246,3 +246,4 @@ export * from "./starlight-play.js";
 export * from "./backpack.js";
 export * from "./stories.js";
 export * from "./society.js";
+export * from "./birds.js";

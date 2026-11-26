@@ -9,6 +9,7 @@ import { npcSpeakers, useContentFeed } from "../contentStore";
 import { useGrowth } from "../progress/store";
 import { presence } from "../presence/client";
 import { HostAgentsSender, RemoteAgents } from "../presence/RemoteAgents";
+import { birdRuntime, useBirds } from "../birds/store";
 
 /** The resident animals of one scene; scenes render this once.
  *  Some residents only move in after a growth unlock. On the main island,
@@ -33,6 +34,7 @@ export function Residents({
   season?: "spring" | "summer" | "autumn" | "winter";
 }) {
   const { state } = useGrowth();
+  const birds = useBirds();
   const [remote, setRemote] = useState(false);
   useEffect(() => {
     const timer = setInterval(() => setRemote(presence.agentsFresh()), 700);
@@ -44,7 +46,11 @@ export function Residents({
     season ?? "summer",
   );
   const roster = residents[scene as keyof typeof residents]?.filter(
-    (r) => !r.unlockId || state.owned[r.unlockId],
+    (r) =>
+      (!r.unlockId || state.owned[r.unlockId]) &&
+      // A wild bird moves in once it has been caught, and not before its ball has finished.
+      (!r.catchId ||
+        (birds.state.caught[r.catchId] && birdRuntime.throw?.bird !== r.catchId)),
   );
   const born = (ecology ?? [])
     .filter((m) => m.bornTick > 0)

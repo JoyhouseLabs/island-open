@@ -190,6 +190,20 @@ export const starterTasks: TaskDef[] = [
     goal: { event: "walk.gate_crossed", count: 2 },
     stars: 1,
   },
+  {
+    id: "catch-fighter",
+    title: "接住一阵风",
+    story: "在风眠草地用精灵球收服红色的格斗闪电鸟。",
+    goal: { event: "bird.caught", count: 1, detail: "fighter" },
+    stars: 2,
+  },
+  {
+    id: "catch-zapdos",
+    title: "雷雨里的约定",
+    story: "在山顶用精灵球收服闪电鸟；雷雨的时候它更愿意。",
+    goal: { event: "bird.caught", count: 1, detail: "zapdos" },
+    stars: 2,
+  },
 ];
 
 /** Goals without a detail match every event of that type, whatever the

@@ -23,6 +23,7 @@ import { emitGrowth } from "../progress/store";
 import { dialogue } from "../dialogue/store";
 import { societySlotFor } from "../society/runtime";
 import { animalDetails } from "./detailsStore";
+import { playerRide } from "../player/ride";
 
 const actionFor = (prefer: Interest, species: Resident["species"]): AnimalAction => {
   const { behavior } = speciesProfiles[species];
@@ -359,17 +360,22 @@ export function Animal({
       const distPlayer = player
         ? Math.hypot(player.x - s.x, player.z - s.z)
         : Infinity;
-      if (player && distPlayer < 5 && t > s.lastPlayer + 14) {
+      // The fighting bird loves company once it has moved in: it calls and
+      // tags along every time, and from further off than the others.
+      const eager = resident.catchId === "fighter";
+      if (player && distPlayer < (eager ? 9 : 5) && t > s.lastPlayer + 14) {
         s.lastPlayer = t;
         showEmote("heart");
-        if (rng() < 0.5) {
+        if (eager || rng() < 0.5) {
           callVoice();
         }
-        if (rng() < 0.5) s.followUntil = t + 9;
+        if (eager || rng() < 0.5) s.followUntil = t + 9;
       }
       if (s.followUntil > t && player) {
         if (distPlayer > 11) s.followUntil = -1;
-        else if (distPlayer > 3.2) {
+        // Walking beside the fighting bird is the one way it makes the player quicker.
+        if (resident.catchId === "fighter") playerRide.boostUntil = t + 0.6;
+        if (distPlayer > 3.2) {
           s.mode = "follow";
           s.target = { x: player.x, z: player.z };
           faceX = player.x;
@@ -570,6 +576,8 @@ export function Animal({
     s.phase += dt * (moving ? 1.3 : 1);
     anim.current.phase = s.phase;
     anim.current.moving = moving;
+    // The two birds never quite fold their wings while they hurry somewhere.
+    if (resident.catchId) anim.current.air = moving ? 0.3 : 0;
 
     const ground = spec.height(s.x, s.z);
     s.y += (ground - s.y) * Math.min(1, dt * 10);

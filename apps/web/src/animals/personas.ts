@@ -32,6 +32,7 @@ let flags: FeatureFlags = {
   speakingEntities: false,
   ecology: false,
   society: false,
+  birds: false,
 };
 void featuresStatus().then((f) => {
   flags = f;

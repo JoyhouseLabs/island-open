@@ -212,6 +212,26 @@ const voiceRecipes = [
       [0.86, 0.3, [180, 140], { noise: 4, gain: 0.14, curve: 2 }],
     ],
   },
+  // Zapdos: two sharp high cries over a crackle of sparks, not a game recording.
+  {
+    id: "voice-zapdos",
+    seconds: 1.0,
+    tones: [
+      [0.02, 0.22, [1500, 900, 1300], { vib: 0.03, vibHz: 18, noise: 0.12, curve: 1.2 }],
+      [0.3, 0.26, [1700, 1100], { vib: 0.03, vibHz: 16, noise: 0.1, curve: 1.3 }],
+      [0.62, 0.3, [300, 90], { noise: 6, gain: 0.2, curve: 2 }],
+    ],
+  },
+  // 格斗闪电鸟 (the user's own red bird): a two-note war cry that ends in a rush of wind.
+  {
+    id: "voice-zapfist",
+    seconds: 0.86,
+    tones: [
+      [0.02, 0.16, [700, 1250], { vib: 0.02, vibHz: 12, noise: 0.1, curve: 1.2 }],
+      [0.22, 0.2, [1300, 800], { vib: 0.025, vibHz: 14, noise: 0.14, curve: 1.3 }],
+      [0.48, 0.3, [400, 250], { noise: 3, gain: 0.25, curve: 1.6 }],
+    ],
+  },
 ];
 function renderVoice(recipe) {
   const out = silence(recipe.seconds);

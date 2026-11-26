@@ -48,6 +48,8 @@ import { PlayerRig } from "./player/Player";
 import { moveBus, playerIntent } from "./player/avatar";
 import { Residents } from "./animals";
 import { SocietyBubbles } from "./society/SocietyBubbles";
+import { WildBirds } from "./birds/WildBirds";
+import { BallFx } from "./birds/BallFx";
 import Collectibles from "./collect/Collectibles";
 import { reportAgent, dropAgent, playerAgent } from "./animals/registry";
 import { dialogue } from "./dialogue/store";
@@ -742,6 +744,8 @@ function Scene(props: Props) {
         seed={props.world.seed}
         season={props.world.environment.season}
       />
+      <WildBirds weather={weather} />
+      <BallFx />
       <SocietyBubbles />
       <Collectibles scene="island" seed={props.world.seed} />
       {props.onNote && <FoxNote onNote={props.onNote} />}

@@ -1,0 +1,121 @@
+/* The wild birds: the ball among the island's round controls, and what it says.
+   The button, its note and its little menu travel together. */
+
+.bird-hud {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: top;
+}
+.bird-button {
+  position: relative;
+}
+/* In range of a bird: the button takes the ball's red. */
+.bird-button.ready {
+  background: #d9463c;
+  color: #fff;
+  box-shadow: 0 0 0 3px #ffe27a99;
+}
+.bird-button:disabled {
+  opacity: 0.75;
+}
+.bird-count {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: #2b2e34;
+  color: #fff;
+  font: 700 12px/18px system-ui, sans-serif;
+  text-align: center;
+}
+/* The round controls are a column at the top-left edge of the island, so the
+   note and the menu open to the right of the button, level with it. */
+.bird-note,
+.bird-chooser {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 14px);
+  transform: translateY(-50%);
+  z-index: 160;
+  box-sizing: border-box;
+  border: 1px solid #c5d3c6;
+  border-radius: 16px;
+  background: #fffdf3f5;
+  color: #293e3b;
+  box-shadow: 0 10px 40px #102e2226;
+  backdrop-filter: blur(10px);
+  font: 14px/1.6 system-ui, sans-serif;
+}
+.bird-note {
+  width: max-content;
+  max-width: min(400px, calc(100vw - 90px));
+  padding: 10px 16px;
+  text-align: center;
+  animation: bird-note-in 0.25s ease-out;
+}
+.bird-note-good {
+  border-color: #e3c96a;
+}
+.bird-note-warn {
+  border-color: #e0a29a;
+}
+@keyframes bird-note-in {
+  from {
+    opacity: 0;
+    transform: translate(-6px, -50%);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+}
+.bird-chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(260px, 82vw);
+  padding: 12px;
+}
+.bird-chooser strong {
+  font-size: 14px;
+}
+.bird-chooser button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #b9c9bb;
+  border-radius: 10px;
+  background: #fff;
+  color: #293e3b;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bird-chooser button:hover {
+  background: #f1f4e8;
+}
+/* Phones keep a 44px target, like every control that does something. */
+@media (max-width: 720px) {
+  .bird-button {
+    width: 44px;
+    height: 44px;
+  }
+  .bird-note {
+    font-size: 13px;
+    padding: 8px 12px;
+  }
+  .bird-note,
+  .bird-chooser {
+    left: calc(100% + 10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bird-note {
+    animation: none;
+  }
+}

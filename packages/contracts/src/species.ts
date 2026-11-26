@@ -7,7 +7,7 @@
  * every other consumer derives from this table and must not grow its own
  * species lists.
  */
-export const SPECIES = ["fox", "panda", "giraffe", "wolf", "vaporeon", "cat", "umbreon", "pikachu", "sylveon", "leafeon"] as const;
+export const SPECIES = ["fox", "panda", "giraffe", "wolf", "vaporeon", "cat", "umbreon", "pikachu", "sylveon", "leafeon", "zapdos", "zapfist"] as const;
 export type Species = (typeof SPECIES)[number];
 
 export type Interest = "flower" | "tree" | "bench" | "water" | "grass";
@@ -328,6 +328,60 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
         first: ["小", "水", "波", "泡", "蓝"],
         second: ["伊伊", "布布", "泡泡", "灵灵", "滴滴"],
       },
+    },
+  },
+  zapdos: {
+    label: "闪电鸟",
+    persona: {
+      temperament: "传说级的雷电鸟，安静、有威严，认人很慢但认定了就守约",
+      speechStyle: "说话简短有力，喜欢用雷声、风和闪电打比方",
+      likes: "雷雨、山顶的风、云层上的闪电和安静的高处",
+    },
+    lines: {
+      greeting: ["${name}抖开带电的羽毛，噼啪几粒火花落在石头上。"],
+      smallTalk: [
+        "雷雨来的时候，山顶的风里都是电的味道。",
+        "我在很高的云上，看见过闪电落进海里。",
+        "我认人很慢。你等了我这么久，我记住了。",
+      ],
+      taskHint: "草地上有一只红色的鸟，跑起来像一阵风。它说想和你比一场。",
+      taskLabel: "红色的鸟",
+    },
+    voice: "voice-zapdos",
+    voiceBeats: [[0.02, 0.24], [0.3, 0.56]],
+    behavior: { speed: 1.4, headY: 2.7, shadow: "#c9b53c" },
+    ecology: {
+      naturalBirth: false,
+      encounters: false,
+      prefer: "grass",
+      nameParts: { first: ["雷", "闪", "电"], second: ["羽", "鸣", "峰"] },
+    },
+  },
+  zapfist: {
+    label: "格斗闪电鸟",
+    persona: {
+      temperament: "好动、爱比划、直性子，把什么都当成一场善意的比赛",
+      speechStyle: "短促有力，爱说“看招”“再来”，句子像出拳",
+      likes: "奔跑、贴着草地低飞、和伙伴比谁更快、赢了以后击掌",
+    },
+    lines: {
+      greeting: ["${name}压低身子摆好架势，又冲你眨了眨眼。"],
+      smallTalk: [
+        "看招！——开玩笑的，我早就学会不撞人啦。",
+        "绕草地跑一圈我只要八秒，你要不要帮我计时？",
+        "跑得快不是用来追人的，是用来追风的。",
+      ],
+      taskHint: "跟在我后面跑一段吧，我带你抄近道。",
+      taskLabel: "一起跑步",
+    },
+    voice: "voice-zapfist",
+    voiceBeats: [[0.02, 0.18], [0.22, 0.42]],
+    behavior: { speed: 2.4, headY: 2.4, shadow: "#b8453d" },
+    ecology: {
+      naturalBirth: false,
+      encounters: false,
+      prefer: "grass",
+      nameParts: { first: ["拳", "风", "疾"], second: ["影", "火", "闪"] },
     },
   },
 };

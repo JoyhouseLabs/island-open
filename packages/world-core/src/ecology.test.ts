@@ -23,13 +23,15 @@ describe("baseEcology", () => {
       "island-皮卡丘",
       "island-仙子伊布",
       "island-叶子伊布",
+      "island-闪电鸟",
+      "island-格斗闪电鸟",
     ]);
     expect(base.members.every((m) => m.bornTick === 0)).toBe(true);
   });
 
-  it("keeps the summit companion unique and preserves existing encounter plans", () => {
+  it("keeps the companions unique and preserves existing encounter plans", () => {
     const roster = baseEcology().members;
-    const previous = roster.filter(m => m.species !== "pikachu" && m.species !== "sylveon" && m.species !== "leafeon");
+    const previous = roster.filter(m => m.species !== "pikachu" && m.species !== "sylveon" && m.species !== "leafeon" && m.species !== "zapdos" && m.species !== "zapfist");
     for (let slot = 0; slot < 100; slot++)
       expect(ecologyPlan(SEED, slot, roster)).toEqual(ecologyPlan(SEED, slot, previous));
     for (const tick of [100, 300, 1000, 10000]) {
@@ -37,6 +39,8 @@ describe("baseEcology", () => {
       expect(state.members.filter(m => m.species === "pikachu").map(m => m.id)).toEqual(["island-皮卡丘"]);
       expect(state.members.filter(m => m.species === "sylveon").map(m => m.id)).toEqual(["island-仙子伊布"]);
       expect(state.members.filter(m => m.species === "leafeon").map(m => m.id)).toEqual(["island-叶子伊布"]);
+      expect(state.members.filter(m => m.species === "zapdos").map(m => m.id)).toEqual(["island-闪电鸟"]);
+      expect(state.members.filter(m => m.species === "zapfist").map(m => m.id)).toEqual(["island-格斗闪电鸟"]);
     }
   });
 });

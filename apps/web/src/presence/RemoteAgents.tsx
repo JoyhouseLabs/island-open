@@ -50,6 +50,7 @@ export function HostAgentsSender() {
             kind: String(a.kind),
             x: a.x,
             z: a.z,
+            ...(a.y !== undefined ? { y: a.y } : {}),
             ...(a.yaw !== undefined ? { yaw: wrapAngle(a.yaw) } : {}),
             ...(a.action ? { action: a.action } : {}),
             ...(a.name ? { name: a.name } : {}),
@@ -67,6 +68,7 @@ export function HostAgentsSender() {
  * host's action (sniffing, resting…), so both sides watch the same fox
  * trail choreography.
  */
+const swift = new Set(["run", "fly", "charge"]);
 function RemoteAnimal({
   agent,
   scene,
@@ -95,14 +97,16 @@ function RemoteAnimal({
   useFrame((_, rawDt) => {
     if (!root.current) return;
     const dt = Math.min(rawDt, 0.05),
-      s = at.current,
-      k = 1 - Math.exp(-dt * 8);
+      s = at.current;
+    // The wild birds are quicker than the other residents: ease faster, or they would trail far behind.
+    const k = 1 - Math.exp(-dt * (swift.has(agent.action ?? "") ? 18 : 8));
     root.current.position.x += (s.x - root.current.position.x) * k;
     root.current.position.z += (s.z - root.current.position.z) * k;
+    // An animal in the air rides `y` above the ground under it; the rest keep their feet on it.
+    const floor = spec.height(root.current.position.x, root.current.position.z);
     root.current.position.y +=
-      (spec.height(root.current.position.x, root.current.position.z) -
-        root.current.position.y) *
-      Math.min(1, dt * 10);
+      ((agent.y === undefined ? floor : floor + agent.y) - root.current.position.y) *
+      Math.min(1, dt * (agent.y === undefined ? 10 : 5));
     root.current.rotation.y = lerpAngle(root.current.rotation.y, s.yaw, k);
     anim.current.phase += dt;
     society.remote.set(agent.id, {
@@ -144,7 +148,7 @@ function AgentPulse({
 }: {
   agent: AgentWire;
   at: { current: { x: number; z: number; yaw: number } };
-  anim: { current: { action: AnimalAnim["action"] } };
+  anim: { current: Pick<AnimalAnim, "action" | "moving" | "air"> };
 }) {
   useEffect(() => {
     at.current.x = agent.x;
@@ -155,6 +159,10 @@ function AgentPulse({
     anim.current.action = KNOWN_ACTIONS.includes(agent.action as AnimalAction)
       ? (agent.action as AnimalAction)
       : "none";
+    // A wild bird says how it is travelling: wings spread in the air, feet running on the ground.
+    anim.current.moving = agent.action === "run";
+    anim.current.air =
+      agent.action === "fly" || agent.action === "charge" ? 1 : agent.action === "run" ? 0.3 : 0;
   }, [agent, at, anim]);
   return null;
 }

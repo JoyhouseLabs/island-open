@@ -17,3 +17,7 @@ Umbreon: reference-inspired procedural geometry and animation in AnimalMesh.tsx,
 - `voice-sylveon.wav`：原创三段柔和合成短鸣，由 `prepare-assets.mjs` 生成；不是游戏或动画录音。仙子伊布模型参照用户图片，以程序几何制作；角色归其原权利方所有。
 
 - `voice-leafeon.wav`：原创的两段轻柔短鸣加叶子的沙沙声，由 `prepare-assets.mjs` 生成；不是游戏或动画录音。叶子伊布模型参照用户图片，以程序几何制作；角色归其原权利方所有。
+
+- `voice-zapdos.wav`：原创的两声尖锐高鸣加一串火花噼啪声，由 `prepare-assets.mjs` 生成；不是游戏或动画录音。闪电鸟模型参照用户提供的图片（孩子的画），以程序几何制作；闪电鸟及「精灵球」「宝可梦」等名称与角色归其原权利方所有，本项目与原权利方无关。
+
+- `voice-zapfist.wav`：原创的两声短促有力的鸣叫加一阵风声，由 `prepare-assets.mjs` 生成；不是游戏或动画录音。格斗闪电鸟是用户画作中的原创角色，模型参照该图片以程序几何制作；角色归其创作者所有。

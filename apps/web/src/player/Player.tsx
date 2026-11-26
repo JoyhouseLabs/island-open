@@ -4,6 +4,7 @@ import { creationSeatPrompt } from "./creationSeatPrompt";
 import { learningTravel } from "../learning/travel";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import { playerRide } from "./ride";
 import * as T from "three";
 import {
   buildingDiagnostics as probe,
@@ -428,6 +429,32 @@ export function PlayerRig({
     const dt = Math.min(rawDt, 0.05);
     const frameStart = { x: pos.current.x, y: pos.current.y, z: pos.current.z };
 
+    // Carried a few steps by the fighting bird (the player threw a ball at it
+    // and missed): the body goes where the bird says, whatever the keys say.
+    const held = playerRide.held;
+    if (held) {
+      keys.current.clear(); target.current = null; wantJump.current = false; moveBus.take();
+      pos.current.set(held.x, held.y, held.z);
+      yaw.current = held.yaw;
+      vy.current = 0;
+      grounded.current = false;
+      anim.current.moving = false;
+      anim.current.airborne = true;
+      anim.current.phase += dt;
+      group.current.position.copy(pos.current);
+      group.current.rotation.y = yaw.current;
+      reportAgent("player", { kind: "player", x: pos.current.x, z: pos.current.z });
+      presence.pose(pos.current.x, pos.current.z, yaw.current, true);
+      return;
+    }
+    // One step waiting from a charge that was not animated (reduced motion).
+    if (playerRide.place) {
+      pos.current.set(playerRide.place.x, playerRide.place.y, playerRide.place.z);
+      playerRide.place = null;
+      vy.current = 0;
+      grounded.current = true;
+    }
+
     const clicked = moveBus.take();
     if (clicked && spec.walkable(clicked.x, clicked.z))
       target.current = clicked;
@@ -610,7 +637,11 @@ export function PlayerRig({
       target.current = null;
     }
 
-    const speed = WALK_SPEED * (k.has("shift") ? SPRINT_MULT : 1);
+    // Walking beside the fighting bird, once it has moved in, is a little quicker.
+    const speed =
+      WALK_SPEED *
+      (k.has("shift") ? SPRINT_MULT : 1) *
+      (clock.elapsedTime < playerRide.boostUntil ? 1.5 : 1);
     let moved = false;
     if (vx || vz) {
       const prevX = pos.current.x,

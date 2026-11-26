@@ -82,6 +82,8 @@ export const agentWireSchema = z
     kind: z.string().min(1).max(20),
     x: z.number().finite().min(-160).max(160),
     z: z.number().finite().min(-135).max(135),
+    /** Height above the ground, for an animal that leaves it (a bird in flight). */
+    y: z.number().finite().min(-5).max(80).optional(),
     yaw: z.number().min(-Math.PI).max(Math.PI).optional(),
     action: z.string().min(1).max(16).optional(),
     name: z.string().min(1).max(24).optional(),
