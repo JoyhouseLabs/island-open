@@ -160,6 +160,11 @@ class PresenceClient {
       this.retry = 0;
       const { name, avatar } = this.opts!;
       socket.send(JSON.stringify({ type: "hello", name, avatar }));
+      // The server only knows a pose it received on this connection. Forget
+      // what the previous socket was told, or a player standing still through
+      // a reconnect never reappears for proximity checks until they move.
+      this.lastSent = 0;
+      this.lastSentPose = { x: NaN, z: NaN, yaw: NaN, moving: false };
       this.commit({ status: "online" });
     };
     socket.onmessage = (e) => {
