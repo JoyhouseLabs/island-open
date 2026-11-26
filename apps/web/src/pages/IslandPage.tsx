@@ -1086,10 +1086,11 @@ export default function IslandPage() {
               <>
                 <a
                   className="primary-button"
-                  href="/api/auth/joyhouse/start?mode=scan"
+                  href="/api/auth/joyhouse/start"
                 >
-                  微信扫码登录 <ArrowUpRight size={17} />
+                  微信登录 <ArrowUpRight size={17} />
                 </a>
+                <p>支持桌面微信快捷登录，也可以扫码登录。</p>
                 <a
                   className="small-button"
                   href="/api/auth/joyhouse/start?mode=h5"
