@@ -241,11 +241,11 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     },
     voice: "voice-leafeon",
     voiceBeats: [[0.04, 0.34], [0.42, 0.78]],
-    behavior: { speed: 1.5, headY: 2.3, shadow: "#b7c88e", browse: "tree" },
+    behavior: { speed: 1.5, headY: 2.3, shadow: "#b7c88e" },
     ecology: {
       naturalBirth: false,
       encounters: false,
-      prefer: "tree",
+      prefer: "grass",
       nameParts: { first: ["叶", "芽", "青"], second: ["尖", "露", "萌"] },
     },
   },
