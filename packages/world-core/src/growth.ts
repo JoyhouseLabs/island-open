@@ -204,6 +204,27 @@ export const starterTasks: TaskDef[] = [
     goal: { event: "bird.caught", count: 1, detail: "zapdos" },
     stars: 2,
   },
+  {
+    id: "first-lesson",
+    title: "和伙伴学一学",
+    story: "答对伙伴随口问的一道小题。",
+    goal: { event: "study.correct", count: 1 },
+    stars: 1,
+  },
+  {
+    id: "five-lessons",
+    title: "越学越有劲",
+    story: "和伙伴们一起答对五道小题。",
+    goal: { event: "study.correct", count: 5 },
+    stars: 2,
+  },
+  {
+    id: "fifteen-lessons",
+    title: "小小博学家",
+    story: "答对十五道小题，千字文和算术都难不倒你。",
+    goal: { event: "study.correct", count: 15 },
+    stars: 2,
+  },
 ];
 
 /** Goals without a detail match every event of that type, whatever the
