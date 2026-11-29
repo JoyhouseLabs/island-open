@@ -144,6 +144,20 @@ export class GrowthStore {
     }
   }
 
+  /**
+   * Reads the cloud journal again, for a deed the server recorded itself
+   * (a study question answered right: the server writes the star, and the
+   * browser is not allowed to report it). Deeds this browser has queued and
+   * not yet sent are folded back on top, so none is lost.
+   */
+  refresh() {
+    const userId = this.userId;
+    // Only once the first sync has landed: before that it is on its way,
+    // and it reads whatever the server holds then, the new deed included.
+    if (!userId || this.source !== userId || this.syncing) return;
+    void this.sync(userId);
+  }
+
   private async sync(userId: string, localImport: InventoryState | null = null) {
     const epoch = this.epoch;
     this.syncing = true;

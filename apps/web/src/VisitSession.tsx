@@ -155,6 +155,11 @@ export default function VisitSession() {
         <Outlet />
         <GameNavigation context={{ userId: visit.user?.id ?? null, scene: sceneParam, visiting: true }} visitBase={{ id: worldId, token }} />
         <CardModal />
+        {/* No study card here, on purpose: the learning questions are asked
+            only of an island's owner, on their own island. A visitor pats an
+            animal and gets its details card, as before. The study store is
+            never bound on a visit, so it asks nothing, and the server would
+            refuse even if it did. */}
         <AnimalDetails
           scope={`visit:${visit.user?.id ?? "guest"}:${worldId}`}
         />

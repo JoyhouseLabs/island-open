@@ -23,6 +23,10 @@ import { growth } from "./progress/store";
 import { IslandConfigProvider } from "./contentStore";
 import CardModal from "./cards/CardModal";
 import AnimalDetails from "./animals/AnimalDetails";
+import StudyCard from "./study/StudyCard";
+import { study } from "./study/store";
+import { dialogue } from "./dialogue/store";
+import { animalDetails } from "./animals/detailsStore";
 
 type Quality = "auto" | "low" | "high";
 type Session = {
@@ -84,6 +88,18 @@ export default function HomeSession() {
   useEffect(() => {
     growth.bind(world.user?.id ?? null);
   }, [world.user?.id]);
+  // Who is playing, for the questions an animal asks its owner: a visitor
+  // is never asked, and a question asked on one island does not follow to
+  // another. Nothing asks over a chat or a panel that is already open.
+  const studyOwner = !!world.user && world.user.provider !== "guest";
+  const studyWorld = world.record?.id;
+  useEffect(() => {
+    study.bind(
+      { owner: studyOwner, world: studyWorld },
+      () => !dialogue.open && !dialogue.npc && !dialogue.playerChat && !animalDetails.selected,
+    );
+    void study.load();
+  }, [studyOwner, studyWorld]);
   useEffect(() => {
     if (scene === "wilderness") {
       presence.disconnect();
@@ -142,6 +158,7 @@ export default function HomeSession() {
           <AnimalDetails
             scope={`home:${world.user?.id ?? "local"}:${world.record?.id ?? "draft"}`}
           />
+          <StudyCard />
         </IslandConfigProvider>
       ) : (
         <div className="scene-loading" role="status">

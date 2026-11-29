@@ -23,6 +23,7 @@ import { emitGrowth } from "../progress/store";
 import { dialogue } from "../dialogue/store";
 import { societySlotFor } from "../society/runtime";
 import { animalDetails } from "./detailsStore";
+import { study } from "../study/store";
 import { playerRide } from "../player/ride";
 
 const actionFor = (prefer: Interest, species: Resident["species"]): AnimalAction => {
@@ -181,6 +182,9 @@ export function Animal({
     if (e.delta > 5) return;
     e.stopPropagation();
     petAnimal();
+    // Now and then a pat brings a question instead of the details card: the
+    // animal was patted all the same, and the question takes the card's place.
+    if (study.pat({ animalId: id, name: resident.name, species: resident.species })) return;
     animalDetails.select({ id, name: resident.name, species: resident.species, scene,
       prefer: resident.prefer, pet: petAnimal });
   };

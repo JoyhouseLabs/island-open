@@ -36,6 +36,7 @@ export interface FeatureFlags {
   ecology: boolean;
   society: boolean;
   birds: boolean;
+  study: boolean;
 }
 
 /** Whose island the content lists belong to. A world id reads the owner's
@@ -172,6 +173,7 @@ const FLAGS_OFF: FeatureFlags = {
   ecology: false,
   society: false,
   birds: false,
+  study: false,
 };
 /** Which optional features the server switched on (cached; failures read as off). */
 export function featuresStatus(): Promise<FeatureFlags> {

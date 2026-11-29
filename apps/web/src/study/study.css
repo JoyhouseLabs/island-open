@@ -1,0 +1,383 @@
+/* The question card: an animal's little question over a dimmed island.
+   Same paper, ink and green as the rest of the island's panels. */
+
+/* Above everything the island lays over its scene: the discussion feed
+   (150), the details card (45), the knowledge card (100). A question is
+   modal, and nothing on the island is to be read or pressed over it. */
+.study-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  box-sizing: border-box;
+  background: #29473773;
+  backdrop-filter: blur(8px);
+}
+.study-card {
+  position: relative;
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #dbe2d0;
+  border-radius: 28px;
+  background: #f8faef;
+  color: #355043;
+  box-shadow: 0 20px 70px #24473840;
+  padding: 20px 22px 22px;
+  scrollbar-width: thin;
+  /* Arrives without a bounce: a quiet thing that was always about to be here. */
+  animation: study-arrive 0.22s ease-out;
+}
+@keyframes study-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-card {
+    animation: none;
+  }
+}
+
+/* Who is asking, and how to leave. */
+.study-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.study-who {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  min-height: 44px;
+}
+.study-who strong {
+  font-family: "Songti SC", serif;
+  font-size: 24px;
+  font-weight: 600;
+}
+.study-who span {
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #758b72;
+}
+.study-close {
+  position: static;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #eaf0df;
+  color: #355043;
+  cursor: pointer;
+}
+.study-card button:focus-visible {
+  outline: 3px solid #bc9348;
+  outline-offset: 2px;
+}
+.study-greeting {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #5c7358;
+}
+
+/* The question. */
+.study-body {
+  margin-top: 14px;
+}
+.study-body.is-dim {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.study-lead {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #758b72;
+}
+.study-story {
+  margin: 0 0 10px;
+  font-size: 16px;
+  line-height: 1.7;
+}
+.study-sum {
+  margin: 0;
+  font-family: "Songti SC", serif;
+  font-size: 44px;
+  line-height: 1.2;
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.study-sum-sign {
+  margin: 0 10px;
+  color: #7c8b7d;
+}
+.study-sum-gap {
+  color: #c98f2e;
+}
+.study-classic {
+  margin: 0 0 14px;
+  font-family: "Songti SC", serif;
+  font-size: 28px;
+  line-height: 1.5;
+  letter-spacing: 3px;
+}
+
+/* Dots to count by, under a sum. */
+.study-dots,
+.study-rows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 14px 0 4px;
+}
+.study-rows {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.study-dots-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+.study-dots-group i {
+  display: block;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #8fb28b;
+}
+.study-dots-added i {
+  background: #e9b95c;
+}
+.study-dots-group i.is-taken {
+  background: transparent;
+  border: 2px dashed #c9a58a;
+}
+
+/* The shape, drawn. */
+.study-figure {
+  display: block;
+  width: min(240px, 70vw);
+  height: auto;
+  margin: 4px auto 6px;
+  overflow: visible;
+  /* A dot marks every corner, so a corner is a place to touch, not a point. */
+  touch-action: manipulation;
+}
+.study-figure polygon {
+  fill: #cfe2c4;
+  stroke: #466850;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+.study-figure > circle {
+  fill: #cfe2c4;
+  stroke: #466850;
+  stroke-width: 2.2;
+}
+.study-figure .study-corner {
+  fill: #fff;
+  stroke: #466850;
+  stroke-width: 1.6;
+  cursor: pointer;
+  /* Big enough for a finger: the drawing is at most 240px wide, so a
+     radius of 6 is some 29px across, and the corners are further apart. */
+  r: 6;
+  transition: fill 0.12s ease-out;
+}
+.study-figure .study-corner.is-lit {
+  fill: #f0a93a;
+  stroke: #b97712;
+}
+.study-hint {
+  margin: 0 0 6px;
+  text-align: center;
+  font-size: 13px;
+  color: #758b72;
+  min-height: 20px;
+}
+
+/* The options. */
+.study-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.study-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid #becfb0;
+  border-radius: 16px;
+  background: #eef3e4;
+  color: #355043;
+  font: inherit;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 0.1s ease-out, background 0.1s ease-out;
+}
+.study-option:hover:not(:disabled) {
+  background: #e4ecd5;
+}
+.study-option:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.study-option:disabled {
+  cursor: default;
+}
+.study-option-mark {
+  font-size: 15px;
+  color: #7c8b7d;
+}
+/* Lines of a classic: one under another, in reading size. */
+.study-options-lines {
+  grid-template-columns: 1fr;
+  margin-top: 6px;
+}
+.study-options-lines .study-option {
+  justify-content: flex-start;
+  font-family: "Songti SC", serif;
+  font-size: 20px;
+  letter-spacing: 2px;
+  text-align: left;
+}
+
+/* Read aloud. */
+.study-read {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 8px 18px;
+  border: 1px solid #c8d4bb;
+  border-radius: 22px;
+  background: transparent;
+  color: #5f7558;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.study-unsent {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fbeedc;
+  color: #8a5a1e;
+  font-size: 14px;
+}
+
+/* What the server judged. */
+.study-result {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 20px;
+  background: #edf2e4;
+  animation: study-arrive 0.22s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-result {
+    animation: none;
+  }
+}
+.study-verdict {
+  margin: 0;
+  font-family: "Songti SC", serif;
+  font-size: 24px;
+  font-weight: 600;
+}
+.study-verdict.is-right {
+  color: #3f7a4f;
+}
+.study-remark {
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.7;
+}
+.study-stars {
+  margin: 10px 0 0;
+  font-size: 14px;
+  color: #8a6a1e;
+}
+.study-tally {
+  display: flex;
+  gap: 24px;
+  margin: 12px 0 0;
+}
+.study-tally div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.study-tally dt {
+  font-size: 12px;
+  color: #7c8d72;
+}
+.study-tally dd {
+  margin: 0;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.study-again {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 16px;
+  background: #466850;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* A phone: the card has the width, and the sum is a little smaller. */
+@media (max-width: 600px) {
+  .study-backdrop {
+    padding: 16px;
+  }
+  .study-card {
+    width: 100%;
+    max-height: calc(100dvh - 32px);
+    padding: 14px 16px 18px;
+    border-radius: 24px;
+  }
+  .study-who strong {
+    font-size: 22px;
+  }
+  .study-sum {
+    font-size: 38px;
+  }
+  .study-sum-sign {
+    margin: 0 7px;
+  }
+  .study-classic {
+    font-size: 24px;
+  }
+  .study-options-lines .study-option {
+    font-size: 18px;
+  }
+}

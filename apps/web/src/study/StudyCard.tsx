@@ -1,0 +1,202 @@
+import { useEffect, useRef, useState } from "react";
+import { Volume2, X } from "lucide-react";
+import { isSpeaking, speak, stopSpeaking } from "../tutor/speech";
+import { growth } from "../progress/store";
+import QuestionView, { studyHeading } from "./QuestionView";
+import { study, useStudy, type StudyCard as Card } from "./store";
+import "./study.css";
+
+/** Everything the card reads aloud for a question still to be answered. */
+function readAloud(card: Card) {
+  const q = card.offer.question;
+  const options = q.options.map((o, i) => `${"一二三四"[i]}，${o}`).join("。");
+  const ask =
+    q.kind === "arithmetic"
+      ? `${q.story} ${q.a}${q.op === "add" ? "加" : q.op === "sub" ? "减" : "乘以"}${q.b}，等于多少？`
+      : q.kind === "recite"
+        ? `${q.given} ${q.mode === "next" ? "下一句是什么？" : "哪一句写在书里？"}`
+        : q.prompt;
+  // The speech service takes 300 characters at most.
+  return `${card.name}说，${card.offer.greeting} ${ask} ${options}`.slice(0, 300);
+}
+
+/** How far the journal is towards the next star, in a sentence. */
+function nextStarLine(judged: Extract<Card, { step: "answered" }>) {
+  const next = judged.result.tally.nextStar;
+  if (!next) return "学习小星的星星都拿到啦。";
+  const left = next.needs - next.towards;
+  return left <= 0
+    ? `「${next.title}」的星星马上就到。`
+    : `再答对 ${left} 道题，就能完成「${next.title}」。`;
+}
+
+/**
+ * The question an animal just asked, over a dimmed island. It reads the
+ * question out if asked to, takes a choice, and shows what the server
+ * judged: the right answer either way, and a star if one was earned.
+ *
+ * The card never knows the answer before the server says. It puts itself
+ * away if nobody answers: a question goes stale after two minutes.
+ */
+export default function StudyCard() {
+  const store = useStudy();
+  const card = store.card;
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [speaking, setSpeaking] = useState(false);
+
+  // Reading aloud stops when the card goes.
+  useEffect(() => () => stopSpeaking(), []);
+
+  useEffect(() => {
+    if (!card) return;
+    closeRef.current?.focus();
+    setSpeaking(false);
+  }, [card]);
+
+  // A question nobody answers is put away once it has gone stale.
+  useEffect(() => {
+    if (!card || card.step !== "asking") return;
+    const timer = setTimeout(
+      () => study.close(),
+      Math.max(0, card.offer.expiresAt - Date.now()) + 800,
+    );
+    return () => clearTimeout(timer);
+  }, [card]);
+
+  // The server wrote the star: the browser's copy of the journal is read
+  // again, so the growth book shows the task as done without a reload.
+  useEffect(() => {
+    if (!card || card.step !== "answered") return;
+    growth.refresh();
+  }, [card]);
+
+  if (!card) return null;
+  const q = card.offer.question;
+  // Narrowed once: from here a question on screen is either being asked or
+  // has been judged, and the parts below take the one they mean.
+  const judged: Extract<Card, { step: "answered" }> | null =
+    card.step === "answered" ? card : null;
+
+  const read = () => {
+    if (isSpeaking()) {
+      stopSpeaking();
+      setSpeaking(false);
+      return;
+    }
+    setSpeaking(true);
+    void speak(readAloud(card), { onEnd: () => setSpeaking(false) });
+  };
+
+  return (
+    <div
+      className="modal-backdrop study-backdrop"
+      onClick={() => {
+        stopSpeaking();
+        study.close();
+      }}
+    >
+      <div
+        className="study-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${card.name}的小问题`}
+        // The card takes focus itself, so that it can take it back: keys
+        // are handled here, and that only works while focus is inside.
+        tabIndex={-1}
+        ref={cardRef}
+        onClick={(e) => e.stopPropagation()}
+        // A click on something that does not take focus — a corner of the
+        // figure — would leave focus on the body, where no key of the card
+        // arrives. So a click anywhere in the card keeps focus in it.
+        onPointerUp={() => {
+          if (!cardRef.current?.contains(document.activeElement)) cardRef.current?.focus();
+        }}
+        // Keys pressed inside the card stay inside it: the island's own
+        // shortcuts must not fire under a question. So Escape is taken
+        // here, where it arrives, and not on the window, where it would
+        // never get to once the bubbling has been stopped.
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Escape") {
+            e.preventDefault();
+            stopSpeaking();
+            study.close();
+          }
+        }}
+      >
+        <header className="study-head">
+          <p className="study-who">
+            <strong>{card.name}</strong>
+            <span>{studyHeading(q)}</span>
+          </p>
+          <button
+            ref={closeRef}
+            type="button"
+            className="modal-close study-close"
+            aria-label="先不答这道题"
+            onClick={() => {
+              stopSpeaking();
+              study.close();
+            }}
+          >
+            <X size={22} />
+          </button>
+        </header>
+
+        {!judged && <p className="study-greeting">{card.offer.greeting}</p>}
+
+        <div className={judged ? "study-body is-dim" : "study-body"}>
+          <QuestionView
+            question={q}
+            dim={judged !== null || store.sending}
+            onChoose={(option) => void study.answer(option)}
+          />
+        </div>
+
+        {store.unsent && (
+          <p className="study-unsent" role="alert">
+            回答没有送出去。再点一次你的答案试试。
+          </p>
+        )}
+
+        {judged && (
+          <section className="study-result" aria-live="polite">
+            <p className={judged.result.correct ? "study-verdict is-right" : "study-verdict"}>
+              {judged.result.correct ? "答对啦" : "差一点点"}
+            </p>
+            <p className="study-remark">{judged.result.remark}</p>
+            <p className="study-stars">{nextStarLine(judged)}</p>
+            <dl className="study-tally">
+              <div>
+                <dt>答对</dt>
+                <dd>{judged.result.tally.right}</dd>
+              </div>
+              <div>
+                <dt>一共答了</dt>
+                <dd>{judged.result.tally.answered}</dd>
+              </div>
+            </dl>
+            <button
+              type="button"
+              className="study-again"
+              onClick={() => {
+                stopSpeaking();
+                study.close();
+              }}
+            >
+              继续玩
+            </button>
+          </section>
+        )}
+
+        {!judged && (
+          <button type="button" className="study-read" onClick={read}>
+            <Volume2 size={17} />
+            {speaking ? "停一下" : "读给我听"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
