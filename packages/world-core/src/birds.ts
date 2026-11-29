@@ -140,8 +140,8 @@ export function applyBirdPlay(
       outcome: { bird, caught: true, roll, chance, guaranteed },
       message:
         bird === "zapdos"
-          ? `${label}收下了你的挑战，愿意跟你一起下山。`
-          : `${label}被你收服啦，它还想和你再比一场。`,
+          ? `${label}收下了你的挑战，从现在起会一直跟着你走。想让它等在山顶，在它的档案里点「回家」。`
+          : `${label}被你收服啦！它会一直跟着你跑。想让它自己玩，在它的档案里点「回家」。`,
     };
   }
   next.escapedInRow[bird] += 1;

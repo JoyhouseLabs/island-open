@@ -42,6 +42,17 @@ export * from "./statics.js";
 export { residents } from "./residents.js";
 export type { Species, Interest, Resident } from "./residents.js";
 export {
+  COMPANION,
+  companionBeside,
+  companionCaughtOut,
+  companionPerch,
+  companionSpeed,
+  companionSpot,
+  companionStep,
+  isCompanion,
+} from "./companions.js";
+export type { CompanionStep } from "./companions.js";
+export {
   ECOLOGY_TICK_MS,
   ECOLOGY_SLOT_MS,
   MAX_BORN,

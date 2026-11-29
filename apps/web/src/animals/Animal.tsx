@@ -3,13 +3,20 @@ import { consumeResidentRest, restDestinations, greetings } from "./mindState";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 
-import type { SubSceneId, IslandEntity } from "@island/contracts";
-import { speciesProfiles } from "@island/contracts";
+import type { SubSceneId, IslandEntity, WildBird } from "@island/contracts";
+import { speciesProfiles, wildBirdIds } from "@island/contracts";
 import {
+  COMPANION,
+  companionSpeed,
+  companionStep,
+  companionBeside,
+  companionPerch,
   pond,
   pondShape,
   random,
   aroundHulls,
+  isCompanion,
+  residents,
   type Interest,
   type Resident,
 } from "@island/world-core";
@@ -23,7 +30,9 @@ import { emitGrowth } from "../progress/store";
 import { dialogue } from "../dialogue/store";
 import { societySlotFor } from "../society/runtime";
 import { animalDetails } from "./detailsStore";
+import { companionMode } from "./companionsStore";
 import { playerRide } from "../player/ride";
+import { WALK_SPEED } from "../player/Player";
 
 const actionFor = (prefer: Interest, species: Resident["species"]): AnimalAction => {
   const { behavior } = speciesProfiles[species];
@@ -109,6 +118,16 @@ export function Animal({
     stuckFor: 0,
     /** Walking somewhere far (home from a discussion): go around the houses. */
     trip: false,
+    /** A companion flying to the player or back to its perch: from where, to where, and how far along (0…1). */
+    flight: null as null | { from: { x: number; z: number }; to: { x: number; z: number }; at: number },
+    /** Seconds a companion has been unable to move towards where it wants to be. */
+    held: 0,
+    /** A companion that has not yet been placed for this visit to the scene. */
+    placed: !resident.catchId,
+    /** Where the player was last frame, and when: a companion reads their speed from it. */
+    seen: null as null | { x: number; z: number; t: number },
+    /** Whether a companion was walking towards the player last frame (see companionStep). */
+    trotting: false,
   });
   const anim = useRef<AnimalAnim>({ phase: 0, moving: false, action: "none", mouth: 0 });
 
@@ -177,18 +196,218 @@ export function Animal({
     callVoice(true);
     emitGrowth({ type: "animal.petted", detail: resident.name });
   };
+  const openCard = () =>
+    animalDetails.select({
+      id,
+      name: resident.name,
+      species: resident.species,
+      scene,
+      prefer: resident.prefer,
+      pet: petAnimal,
+      ...(resident.catchId ? { companion: resident.catchId } : {}),
+    });
   const pet = (e: ThreeEvent<MouseEvent>) => {
     if (e.delta > 5) return;
     e.stopPropagation();
     petAnimal();
-    animalDetails.select({ id, name: resident.name, species: resident.species, scene,
-      prefer: resident.prefer, pet: petAnimal });
+    openCard();
   };
   useEffect(() => {
-    animalInspectors.set(id, () => animalDetails.select({ id, name: resident.name, species: resident.species, scene, prefer: resident.prefer, pet: petAnimal }));
+    animalInspectors.set(id, openCard);
     return () => { animalInspectors.delete(id); };
   });
   const petFlag = useRef(0);
+
+  /**
+   * One frame of a caught bird's life, once nothing above in the frame
+   * (talk, a discussion, an invited rest) has claimed it. Returns true when
+   * the bird has been placed and reported, and the frame is over for it.
+   *
+   * Following: a bird within reach waits; one further off walks to a spot
+   * beside the player; one that is far behind, or hemmed in by rocks and
+   * trees for a moment, flies the rest of the way. Home: it keeps to its
+   * perch until told to follow again.
+   */
+  const companionFrame = (dt: number, t: number): boolean => {
+    const s = st.current;
+    const bird = resident.catchId!;
+    const player = playerAgent();
+    // Its species' speed is its own amble about the island; walking with the
+    // player it keeps their pace.
+    const speed = companionSpeed(WALK_SPEED);
+    // Each bird keeps to one of the player's heels, by its place in the list
+    // of them: the first to the left, the next to the right. Fixed, so two
+    // companions never trade places as they walk.
+    const side = ((wildBirdIds.indexOf(bird) % 2) * 2 - 1) as -1 | 1;
+    /** Where the other caught birds of this scene are, so this one does not
+     *  stand in them. They are registered under `${scene}-${name}`. */
+    const flock = () =>
+      (residents.island ?? [])
+        .filter((other) => other.catchId && other.catchId !== bird)
+        .map((other) => agentById(`${scene}-${other.name}`))
+        .filter((at): at is NonNullable<typeof at> => !!at);
+    const perch = companionPerch(resident.home);
+    const atHome = companionMode(bird) === "home" || !player;
+    s.target = null;
+    s.meetWith = null;
+    s.partnerId = null;
+    s.ecoBehavior = null;
+    s.followUntil = -1;
+
+    /** Take off for `to`, from where it stands. It is in the air from this
+     *  frame: wings out and rising, so there is no frame of standing still
+     *  between the last step and the first. */
+    const fly = (to: { x: number; z: number }) => {
+      s.flight = { from: { x: s.x, z: s.z }, to, at: 0 };
+      s.target = null;
+      s.held = 0;
+      air = 1;
+      moving = true;
+      facing = [to.x - s.x, to.z - s.z];
+      lift = LIFT_OFF;
+    };
+    /** Walk one step towards `goal`, around the houses when far. Sets
+     *  `moving` and `facing`.
+     *
+     *  `held` is how long the ground has been in the way (see below). How
+     *  near the bird is to the player is no guide to that: one trotting at
+     *  their heels gains on them slowly and by fits and starts, exactly as
+     *  one circling a rock does. */
+    const walk = (goal: { x: number; z: number }, trip: boolean): void => {
+      const g = trip ? aroundHulls({ x: s.x, z: s.z }, goal) : goal;
+      const gx = g.x - s.x,
+        gz = g.z - s.z,
+        reach = Math.hypot(gx, gz) || 1,
+        step = Math.min(reach, speed * dt);
+      const nx = s.x + (gx / reach) * step,
+        nz = s.z + (gz / reach) * step,
+        ox = s.x,
+        oz = s.z;
+      // The same slide along an obstacle the wander uses. A step only
+      // possible by sliding means something stands in the bird's way.
+      if (spec.walkable(nx, nz)) {
+        s.x = nx;
+        s.z = nz;
+        s.held = 0;
+      } else {
+        if (spec.walkable(nx, s.z)) s.x = nx;
+        else if (spec.walkable(s.x, nz)) s.z = nz;
+        s.held += dt;
+      }
+      facing = [gx, gz];
+      moving = s.x !== ox || s.z !== oz;
+    };
+    /** A hello when the bird reaches the player's side again: a call, a heart,
+     *  and — from the fighting bird only — a few seconds' spring in the
+     *  player's step. It is a greeting, not a spell: it does not repeat while
+     *  the two of them simply walk along together. */
+    const greet = (player: { x: number; z: number }) => {
+      if (t < s.lastPlayer + COMPANION.greetEvery) return;
+      s.lastPlayer = t;
+      showEmote("heart");
+      callVoice();
+      if (bird === "fighter") playerRide.boostUntil = t + 6;
+    };
+    // Moving a wing-beat takes the first moment of a flight; it rises from the
+    // frame it takes off, and lands where it aimed.
+    const LIFT = 1.5,
+      LIFT_OFF = 0.25;
+    let moving = false,
+      facing: [number, number] | null = null,
+      air = 0,
+      lift = 0;
+
+    // A companion that walks with the player is beside them from the first
+    // frame they are both in the scene — coming back from another scene, or
+    // in the moment its ball settles and it moves in. Nobody sees it travel:
+    // the scene is still fading in. (A bird told to wait starts at its perch,
+    // which is where `home` already put it.)
+    if (!s.placed && player && !atHome) {
+      const spot = companionBeside(player, player.yaw ?? 0, COMPANION.landing, side, flock());
+      s.x = spot.x;
+      s.z = spot.z;
+      s.y = spec.height(s.x, s.z);
+      s.yaw = player.yaw ?? 0;
+      s.lastPlayer = t - 20;
+    }
+    s.placed = true;
+
+    // In flight: ease along a low arc to where it is going and land.
+    if (s.flight) {
+      const f = s.flight;
+      f.at = Math.min(1, f.at + dt / COMPANION.flight);
+      const k = f.at * f.at * (3 - 2 * f.at);
+      s.x = f.from.x + (f.to.x - f.from.x) * k;
+      s.z = f.from.z + (f.to.z - f.from.z) * k;
+      lift = Math.sin(f.at * Math.PI) * LIFT;
+      facing = [f.to.x - s.x, f.to.z - s.z];
+      moving = true;
+      air = 1;
+      if (f.at >= 1) {
+        s.x = f.to.x;
+        s.z = f.to.z;
+        s.flight = null;
+        s.held = 0;
+        // Landed beside the player: that is the moment it says hello.
+        if (!atHome && player) greet(player);
+      }
+    } else if (atHome) {
+      const dHome = Math.hypot(perch.x - s.x, perch.z - s.z);
+      if (dHome > 0.6) {
+        // Walk home; a bird that was left far behind gets there by air.
+        if (dHome > COMPANION.homeFlightFrom) fly(perch);
+        else walk(perch, true);
+      } else if (player && Math.hypot(player.x - s.x, player.z - s.z) < 12) {
+        // Waiting by its perch: face the player while they are within sight of it.
+        facing = [player.x - s.x, player.z - s.z];
+      }
+    } else if (player) {
+      // How fast the player is going over the ground, from where they were
+      // last frame: a bird that takes off aims for where they will be.
+      let vel = { x: 0, z: 0 };
+      if (s.seen && t > s.seen.t && t - s.seen.t < 0.2)
+        vel = {
+          x: (player.x - s.seen.x) / (t - s.seen.t),
+          z: (player.z - s.seen.z) / (t - s.seen.t),
+        };
+      s.seen = { x: player.x, z: player.z, t };
+      const step = companionStep(s, player, s.held, player.yaw ?? 0, vel, s.trotting, side, flock());
+      s.trotting = step.kind === "walk";
+      if (step.kind === "fly") fly(step.to);
+      else if (step.kind === "walk") {
+        const dist = Math.hypot(player.x - s.x, player.z - s.z);
+        walk(step.to, dist > 18);
+      } else if (step.face) facing = [step.face.x - s.x, step.face.z - s.z];
+    }
+
+    if (facing) s.yaw = lerpAngle(s.yaw, Math.atan2(facing[0], facing[1]), 1 - Math.exp(-dt * 8));
+    s.phase += dt * (moving ? 1.35 : 1);
+    anim.current.phase = s.phase;
+    anim.current.moving = moving;
+    anim.current.action = "none";
+    // In flight the wings are fully out; hurrying along the ground they never
+    // quite fold — the same as the old perch-to-perch wander.
+    anim.current.air = air || (moving ? 0.3 : 0);
+    s.action = "none";
+    s.mode = moving ? "follow" : "idle";
+    const ground = spec.height(s.x, s.z);
+    s.y += (ground - s.y) * Math.min(1, dt * 10);
+    if (root.current) {
+      root.current.position.set(s.x, s.y + lift, s.z);
+      root.current.rotation.y = s.yaw;
+    }
+    emoteAge.current += dt;
+    reportAgent(id, {
+      kind: resident.species,
+      x: s.x,
+      z: s.z,
+      name: resident.name,
+      yaw: s.yaw,
+      action: air ? "fly" : moving ? "run" : "none",
+      ...(air ? { y: lift } : {}),
+    });
+    return true;
+  };
 
   useFrame(({ clock }, rawDt) => {
     const s = st.current,
@@ -330,7 +549,11 @@ export function Animal({
       return;
     } else if (restAt) restDestinations.delete(id);
 
-    if (consumeResidentRest(id)) {
+    // A caught bird walks with the player. It yields only to what is above:
+    // being talked to, a discussion, or a rest someone invited it to.
+    if (isCompanion(resident)) {
+      if (companionFrame(dt, t)) return;
+    } else if (consumeResidentRest(id)) {
       s.mode = "act";
       s.action = "rest";
       s.until = t + 8;
@@ -360,21 +583,17 @@ export function Animal({
       const distPlayer = player
         ? Math.hypot(player.x - s.x, player.z - s.z)
         : Infinity;
-      // The fighting bird loves company once it has moved in: it calls and
-      // tags along every time, and from further off than the others.
-      const eager = resident.catchId === "fighter";
-      if (player && distPlayer < (eager ? 9 : 5) && t > s.lastPlayer + 14) {
+      // Now and then, a resident near the player greets them, and about half
+      // the time tags along for a little while. (A caught bird walks with the
+      // player for good, and never reaches this.)
+      if (player && distPlayer < 5 && t > s.lastPlayer + 14) {
         s.lastPlayer = t;
         showEmote("heart");
-        if (eager || rng() < 0.5) {
-          callVoice();
-        }
-        if (eager || rng() < 0.5) s.followUntil = t + 9;
+        if (rng() < 0.5) callVoice();
+        if (rng() < 0.5) s.followUntil = t + 9;
       }
       if (s.followUntil > t && player) {
         if (distPlayer > 11) s.followUntil = -1;
-        // Walking beside the fighting bird is the one way it makes the player quicker.
-        if (resident.catchId === "fighter") playerRide.boostUntil = t + 0.6;
         if (distPlayer > 3.2) {
           s.mode = "follow";
           s.target = { x: player.x, z: player.z };

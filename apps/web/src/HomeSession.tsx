@@ -23,6 +23,8 @@ import { growth } from "./progress/store";
 import { IslandConfigProvider } from "./contentStore";
 import CardModal from "./cards/CardModal";
 import AnimalDetails from "./animals/AnimalDetails";
+import { bindCompanions } from "./animals/companionsStore";
+import { animalDetails } from "./animals/detailsStore";
 
 type Quality = "auto" | "low" | "high";
 type Session = {
@@ -84,6 +86,11 @@ export default function HomeSession() {
   useEffect(() => {
     growth.bind(world.user?.id ?? null);
   }, [world.user?.id]);
+  // Which island's caught birds walk with this player, and which wait at home.
+  const companionScope = `home:${world.user?.id ?? "local"}:${world.record?.id ?? "draft"}`;
+  useEffect(() => {
+    bindCompanions(companionScope);
+  }, [companionScope]);
   useEffect(() => {
     if (scene === "wilderness") {
       presence.disconnect();

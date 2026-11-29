@@ -11,10 +11,12 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { X, Hand, MessageCircle } from "lucide-react";
+import { X, Hand, MessageCircle, House, Footprints } from "lucide-react";
 import { speciesProfiles, type IntelligenceStatus } from "@island/contracts";
 import { animalDetails, type AnimalSelection } from "./detailsStore";
 import { agentById, playerAgent } from "./registry";
+import { companionMode, setCompanionMode, useCompanionMode } from "./companionsStore";
+import { notifyBirds } from "../birds/store";
 import { personaFor } from "./personas";
 import { featuresStatus, intelligenceStatus } from "../contentStore";
 import {
@@ -62,6 +64,35 @@ class PortraitBoundary extends Component<
       this.props.children
     );
   }
+}
+
+/**
+ * Home or follow, for a caught bird. A bird that follows walks with the
+ * player wherever they go; sent home, it waits by its old perch until called.
+ */
+function CompanionToggle({ animal }: { animal: AnimalSelection }) {
+  const bird = animal.companion!;
+  const home = useCompanionMode(bird) === "home";
+  return (
+    <button
+      onClick={() => {
+        if (home && !playerAgent()) {
+          notifyBirds("先点一下脚印按钮、选好形象，它才认得该跟上谁。", "warn");
+          return;
+        }
+        setCompanionMode(bird, home ? "follow" : "home");
+        animalDetails.close();
+        notifyBirds(
+          home ? `${animal.name}扑了扑翅膀，跟上来了。` : `${animal.name}先回去等你，想它了再点「跟上」。`,
+          "good",
+        );
+      }}
+      aria-pressed={home}
+    >
+      {home ? <Footprints size={17} /> : <House size={17} />}
+      {home ? "跟上" : "回家"}
+    </button>
+  );
 }
 
 function Details({ animal }: { animal: AnimalSelection }) {
@@ -173,6 +204,7 @@ function Details({ animal }: { animal: AnimalSelection }) {
           <MessageCircle size={17} />
           说说话
         </button>
+        {animal.companion && <CompanionToggle animal={animal} />}
       </div>
       <p className="animal-feedback" role="status">
         {feedback || "拖动预览，可以看看伙伴的另一面。"}
@@ -227,10 +259,19 @@ function Details({ animal }: { animal: AnimalSelection }) {
                   <strong>回应摸摸</strong>
                   <span>用动作和爱心回应你；叫声遵循动物声音开关。</span>
                 </li>
-                <li>
-                  <strong>跟你走一小段</strong>
-                  <span>靠近时，有机会跟着你散步。</span>
-                </li>
+                {animal.companion ? (
+                  <li>
+                    <strong>一直跟着你</strong>
+                    <span>
+                      你走到哪儿，它就跟到哪儿；被石头和树挡住时会飞过来。想让它等在原地，点「回家」。
+                    </span>
+                  </li>
+                ) : (
+                  <li>
+                    <strong>跟你走一小段</strong>
+                    <span>靠近时，有机会跟着你散步。</span>
+                  </li>
+                )}
                 {animal.prefer === "water" && (
                   <li>
                     <strong>到水边喝水</strong>
