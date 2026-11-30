@@ -55,7 +55,9 @@ import { emitGrowth } from "../progress/store";
 import { proximity } from "../dialogue/proximity";
 import { presence } from "../presence/client";
 
-const WALK_SPEED = 6;
+/** The walking player's speed, in world units a second. Exported so a
+ *  companion that walks with them can be paced against it (see Animal.tsx). */
+export const WALK_SPEED = 6;
 const SPRINT_MULT = 1.7;
 const GRAVITY = -22;
 const JUMP_V = 7.2;
@@ -443,7 +445,7 @@ export function PlayerRig({
       anim.current.phase += dt;
       group.current.position.copy(pos.current);
       group.current.rotation.y = yaw.current;
-      reportAgent("player", { kind: "player", x: pos.current.x, z: pos.current.z });
+      reportAgent("player", { kind: "player", x: pos.current.x, z: pos.current.z, yaw: yaw.current });
       presence.pose(pos.current.x, pos.current.z, yaw.current, true);
       return;
     }
@@ -809,6 +811,8 @@ export function PlayerRig({
       kind: "player",
       x: pos.current.x,
       z: pos.current.z,
+      // Which way the player faces, for a companion that comes to rest behind them.
+      yaw: yaw.current,
     });
     // Same-room players ride along whenever walking is on (the presence
     // singleton drops the update when nobody is connected).

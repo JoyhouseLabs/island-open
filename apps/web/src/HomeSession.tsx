@@ -26,6 +26,7 @@ import AnimalDetails from "./animals/AnimalDetails";
 import StudyCard from "./study/StudyCard";
 import { study } from "./study/store";
 import { dialogue } from "./dialogue/store";
+import { bindCompanions } from "./animals/companionsStore";
 import { animalDetails } from "./animals/detailsStore";
 
 type Quality = "auto" | "low" | "high";
@@ -88,6 +89,11 @@ export default function HomeSession() {
   useEffect(() => {
     growth.bind(world.user?.id ?? null);
   }, [world.user?.id]);
+  // Which island's caught birds walk with this player, and which wait at home.
+  const companionScope = `home:${world.user?.id ?? "local"}:${world.record?.id ?? "draft"}`;
+  useEffect(() => {
+    bindCompanions(companionScope);
+  }, [companionScope]);
   // Who is playing, for the questions an animal asks its owner: a visitor
   // is never asked, and a question asked on one island does not follow to
   // another. Nothing asks over a chat or a panel that is already open.
