@@ -22,6 +22,7 @@ import { featuresStatus } from "../contentStore";
 export type StudySession = {
   /** Signed in, and not as a visitor: only an owner is asked. */
   owner: boolean;
+  player?: string;
   /** The island's record id, which the server checks is the owner's own. */
   world?: string;
 };
@@ -135,7 +136,7 @@ export class StudyStore {
    * caller then leaves its details card closed, and the question — when the
    * server sends one — takes its place.
    */
-  pat(input: { animalId: string; name: string; species: string }): boolean {
+  pat(input: { animalId: string; name: string; species: string }, openDetails: () => void): boolean {
     if (this.card || this.pending) return false;
     const gate: StudyGate = {
       enabled: this.enabled === true,
@@ -153,9 +154,9 @@ export class StudyStore {
       method: "POST",
       body: JSON.stringify({ animalId: input.animalId, species: input.species }),
     }).then(
-      (offer) => this.arrived(offer, input, generation),
+      (offer) => this.arrived(offer, input, generation, openDetails),
       // A request that fails is a pat that brought nothing.
-      () => this.arrived(null, input, generation),
+      () => this.arrived(null, input, generation, openDetails),
     );
     return true;
   }
@@ -165,18 +166,16 @@ export class StudyStore {
     offer: StudyOffer | null,
     input: { animalId: string; name: string; species: string },
     generation: number,
+    openDetails: () => void,
   ) {
     // Put away, or another island opened, while it was on its way.
     if (generation !== this.generation) return;
     this.pending = false;
-    if (!offer) {
-      // No question of this pat. A refusal is not an error to a child — the
-      // animal was patted, that is all — and the next pat may bring one.
-      this.emit();
-      return;
+    if (offer) this.lastAsked.set(input.animalId, Date.now());
+    if (this.quiet()) {
+      if (offer) this.card = { step: "asking", offer, name: input.name, species: input.species };
+      else openDetails();
     }
-    this.lastAsked.set(input.animalId, Date.now());
-    this.card = { step: "asking", offer, name: input.name, species: input.species };
     this.emit();
   }
 
@@ -185,6 +184,7 @@ export class StudyStore {
   async answer(choice: StudyAnswer): Promise<void> {
     const card = this.card;
     if (!card || card.step !== "asking" || this.sending) return;
+    const generation = this.generation;
     this.sending = true;
     this.unsent = false;
     this.emit();
@@ -208,8 +208,10 @@ export class StudyStore {
       // Not sent. The question is still open, so it can be tried again.
       this.unsent = true;
     } finally {
-      this.sending = false;
-      this.emit();
+      if (generation === this.generation) {
+        this.sending = false;
+        this.emit();
+      }
     }
   }
 
@@ -220,7 +222,8 @@ export class StudyStore {
     const before = this.session;
     this.session = session;
     this.quiet = quiet;
-    if (before.owner !== session.owner || before.world !== session.world) this.reset();
+    if (before.owner !== session.owner || before.player !== session.player || before.world !== session.world)
+      this.reset();
   }
 
   /** Puts the question away, answered or not. */

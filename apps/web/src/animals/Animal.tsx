@@ -213,7 +213,7 @@ export function Animal({
     petAnimal();
     // Now and then a pat brings a question instead of the details card: the
     // animal was patted all the same, and the question takes the card's place.
-    if (study.pat({ animalId: id, name: resident.name, species: resident.species })) return;
+    if (study.pat({ animalId: id, name: resident.name, species: resident.species }, openCard)) return;
     openCard();
   };
   useEffect(() => {

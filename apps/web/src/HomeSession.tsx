@@ -98,14 +98,16 @@ export default function HomeSession() {
   // is never asked, and a question asked on one island does not follow to
   // another. Nothing asks over a chat or a panel that is already open.
   const studyOwner = !!world.user && world.user.provider !== "guest";
+  const studyPlayer = world.user?.id;
   const studyWorld = world.record?.id;
   useEffect(() => {
     study.bind(
-      { owner: studyOwner, world: studyWorld },
+      { owner: studyOwner, player: studyPlayer, world: studyWorld },
       () => !dialogue.open && !dialogue.npc && !dialogue.playerChat && !animalDetails.selected,
     );
     void study.load();
-  }, [studyOwner, studyWorld]);
+    return () => study.bind({ owner: false }, () => false);
+  }, [studyOwner, studyPlayer, studyWorld]);
   useEffect(() => {
     if (scene === "wilderness") {
       presence.disconnect();

@@ -459,7 +459,7 @@ export function studyIssues(
         if (item.ask === "name" && turn === "mixed") push("not_convex");
         // A named four-sided shape should also have the sides its name
         // implies: a square's four sides equal, a rectangle's corners square.
-        if (item.name === "square" && sides === 4 && !regular(f.points))
+        if (item.name === "square" && sides === 4 && (!regular(f.points) || !rightAngles(f.points)))
           push("not_a_square");
         if (item.name === "rectangle" && sides === 4 && !rightAngles(f.points))
           push("not_a_rectangle");
