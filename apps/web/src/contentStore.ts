@@ -31,6 +31,7 @@ export type ContentFeed = {
 
 /** The optional feature flags mirrored from /api/capabilities. */
 export interface FeatureFlags {
+  learning?: boolean;
   cards: boolean;
   speakingEntities: boolean;
   ecology: boolean;
@@ -168,6 +169,7 @@ export function intelligenceStatus(): Promise<IntelligenceStatus> {
 
 let featureFlags: Promise<FeatureFlags> | null = null;
 const FLAGS_OFF: FeatureFlags = {
+  learning: false,
   cards: false,
   speakingEntities: false,
   ecology: false,

@@ -16,6 +16,7 @@ import { api } from "../api";
 import { growth, useGrowth } from "../progress/store";
 import { openCard } from "../cards/store";
 import { menus, type BagTab } from "./store";
+import CreationPocket from "./CreationPocket";
 
 export type BagContext = {
   userId: string | null;
@@ -49,8 +50,10 @@ export default function Backpack({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [revision, reload] = useState(0);
+  const showInventory = tab !== "creations";
   const { state: localGrowth } = useGrowth();
   useEffect(() => {
+    if (!showInventory) return;
     let current = true;
     const abort = new AbortController();
     setResult(null);
@@ -118,7 +121,7 @@ export default function Backpack({
       current = false;
       abort.abort();
     };
-  }, [c.userId, c.seed, selected, revision]);
+  }, [c.userId, c.seed, selected, revision, showInventory]);
   const ownHere =
     !c.visiting &&
     !c.compact &&
@@ -148,9 +151,10 @@ export default function Backpack({
     <>
       <p className="nav-note">
         {c.userId ? "我的账号背包" : "本机背包 · 尚未登录"}
-        {c.visiting ? " · 当前正在参观" : ""}。收藏是发现记录，材料才用于消耗。
+        {c.visiting ? " · 当前正在参观" : ""}
+        {showInventory && "。收藏是发现记录，材料才用于消耗。"}
       </p>
-      {!!result?.homes.length && (
+      {showInventory && !!result?.homes.length && (
         <label className="bag-home">
           材料所属家园
           <select
@@ -171,6 +175,7 @@ export default function Backpack({
             ["materials", "材料"],
             ["furniture", "家具与摆件"],
             ["blueprints", "蓝图"],
+            ["creations", "我的作品"],
             ["collection", "收藏"],
           ] as const
         ).map(([id, label]) => (
@@ -202,15 +207,18 @@ export default function Backpack({
           />
           此处可用
         </label>
-        <button onClick={() => reload((n) => n + 1)} disabled={loading}>
+        <button onClick={() => reload((n) => n + 1)} disabled={showInventory && loading}>
           刷新
         </button>
       </div>
-      {loading && <p role="status">正在打开背包…</p>}
-      {error && <p role="alert">{error}</p>}
-      {starHere && playUseReason && <p role="status">{playUseReason}。</p>}
+      {showInventory && loading && <p role="status">正在打开背包…</p>}
+      {showInventory && error && <p role="alert">{error}</p>}
+      {showInventory && starHere && playUseReason && <p role="status">{playUseReason}。</p>}
       {blocked && <p role="status">{blocked}（可以继续查看背包）</p>}
-      {result && (
+      {tab === "creations" && (
+        <CreationPocket context={c} query={query} onlyUsable={onlyUsable} revision={revision} go={go} />
+      )}
+      {showInventory && result && (
         <>
           {tab !== "collection" && result.starlight.status === "error" && (
             <p role="alert">观星角：{result.starlight.message}</p>

@@ -34,6 +34,55 @@
 .game-nav button:hover {
   background: #e2ecdf;
 }
+.game-nav .has-map-target {
+  position: relative;
+}
+.game-nav .has-map-target::after {
+  position: absolute;
+  top: 7px;
+  right: 11px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8e5b28;
+  content: "";
+}
+.island-guide {
+  margin: 16px 0 20px;
+}
+.island-guide-ideas {
+  display: grid;
+  gap: 7px;
+}
+.island-guide-ideas > button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.island-guide-ideas strong,
+.island-guide-ideas small {
+  display: block;
+}
+.island-guide-target {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 0 5px 8px;
+}
+.island-guide-target > div {
+  flex: 1 0 100%;
+  font-size: 13px;
+}
+.island-guide-target > div,
+.game-menu .island-guide-marker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #80511f;
+}
 .game-menu-shade {
   position: fixed;
   inset: 0;
@@ -252,6 +301,7 @@
 }
 .game-menu-open .starlight-ui,
 .game-menu-open .furniture-tray,
+.game-menu-open .creation-tray,
 .game-menu-open .building-controls {
   visibility: hidden;
 }

@@ -105,6 +105,15 @@
   flex: 1;
   min-width: 180px;
 }
+.creation-lamp-controls {
+  align-self: start;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.creation-properties[hidden] {
+  display: none;
+}
 .creation-editor {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(270px, 1fr);

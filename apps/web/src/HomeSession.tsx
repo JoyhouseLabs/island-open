@@ -28,6 +28,7 @@ import { study } from "./study/store";
 import { dialogue } from "./dialogue/store";
 import { bindCompanions } from "./animals/companionsStore";
 import { animalDetails } from "./animals/detailsStore";
+import { menus } from "./navigation/store";
 
 type Quality = "auto" | "low" | "high";
 type Session = {
@@ -103,11 +104,11 @@ export default function HomeSession() {
   useEffect(() => {
     study.bind(
       { owner: studyOwner, player: studyPlayer, world: studyWorld },
-      () => !dialogue.open && !dialogue.npc && !dialogue.playerChat && !animalDetails.selected,
+      () => !dialogue.open && !dialogue.npc && !dialogue.playerChat && !animalDetails.selected && !menus.panel,
     );
     void study.load();
     return () => study.bind({ owner: false }, () => false);
-  }, [studyOwner, studyPlayer, studyWorld]);
+  }, [studyOwner, studyPlayer, studyWorld, location.pathname]);
   useEffect(() => {
     if (scene === "wilderness") {
       presence.disconnect();

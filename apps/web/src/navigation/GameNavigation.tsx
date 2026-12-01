@@ -7,15 +7,19 @@ import {
   PawPrint,
   Menu,
   X,
+  MapPin,
 } from "lucide-react";
-import { sceneRegistry } from "@island/contracts";
+import { learningReturnSchema, sceneRegistry } from "@island/contracts";
+import { wildBirdHomes } from "@island/world-core";
 import { animalInspectors } from "../animals/detailsStore";
 import { useContentFeed } from "../contentStore";
 import { allAgents } from "../animals/registry";
 import { useGrowth } from "../progress/store";
 import { playerAction } from "../player/actions";
+import { learningTravel, rememberReturn } from "../learning/travel";
 import Backpack, { type BagContext } from "./Backpack";
 import { menus, useMenuPanel, type MenuPanel } from "./store";
+import { IslandGuide, useIslandGuide, type MapIdea } from "./IslandGuide";
 import "./navigation.css";
 
 const entries = [
@@ -42,6 +46,7 @@ export default function GameNavigation({
   const [agents, setAgents] = useState(allAgents);
   const { state, tasks, progress } = useGrowth();
   const c = context;
+  const guide = useIslandGuide(c.visiting || c.compact ? null : `${c.userId ?? "local"}:${c.homeId ?? c.seed ?? "home"}`, !!c.userId);
   const feed = useContentFeed();
   const places = extraPlaces.length ? extraPlaces : (feed?.places ?? []);
   const actions = menus.actions?.();
@@ -142,7 +147,32 @@ export default function GameNavigation({
     menus.open(null);
     fn();
   };
-  const bag = (tab: "materials" | "furniture" | "blueprints") =>
+  const launch = (idea: MapIdea) => {
+    const visit = menus.actions?.().visit;
+    if (idea.id === "bird" && c.scene === "island") {
+      if (!visit) {
+        setNotice("主岛正在加载，等一下就可以去山顶。");
+        return;
+      }
+      const { x, z } = wildBirdHomes.zapdos;
+      run(() => visit(x + 4, z + 4, x, z));
+      return;
+    }
+    if (idea.id === "geometry" && !menus.actions?.().blocked) {
+      const scene = sceneRegistry.find((entry) => entry.id === c.scene)?.id ?? "island";
+      const player = learningTravel.current;
+      const position = player?.scene === scene ? { x: player.x, z: player.z, yaw: player.yaw } : null;
+      const context = { worldId: c.homeId ?? null, scene, position };
+      const parsed = learningReturnSchema.safeParse(context);
+      rememberReturn(parsed.success ? parsed.data : { ...context, position: null }, c.userId);
+    }
+    go(idea.path);
+  };
+  const openWorkshop = () => {
+    if (actions?.workshop) run(actions.workshop);
+    else go("/library?workshop=lamp");
+  };
+  const bag = (tab: "materials" | "furniture" | "blueprints" | "creations") =>
     menus.open("bag", tab);
   const name =
     sceneRegistry.find((s) => s.id === c.scene)?.name ??
@@ -164,7 +194,7 @@ export default function GameNavigation({
             <button
               key={id}
               aria-expanded={panel === id}
-              className={panel === id ? "selected" : ""}
+              className={`${panel === id ? "selected" : ""}${id === "map" && guide.selected ? " has-map-target" : ""}`}
               onClick={() => {
                 setNotice("");
                 menus.toggle(id);
@@ -225,8 +255,10 @@ export default function GameNavigation({
                 <p className="nav-note">
                   {c.visiting
                     ? "参观路线保留当前分享权限。背包始终是自己的。"
-                    : "选一个地方，继续探索。"}
+                    : "从活动出发，也可以直接去一个地方。"}
                 </p>
+                {!c.visiting && <IslandGuide {...guide} launch={launch} scene={c.scene} />}
+                <h3>岛上的地方</h3>
                 <div className="nav-grid">
                   {sceneRegistry.map((s) => (
                     <button
@@ -242,6 +274,9 @@ export default function GameNavigation({
                     >
                       {s.name}
                       {s.id === c.scene && <small>现在在这里</small>}
+                      {s.id === guide.selected?.scene && (
+                        <small className="island-guide-marker"><MapPin size={14} aria-hidden="true" /> 已标记</small>
+                      )}
                     </button>
                   ))}
                   {!c.visiting &&
@@ -283,6 +318,14 @@ export default function GameNavigation({
                   </button>
                   <button onClick={() => bag("furniture")}>
                     已有家具与摆件<small>查看摆放与收起状态</small>
+                  </button>
+                  {!c.visiting && (
+                    <button onClick={openWorkshop}>
+                      物品工坊<small>组合形状，保存自己的作品</small>
+                    </button>
+                  )}
+                  <button onClick={() => bag("creations")}>
+                    我的作品<small>从背包查看和摆放</small>
                   </button>
                 </div>
                 {c.visiting && (
@@ -343,6 +386,7 @@ export default function GameNavigation({
                     )
                   )}
                   <button onClick={() => go("/stories")}>故事工坊 · 编故事</button>
+                  {!c.visiting && <button onClick={openWorkshop}>物品工坊</button>}
                   <button onClick={() => go("/books")}>书籍与共读</button>
                   <button onClick={() => go("/learn")}>学习中心</button>
                   {actions?.settings && (
@@ -369,11 +413,6 @@ export default function GameNavigation({
                     </button>
                   )}
                 </div>
-                {actions?.moreContent && (
-                  <div onClick={() => menus.open(null)}>
-                    {actions.moreContent}
-                  </div>
-                )}
                 <h3>角色动作</h3>
                 <div className="nav-tabs">
                   {(

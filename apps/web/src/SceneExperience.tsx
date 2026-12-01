@@ -18,8 +18,8 @@ import type { BuildMode } from "./building/types";
 import DevicePanel from "./devices/DevicePanel";
 import SpeakingSigns from "./devices/SpeakingSigns";
 import RoomBackup from "./backup/RoomBackup";
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 import {
   ArrowLeft,
   Compass,
@@ -67,6 +67,9 @@ import { dialogue } from "./dialogue/store";
 import GrowthToasts from "./progress/GrowthToasts";
 import type { Tool } from "./Island";
 import { usePresence } from "./presence/client";
+import { creationPlacementPath } from "./creations/travel";
+
+const Workshop = lazy(() => import("./creations/Workshop").then(({ Workshop }) => ({ default: Workshop })));
 
 type Props = {
   scene: SubSceneId;
@@ -112,6 +115,16 @@ export default function SceneExperience({
       focusChat?: boolean;
     } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [workshop, setWorkshop] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const closeWorkshop = useCallback(() => setWorkshop(false), []);
+  useEffect(() => {
+    if (scene !== "library" || !room.ready || params.get("workshop") !== "lamp") return;
+    setWorkshop(true);
+    const next = new URLSearchParams(params);
+    next.delete("workshop");
+    setParams(next, { replace: true });
+  }, [params, room.ready, scene, setParams]);
   const [guideRequest, setGuideRequest] = useState(0);
   const previousWalking = useRef(walking);
   const starlight = useStarlightActivity({
@@ -159,11 +172,11 @@ export default function SceneExperience({
   // In walk mode the ground taps drive the resident instead of being ignored.
   useEffect(() => {
     playerIntent.active =
-      walking && !!avatar && tool === "explore" && !leaving && !deviceId && !starlight.preview && !starlight.activeTrial;
+      walking && !!avatar && tool === "explore" && !leaving && !deviceId && !workshop && !starlight.preview && !starlight.activeTrial;
     return () => {
       playerIntent.active = false;
     };
-  }, [walking, avatar, tool, leaving, deviceId, starlight.preview, starlight.activeTrial]);
+  }, [walking, avatar, tool, leaving, deviceId, workshop, starlight.preview, starlight.activeTrial]);
   const upload = useRef<HTMLInputElement>(null),
     back = useRef<HTMLButtonElement>(null);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 700);
@@ -248,6 +261,7 @@ export default function SceneExperience({
   };
   useSceneActions({
     travel: exit, build: startEditing,
+    workshop: scene === "library" && room.ready ? () => setWorkshop(true) : undefined,
     buildReason: editReason || (starlight.activeTrial ? "请先结束试炼，再自由布置" : starlight.preview ? "请先完成或取消当前预览" : ""),
     blocked: starlight.busy || starlight.pending ? "正在确认观星角操作，请稍等；未确认时请先回观星角重试" : starlight.state.trial?.phase === "active" ? "正在暂停试炼，请稍等；失败时关闭背包重试" : "",
     playUseReason: starlight.activeTrial ? "请先结束试炼，再使用物品" : editing ? "请先完成自由布置" : starlight.preview ? "请先完成或取消当前预览" : "",
@@ -266,6 +280,23 @@ export default function SceneExperience({
       style={{ ["--room-accent" as string]: config.accent }}
     >
       <StarlightControls play={starlight} />
+      {workshop && (
+        <Suspense fallback={<p className="scene-loading" role="status">正在打开物品工坊…</p>}>
+          <Workshop
+            key={parent.user?.id ?? "visitor"}
+            userId={parent.user?.id ?? null}
+            starter="lamp"
+            placed={[]}
+            onClose={closeWorkshop}
+            canPlace={!!parent.record && !parent.unsupported && parent.status !== "conflict"}
+            placeLabel="回主岛摆放"
+            onPlace={(creation) => {
+              closeWorkshop();
+              void exit(creationPlacementPath(creation));
+            }}
+          />
+        </Suspense>
+      )}
       <DeviceLabels
         world={room.snapshot}
         points={devicePoints}
@@ -316,6 +347,7 @@ export default function SceneExperience({
                   : undefined
               }
               walk={walking}
+              playerPaused={workshop}
               avatar={avatar}
               onGate={(dest) => void navigate(paths[dest])}
               onRead={scene === "library" ? () => setReading({}) : undefined}
@@ -504,6 +536,7 @@ export default function SceneExperience({
             setWalking(true);
           }}
           onRead={() => setReading({})}
+          onWorkshop={scene === "library" && room.ready ? () => setWorkshop(true) : undefined}
           onWorks={
             scene === "library" && builder.enabled
               ? () => {

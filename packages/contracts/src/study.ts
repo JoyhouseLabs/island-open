@@ -293,9 +293,14 @@ export const studyOfferRequestSchema = z
     animalId: z.string().trim().min(1).max(80),
     /** Its species, as the packs say which animals may ask from them. */
     species: z.string().trim().min(1).max(24),
+    intent: z.literal("practice").optional(),
   })
   .strict();
 export type StudyOfferRequest = z.infer<typeof studyOfferRequestSchema>;
+
+export type StudyUnavailable =
+  | { reason: "cooldown"; retryAt: number }
+  | { reason: "empty" };
 
 /** What the browser is given for one question: the question without its
  *  answer, and the words the animal says with it. Null in place of this

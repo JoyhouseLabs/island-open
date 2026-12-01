@@ -359,10 +359,13 @@ export default function IslandPage() {
     if (t !== "explore") world.notify("点击岛上的空地，放下你的小小心意。");
   };
   useSceneActions({
-    build: beginDecorating, buildReason: editReason, moreContent: creations.button,
+    build: beginDecorating, buildReason: editReason,
+    workshop: creations.show, placeCreation: creations.begin, canPlaceCreation: creations.canPlace,
     travel: async (path) => { if (world.status === "dirty" || world.status === "offline") await world.save(); void navigate(path); },
     visit: (x, z, faceX, faceZ) => {
       // The orbit view glides there; the walking view brings the avatar along.
+      creations.cancel();
+      shop.cancel();
       setTool("explore");
       setPanel(null);
       toggleDressing(false);

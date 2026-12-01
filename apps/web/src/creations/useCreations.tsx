@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Shapes, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
+import { useSearchParams } from "react-router";
 import type { CreationDefinition, CreationPlacement } from "@island/contracts";
 import { creationPlacementError } from "@island/world-core";
 import type { useWorld } from "../useWorld";
 import type { CreationEditor } from "./CreationModel";
 import { Workshop } from "./Workshop";
-import "./creations.css";
+import { api } from "../api";
 export function useCreations(
   world: ReturnType<typeof useWorld>,
   stopWalking: () => void,
@@ -24,6 +25,11 @@ export function useCreations(
     setPreview(null);
   }, []);
   const close = useCallback(() => setOpen(false), []);
+  const show = () => {
+    cancel();
+    stopWalking();
+    setOpen(true);
+  };
   const userId = world.user?.id ?? null;
   const priorAccount = useRef(userId);
   useEffect(() => {
@@ -61,6 +67,41 @@ export function useCreations(
     setPreview(null);
     setOpen(false);
   };
+  const [params, setParams] = useSearchParams();
+  const requestedId = params.get("placeCreation");
+  const requestedVersion = params.get("version");
+  useEffect(() => {
+    if (!requestedId || !world.ready) return;
+    let current = true;
+    const clear = () => {
+      setParams((previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete("placeCreation");
+        next.delete("version");
+        return next;
+      }, { replace: true });
+    };
+    if (blocked) {
+      world.notify("请先登录并确认家园存档，再从背包摆放作品。");
+      clear();
+      return;
+    }
+    const abort = new AbortController();
+    void api<{ items: CreationDefinition[] }>("/creations", {
+      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(12000)]),
+    }).then(({ items }) => {
+      if (!current) return;
+      const saved = items.find((item) => item.id === requestedId && String(item.version) === requestedVersion);
+      if (saved) begin(saved);
+      else world.notify("这件作品已更新或不在你的背包里，请打开「我的作品」重新选择。");
+      clear();
+    }).catch(() => {
+      if (!current) return;
+      world.notify("暂时无法读取作品，请从背包再试一次。");
+      clear();
+    });
+    return () => { current = false; abort.abort(); };
+  }, [requestedId, requestedVersion, world.ready, userId, world.record?.id, blocked, setParams]);
   const move = (id: string) => {
     if (blocked) return;
     const f = world.snapshot.creations?.find((f) => f.id === id);
@@ -101,20 +142,9 @@ export function useCreations(
   return {
     editor,
     cancel,
-    button: (
-      <button
-        className="tool"
-        aria-label="物品工坊"
-        onClick={() => {
-          cancel();
-          stopWalking();
-          setOpen(true);
-        }}
-      >
-        <Shapes size={20} />
-        <span>工坊</span>
-      </button>
-    ),
+    show,
+    begin,
+    canPlace: !blocked,
     ui: (
       <>
         {open && (
@@ -123,6 +153,7 @@ export function useCreations(
             userId={userId}
             onClose={close}
             onPlace={begin}
+            canPlace={!blocked}
             placed={world.snapshot.creations ?? []}
             onMove={move}
             onStore={store}

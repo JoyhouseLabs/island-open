@@ -11,7 +11,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { X, Hand, MessageCircle, House, Footprints } from "lucide-react";
+import { X, Hand, MessageCircle, House, Footprints, BookOpen } from "lucide-react";
 import { speciesProfiles, type IntelligenceStatus } from "@island/contracts";
 import { animalDetails, type AnimalSelection } from "./detailsStore";
 import { agentById, playerAgent } from "./registry";
@@ -19,6 +19,8 @@ import { companionMode, setCompanionMode, useCompanionMode } from "./companionsS
 import { notifyBirds } from "../birds/store";
 import { personaFor } from "./personas";
 import { featuresStatus, intelligenceStatus } from "../contentStore";
+import { useStudy } from "../study/store";
+import { menus } from "../navigation/store";
 import {
   dialogue,
   useDialogue,
@@ -107,6 +109,7 @@ function Details({ animal }: { animal: AnimalSelection }) {
     npc = useNpcChat(),
     playerChat = usePlayerChat();
   const talking = !!open || !!npc || !!playerChat;
+  const study = useStudy();
   useEffect(() => {
     let alive = true;
     void Promise.all([intelligenceStatus(), featuresStatus()]).then(
@@ -200,10 +203,26 @@ function Details({ animal }: { animal: AnimalSelection }) {
           <Hand size={17} />
           摸摸
         </button>
-        <button onClick={talk} disabled={talking}>
+        <button className="animal-action-talk" onClick={talk} disabled={talking}>
           <MessageCircle size={17} />
           说说话
         </button>
+        {study.canPractice && (
+          <button
+            className="animal-action-study"
+            disabled={talking || study.pending}
+            onClick={() => study.practice(
+              { animalId: animal.id, name: displayName, species: animal.species },
+              () => animalDetails.selected === animal && !dialogue.open &&
+                !dialogue.npc && !dialogue.playerChat && !menus.panel,
+              animalDetails.close,
+              setFeedback,
+            )}
+          >
+            <BookOpen size={17} />
+            学一学
+          </button>
+        )}
         {animal.companion && <CompanionToggle animal={animal} />}
       </div>
       <p className="animal-feedback" role="status">

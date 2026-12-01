@@ -9,8 +9,8 @@ import {
   Footprints,
   ArrowUpRight,
   Check,
+  Lightbulb,
 } from "lucide-react";
-import { BackpackButton } from "./player/PlayerPanel";
 
 /** Scene activities stay visible; editing tools only appear during decoration. */
 export default function SceneMenu({
@@ -23,6 +23,7 @@ export default function SceneMenu({
   onWalk,
   onRead,
   onWorks,
+  onWorkshop,
   onGuide,
   onExplore,
   learning,
@@ -37,6 +38,7 @@ export default function SceneMenu({
   onWalk: () => void;
   onRead: () => void;
   onWorks?: () => void;
+  onWorkshop?: () => void;
   onGuide: () => void;
   onExplore: () => void;
   learning?: ReactNode;
@@ -66,6 +68,12 @@ export default function SceneMenu({
                 <span>读书</span>
               </button>
               {learning}
+              {onWorkshop && (
+                <button className="tool" onClick={onWorkshop}>
+                  <Lightbulb size={20} />
+                  <span>做一盏灯</span>
+                </button>
+              )}
               {onWorks && (
                 <button className="tool" onClick={onWorks}>
                   <NotebookPen size={20} />
