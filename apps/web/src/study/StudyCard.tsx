@@ -33,7 +33,8 @@ function nextStarLine(judged: Extract<Card, { step: "answered" }>) {
 /**
  * The question an animal just asked, over a dimmed island. It reads the
  * question out if asked to, takes a choice, and shows what the server
- * judged: the right answer either way, and a star if one was earned.
+ * judged: the right answer either way, and a star if one was earned. Under
+ * the answer, "继续学习" has the same partner ask the next question at once.
  *
  * The card never knows the answer before the server says. It puts itself
  * away if nobody answers: a question goes stale after two minutes.
@@ -80,6 +81,16 @@ export default function StudyCard() {
   // has been judged, and the parts below take the one they mean.
   const judged: Extract<Card, { step: "answered" }> | null =
     card.step === "answered" ? card : null;
+  // Under an answer: why the partner could not go on, if it could not. While
+  // the next question is on its way — which, under an answer, is only from
+  // "继续学习" — the answer stays on screen until the question takes its place.
+  const stop = store.stopped;
+  const nothingLeft = stop?.reason === "empty";
+
+  const leave = () => {
+    stopSpeaking();
+    study.close();
+  };
 
   const read = () => {
     if (isSpeaking()) {
@@ -94,10 +105,7 @@ export default function StudyCard() {
   return (
     <div
       className="modal-backdrop study-backdrop"
-      onClick={() => {
-        stopSpeaking();
-        study.close();
-      }}
+      onClick={leave}
     >
       <div
         className="study-card"
@@ -123,8 +131,7 @@ export default function StudyCard() {
           e.stopPropagation();
           if (e.key === "Escape") {
             e.preventDefault();
-            stopSpeaking();
-            study.close();
+            leave();
           }
         }}
       >
@@ -138,10 +145,7 @@ export default function StudyCard() {
             type="button"
             className="modal-close study-close"
             aria-label="先不答这道题"
-            onClick={() => {
-              stopSpeaking();
-              study.close();
-            }}
+            onClick={leave}
           >
             <X size={22} />
           </button>
@@ -183,16 +187,42 @@ export default function StudyCard() {
                 <dd>{judged.result.tally.answered}</dd>
               </div>
             </dl>
-            <button
-              type="button"
-              className="study-again"
-              onClick={() => {
-                stopSpeaking();
-                study.close();
-              }}
-            >
-              继续玩
-            </button>
+            {stop?.reason === "cooldown" && (
+              <p className="study-stop">
+                再等约 {Math.max(1, Math.ceil((stop.retryAt - Date.now()) / 1000))} 秒，就能和
+                {card.name} 继续学。
+              </p>
+            )}
+            {stop?.reason === "empty" && (
+              <p className="study-stop">能问的题刚才都问过啦，过一会儿再来找 {card.name} 吧。</p>
+            )}
+            {stop?.reason === "failed" && (
+              <p className="study-stop" role="alert">
+                下一道题没拿到，再试一次。
+              </p>
+            )}
+            <div className="study-go-on">
+              {nothingLeft || (
+                <button
+                  type="button"
+                  className="study-again"
+                  disabled={store.pending}
+                  onClick={() => {
+                    stopSpeaking();
+                    study.goOn();
+                  }}
+                >
+                  {store.pending ? "正在找下一道题…" : "继续学习"}
+                </button>
+              )}
+              <button
+                type="button"
+                className={nothingLeft ? "study-again" : "study-leave"}
+                onClick={leave}
+              >
+                先去玩
+              </button>
+            </div>
           </section>
         )}
 

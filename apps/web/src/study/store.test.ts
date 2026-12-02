@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { STUDY_RULES } from "@island/contracts";
-import { patAsks, studyMayAsk, type StudyGate } from "./store";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { STUDY_RULES, type StudyOffer, type StudyResult } from "@island/contracts";
+vi.mock("../api", () => ({ api: vi.fn() }));
+vi.mock("../contentStore", () => ({ featuresStatus: vi.fn(async () => ({ study: true })) }));
+import { api } from "../api";
+import { patAsks, studyMayAsk, StudyStore, type StudyGate } from "./store";
 
 const open: StudyGate = { enabled: true, owner: true, quiet: true };
 /** A random source that can be made to give any value. */
@@ -56,5 +59,132 @@ describe("whether this pat is the one that asks", () => {
     expect(share).toBeGreaterThan(0.18);
     expect(share).toBeLessThan(0.22);
     expect(share).toBeCloseTo(STUDY_RULES.chance, 2);
+  });
+});
+
+/* ------------------------------ going on under an answer ------------------------------ */
+
+const offer = (n: number): StudyOffer => ({
+  offerId: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  greeting: "我想到一道题。",
+  question: { kind: "arithmetic", op: "add", a: 2, b: 3, story: "二加三。", options: [4, 5, 6, 7] },
+  expiresAt: Date.now() + STUDY_RULES.expiresS * 1000,
+});
+const judged: StudyResult = {
+  correct: true,
+  answer: 5,
+  remark: "答对啦！2 + 3 = 5。",
+  completed: [],
+  tally: { answered: 1, right: 1, nextStar: { needs: 5, towards: 1, title: "越学越有劲", stars: 2 } },
+};
+const giraffe = { animalId: "island-giraffe", name: "高高", species: "giraffe" };
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const asksForTheNext = [
+  "/study/offer?world=w1",
+  { method: "POST", body: JSON.stringify({ animalId: "island-giraffe", species: "giraffe", intent: "practice" }) },
+];
+
+/** A store with the giraffe's first question answered, as after a real answer. */
+async function answeredStore() {
+  const store = new StudyStore();
+  store.bind({ owner: true, player: "u1", world: "w1" }, () => true);
+  await store.load();
+  vi.mocked(api).mockResolvedValueOnce(offer(1));
+  store.practice(giraffe, () => true, () => {}, () => {});
+  await tick();
+  expect(store.card?.step).toBe("asking");
+  vi.mocked(api).mockResolvedValueOnce(judged);
+  await store.answer(5);
+  expect(store.card?.step).toBe("answered");
+  return store;
+}
+
+describe("going on under an answer", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("asks the same partner for the next question at once, and it takes the answer's place", async () => {
+    const store = await answeredStore();
+    vi.mocked(api).mockResolvedValueOnce(offer(2));
+    store.goOn();
+    expect(store.pending).toBe(true);
+    await tick();
+    expect(api).toHaveBeenLastCalledWith(...asksForTheNext);
+    expect(store.card).toMatchObject({ step: "asking", animalId: "island-giraffe", name: "高高" });
+    expect(store.card?.offer.offerId).toBe(offer(2).offerId);
+    expect(store.pending).toBe(false);
+    expect(store.stopped).toBeNull();
+    // The answer can go on again from the new question: it is a question like the first.
+    vi.mocked(api).mockResolvedValueOnce(judged);
+    await store.answer(5);
+    expect(store.card?.step).toBe("answered");
+  });
+
+  it("keeps the answer, and says why, when no question comes", async () => {
+    const nothing = await answeredStore();
+    vi.mocked(api).mockResolvedValueOnce({ reason: "empty" });
+    nothing.goOn();
+    await tick();
+    expect(nothing.card?.step).toBe("answered");
+    expect(nothing.card?.offer.offerId).toBe(offer(1).offerId);
+    expect(nothing.stopped).toEqual({ reason: "empty" });
+    expect(nothing.pending).toBe(false);
+
+    // A server that still holds questions back inside the cooldown.
+    const cooling = await answeredStore();
+    vi.mocked(api).mockResolvedValueOnce({ reason: "cooldown", retryAt: Date.now() + 60_000 });
+    cooling.goOn();
+    await tick();
+    expect(cooling.card?.step).toBe("answered");
+    expect(cooling.stopped?.reason).toBe("cooldown");
+
+    // Nothing came back at all.
+    const failed = await answeredStore();
+    vi.mocked(api).mockRejectedValueOnce(new Error("offline"));
+    failed.goOn();
+    await tick();
+    expect(failed.card?.step).toBe("answered");
+    expect(failed.stopped).toEqual({ reason: "failed" });
+    expect(failed.pending).toBe(false);
+    // It can be tried again.
+    vi.mocked(api).mockResolvedValueOnce(offer(3));
+    failed.goOn();
+    await tick();
+    expect(failed.card?.step).toBe("asking");
+    expect(failed.stopped).toBeNull();
+  });
+
+  it("asks once, however many times it is pressed while the question is on its way", async () => {
+    const store = await answeredStore();
+    let arrive!: (value: StudyOffer) => void;
+    vi.mocked(api).mockImplementationOnce(
+      () => new Promise<StudyOffer>((resolve) => (arrive = resolve)),
+    );
+    store.goOn();
+    store.goOn();
+    store.goOn();
+    expect(api).toHaveBeenCalledTimes(3); // the first question, its answer, and one more
+    arrive(offer(2));
+    await tick();
+    expect(store.card?.step).toBe("asking");
+    store.goOn();
+    expect(api).toHaveBeenCalledTimes(3); // not under a question still to be answered
+  });
+
+  it("does not ask with no card, and does not bring a card back after it was put away", async () => {
+    const store = await answeredStore();
+    let arrive!: (value: StudyOffer) => void;
+    vi.mocked(api).mockImplementationOnce(
+      () => new Promise<StudyOffer>((resolve) => (arrive = resolve)),
+    );
+    store.goOn();
+    store.close();
+    arrive(offer(2));
+    await tick();
+    expect(store.card).toBeNull();
+    expect(store.pending).toBe(false);
+    store.goOn();
+    expect(api).toHaveBeenCalledTimes(3); // nothing more was asked for
   });
 });

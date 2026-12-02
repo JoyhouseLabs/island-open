@@ -62,17 +62,25 @@ export function patAsks(
   return random() < STUDY_RULES.chance;
 }
 
-/** What is on screen. */
+/** What is on screen: the partner asking, and what it asked. */
 export type StudyCard =
-  | { step: "asking"; offer: StudyOffer; name: string; species: string }
+  | { step: "asking"; offer: StudyOffer; animalId: string; name: string; species: string }
   | {
       step: "answered";
       offer: StudyOffer;
+      animalId: string;
       name: string;
       species: string;
       choice: StudyAnswer;
       result: StudyResult;
     };
+
+/** Why there is no next question under the answer on screen. The answer
+ *  stays, and says so. */
+export type StudyStop =
+  | { reason: "cooldown"; retryAt: number }
+  | { reason: "empty" }
+  | { reason: "failed" };
 
 export class StudyStore {
   card: StudyCard | null = null;
@@ -82,6 +90,9 @@ export class StudyStore {
   sending = false;
   /** The answer could not be sent; the card says so and offers to try again. */
   unsent = false;
+  /** Why the partner could not go on under the answer on screen; null while
+   *  the next question is on its way, and whenever there is none to say. */
+  stopped: StudyStop | null = null;
   private lastAsked = new Map<string, number>();
   private listeners = new Set<() => void>();
   private version = 0;
@@ -130,6 +141,7 @@ export class StudyStore {
     this.pending = false;
     this.sending = false;
     this.unsent = false;
+    this.stopped = null;
     this.emit();
   }
 
@@ -202,12 +214,45 @@ export class StudyStore {
     if (generation !== this.generation) return;
     this.pending = false;
     const question = offer && !("reason" in offer) ? offer : null;
-    if (question) this.lastAsked.set(input.animalId, Date.now());
+    if (question) {
+      this.lastAsked.set(input.animalId, Date.now());
+      this.stopped = null;
+    }
     if (canShow()) {
-      if (question) this.card = { step: "asking", offer: question, name: input.name, species: input.species };
+      if (question)
+        this.card = {
+          step: "asking",
+          offer: question,
+          animalId: input.animalId,
+          name: input.name,
+          species: input.species,
+        };
       onResult(offer, failed);
     }
     this.emit();
+  }
+
+  /** Asks the partner on screen for the next question, to go straight on from
+   *  the answer: no cooldown, and no going back to the details card first.
+   *  The answer stays until the question arrives in its place. When none
+   *  comes, it stays on with the reason, and can be tried again or left. */
+  goOn() {
+    const card = this.card;
+    if (!card || card.step !== "answered" || this.pending) return;
+    void this.request(
+      { animalId: card.animalId, name: card.name, species: card.species },
+      "practice",
+      () => this.card === card,
+      (offer) => {
+        if (offer && !("reason" in offer)) return;
+        this.stopped =
+          offer?.reason === "cooldown"
+            ? { reason: "cooldown", retryAt: offer.retryAt }
+            : offer?.reason === "empty"
+              ? { reason: "empty" }
+              : { reason: "failed" };
+      },
+    );
   }
 
   /** Sends the choice and shows what the server judges of it. Resolves when
@@ -229,11 +274,13 @@ export class StudyStore {
       this.card = {
         step: "answered",
         offer: card.offer,
+        animalId: card.animalId,
         name: card.name,
         species: card.species,
         choice,
         result,
       };
+      this.stopped = null;
     } catch {
       if (this.card !== card) return;
       // Not sent. The question is still open, so it can be tried again.
@@ -265,6 +312,7 @@ export class StudyStore {
     this.pending = false;
     this.sending = false;
     this.unsent = false;
+    this.stopped = null;
     this.emit();
   }
 }

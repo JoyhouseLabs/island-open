@@ -293,13 +293,19 @@ export const studyOfferRequestSchema = z
     animalId: z.string().trim().min(1).max(80),
     /** Its species, as the packs say which animals may ask from them. */
     species: z.string().trim().min(1).max(24),
+    /** The child asked this animal for a question themselves: it comes at
+     *  once, where a pat inside the cooldown brings none. */
     intent: z.literal("practice").optional(),
   })
   .strict();
 export type StudyOfferRequest = z.infer<typeof studyOfferRequestSchema>;
 
+/** Why a question asked for did not come, in place of one. */
 export type StudyUnavailable =
+  /** What a server still holding questions back inside the cooldown says;
+   *  kept here so that a client understands one it meets. */
   | { reason: "cooldown"; retryAt: number }
+  /** Every question the animal may ask was asked lately. */
   | { reason: "empty" };
 
 /** What the browser is given for one question: the question without its
