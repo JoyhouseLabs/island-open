@@ -47,11 +47,12 @@ export {
   companionCaughtOut,
   companionPerch,
   companionSpeed,
+  companionSlot,
   companionSpot,
   companionStep,
   isCompanion,
 } from "./companions.js";
-export type { CompanionStep } from "./companions.js";
+export type { CompanionSlot, CompanionStep } from "./companions.js";
 export {
   ECOLOGY_TICK_MS,
   ECOLOGY_SLOT_MS,

@@ -3,23 +3,26 @@ import { consumeResidentRest, restDestinations, greetings } from "./mindState";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 
-import type { SubSceneId, IslandEntity, WildBird } from "@island/contracts";
-import { speciesProfiles, wildBirdIds } from "@island/contracts";
+import type { SubSceneId, IslandEntity } from "@island/contracts";
+import { speciesProfiles } from "@island/contracts";
 import {
   COMPANION,
   companionSpeed,
   companionStep,
   companionBeside,
   companionPerch,
+  companionSlot,
   pond,
   pondShape,
   random,
   aroundHulls,
-  isCompanion,
-  residents,
+  isCaught,
+  isWildCatch,
   type Interest,
   type Resident,
 } from "@island/world-core";
+import { BALL } from "../birds/motion";
+import { birdRuntime, catchAgentId, isCompanionAgent, startles } from "../birds/store";
 import { specFor } from "../places/specs";
 import { AnimalMesh, type AnimalAction, type AnimalAnim } from "./AnimalMesh";
 import { Emote, type EmoteKind } from "./Emote";
@@ -88,6 +91,8 @@ export function Animal({
 }) {
   const spec = specFor(scene);
   const root = useRef<any>(null);
+  /** The animal itself, apart from its shadow: a ball draws it in by scaling this. */
+  const body = useRef<any>(null);
   const [emoteKind, setEmoteKind] = useState<EmoteKind | null>(null);
   const emoteAge = useRef(0);
   const rng = useMemo(() => random(hash(resident.name + scene)), [resident.name, scene]);
@@ -125,6 +130,10 @@ export function Animal({
     held: 0,
     /** A companion that has not yet been placed for this visit to the scene. */
     placed: !resident.catchId,
+    /** Whether it was walking with the player last frame, so being let go is noticed. */
+    wasCompanion: false,
+    /** Whether it has spent a frame living in this scene, as opposed to arriving in it. */
+    lived: false,
     /** Where the player was last frame, and when: a companion reads their speed from it. */
     seen: null as null | { x: number; z: number; t: number },
     /** Whether a companion was walking towards the player last frame (see companionStep). */
@@ -205,7 +214,10 @@ export function Animal({
       scene,
       prefer: resident.prefer,
       pet: petAnimal,
-      ...(resident.catchId ? { companion: resident.catchId } : {}),
+      // Caught, it walks with the player: its card can send it home or let it go.
+      ...(resident.catchId && isCaught(birdRuntime.state, resident.catchId)
+        ? { companion: resident.catchId }
+        : {}),
     });
   const pet = (e: ThreeEvent<MouseEvent>) => {
     if (e.delta > 5) return;
@@ -223,35 +235,36 @@ export function Animal({
   const petFlag = useRef(0);
 
   /**
-   * One frame of a caught bird's life, once nothing above in the frame
-   * (talk, a discussion, an invited rest) has claimed it. Returns true when
-   * the bird has been placed and reported, and the frame is over for it.
+   * One frame of a caught animal's life, once nothing above in the frame
+   * (talk, an invited rest) has claimed it. Returns true when the animal
+   * has been placed and reported, and the frame is over for it.
    *
-   * Following: a bird within reach waits; one further off walks to a spot
-   * beside the player; one that is far behind, or hemmed in by rocks and
-   * trees for a moment, flies the rest of the way. Home: it keeps to its
-   * perch until told to follow again.
+   * Following: one within reach waits; one further off walks to its place
+   * behind the player. One that is far behind, or hemmed in by rocks and
+   * trees for a moment, hurries: a bird flies the rest of the way, any other
+   * animal runs. Home: it keeps to where it used to live until told to
+   * follow again.
    */
   const companionFrame = (dt: number, t: number): boolean => {
     const s = st.current;
-    const bird = resident.catchId!;
+    const catchId = resident.catchId!;
+    const flying = isWildCatch(catchId);
     const player = playerAgent();
     // Its species' speed is its own amble about the island; walking with the
     // player it keeps their pace.
     const speed = companionSpeed(WALK_SPEED);
-    // Each bird keeps to one of the player's heels, by its place in the list
-    // of them: the first to the left, the next to the right. Fixed, so two
+    // Its place behind the player is its place in the record: fixed, so two
     // companions never trade places as they walk.
-    const side = ((wildBirdIds.indexOf(bird) % 2) * 2 - 1) as -1 | 1;
-    /** Where the other caught birds of this scene are, so this one does not
-     *  stand in them. They are registered under `${scene}-${name}`. */
+    const slot = companionSlot(Math.max(0, birdRuntime.state.caught.indexOf(catchId)));
+    /** Where the other caught animals of this scene are, so this one does not
+     *  stand in them. */
     const flock = () =>
-      (residents.island ?? [])
-        .filter((other) => other.catchId && other.catchId !== bird)
-        .map((other) => agentById(`${scene}-${other.name}`))
+      birdRuntime.state.caught
+        .filter((other) => other !== catchId)
+        .map((other) => agentById(catchAgentId(other)))
         .filter((at): at is NonNullable<typeof at> => !!at);
     const perch = companionPerch(resident.home);
-    const atHome = companionMode(bird) === "home" || !player;
+    const atHome = companionMode(catchId) === "home" || !player;
     s.target = null;
     s.meetWith = null;
     s.partnerId = null;
@@ -270,25 +283,25 @@ export function Animal({
       facing = [to.x - s.x, to.z - s.z];
       lift = LIFT_OFF;
     };
-    /** Walk one step towards `goal`, around the houses when far. Sets
-     *  `moving` and `facing`.
+    /** Walk one step towards `goal`, around the houses when far, at `pace`
+     *  times its trot. Sets `moving` and `facing`.
      *
      *  `held` is how long the ground has been in the way (see below). How
-     *  near the bird is to the player is no guide to that: one trotting at
+     *  near the animal is to the player is no guide to that: one trotting at
      *  their heels gains on them slowly and by fits and starts, exactly as
      *  one circling a rock does. */
-    const walk = (goal: { x: number; z: number }, trip: boolean): void => {
+    const walk = (goal: { x: number; z: number }, trip: boolean, pace = 1): void => {
       const g = trip ? aroundHulls({ x: s.x, z: s.z }, goal) : goal;
       const gx = g.x - s.x,
         gz = g.z - s.z,
         reach = Math.hypot(gx, gz) || 1,
-        step = Math.min(reach, speed * dt);
+        step = Math.min(reach, speed * pace * dt);
       const nx = s.x + (gx / reach) * step,
         nz = s.z + (gz / reach) * step,
         ox = s.x,
         oz = s.z;
       // The same slide along an obstacle the wander uses. A step only
-      // possible by sliding means something stands in the bird's way.
+      // possible by sliding means something stands in the animal's way.
       if (spec.walkable(nx, nz)) {
         s.x = nx;
         s.z = nz;
@@ -301,16 +314,16 @@ export function Animal({
       facing = [gx, gz];
       moving = s.x !== ox || s.z !== oz;
     };
-    /** A hello when the bird reaches the player's side again: a call, a heart,
-     *  and — from the fighting bird only — a few seconds' spring in the
-     *  player's step. It is a greeting, not a spell: it does not repeat while
-     *  the two of them simply walk along together. */
+    /** A hello when the animal reaches the player's side again: a call and a
+     *  heart, and — from the fighting bird only — a few seconds' spring in
+     *  the player's step. It is a greeting, not a spell: it does not repeat
+     *  while the two of them simply walk along together. */
     const greet = (player: { x: number; z: number }) => {
       if (t < s.lastPlayer + COMPANION.greetEvery) return;
       s.lastPlayer = t;
       showEmote("heart");
       callVoice();
-      if (bird === "fighter") playerRide.boostUntil = t + 6;
+      if (catchId === "fighter") playerRide.boostUntil = t + 6;
     };
     // Moving a wing-beat takes the first moment of a flight; it rises from the
     // frame it takes off, and lands where it aimed.
@@ -319,22 +332,35 @@ export function Animal({
     let moving = false,
       facing: [number, number] | null = null,
       air = 0,
-      lift = 0;
+      lift = 0,
+      sprinting = false;
 
-    // A companion that walks with the player is beside them from the first
-    // frame they are both in the scene — coming back from another scene, or
-    // in the moment its ball settles and it moves in. Nobody sees it travel:
-    // the scene is still fading in. (A bird told to wait starts at its perch,
-    // which is where `home` already put it.)
-    if (!s.placed && player && !atHome) {
-      const spot = companionBeside(player, player.yaw ?? 0, COMPANION.landing, side, flock());
+    /** Beside the player at once: when it comes into the scene following,
+     *  and — for an animal that cannot fly — when it has been left far behind
+     *  or hemmed in for long. Nobody sees it travel. */
+    const land = () => {
+      const spot = companionBeside(player!, player!.yaw ?? 0, slot.out, slot.side, flock());
       s.x = spot.x;
       s.z = spot.z;
       s.y = spec.height(s.x, s.z);
-      s.yaw = player.yaw ?? 0;
+      s.yaw = player!.yaw ?? 0;
       s.lastPlayer = t - 20;
+      s.held = 0;
+      s.trotting = false;
+      s.flight = null;
+    };
+    // A companion that walks with the player is beside them from the first
+    // frame they are both in the scene — coming back from another scene, or
+    // in the moment its ball settles and it moves in. Nobody sees it travel:
+    // the scene is still fading in, or the ball is just opening. (One sent
+    // home starts at its perch, which is where `home` already put it.)
+    // An animal caught while standing here does not jump: it steps out of the
+    // ball and walks the few steps to its place.
+    if (!s.placed) {
+      s.placed = true;
+      const here = Math.hypot((player?.x ?? 0) - s.x, (player?.z ?? 0) - s.z);
+      if (player && !atHome && !(s.lived && here < 12)) land();
     }
-    s.placed = true;
 
     // In flight: ease along a low arc to where it is going and land.
     if (s.flight) {
@@ -359,10 +385,10 @@ export function Animal({
       const dHome = Math.hypot(perch.x - s.x, perch.z - s.z);
       if (dHome > 0.6) {
         // Walk home; a bird that was left far behind gets there by air.
-        if (dHome > COMPANION.homeFlightFrom) fly(perch);
+        if (flying && dHome > COMPANION.homeFlightFrom) fly(perch);
         else walk(perch, true);
       } else if (player && Math.hypot(player.x - s.x, player.z - s.z) < 12) {
-        // Waiting by its perch: face the player while they are within sight of it.
+        // Waiting where it lives: face the player while they are within sight of it.
         facing = [player.x - s.x, player.z - s.z];
       }
     } else if (player) {
@@ -375,23 +401,31 @@ export function Animal({
           z: (player.z - s.seen.z) / (t - s.seen.t),
         };
       s.seen = { x: player.x, z: player.z, t };
-      const step = companionStep(s, player, s.held, player.yaw ?? 0, vel, s.trotting, side, flock());
+      const step = companionStep(s, player, s.held, player.yaw ?? 0, vel, s.trotting, slot, flock());
       s.trotting = step.kind === "walk";
-      if (step.kind === "fly") fly(step.to);
-      else if (step.kind === "walk") {
-        const dist = Math.hypot(player.x - s.x, player.z - s.z);
+      const dist = Math.hypot(player.x - s.x, player.z - s.z);
+      if (step.kind === "fly") {
+        if (flying) fly(step.to);
+        // No wings: it runs instead, around the houses. Left far behind, or
+        // hemmed in for a few seconds all the same, it is beside the player again.
+        else if (dist > COMPANION.recalled || s.held > COMPANION.giveUp) land();
+        else {
+          sprinting = true;
+          walk(step.to, true, COMPANION.dash);
+        }
+      } else if (step.kind === "walk") {
         walk(step.to, dist > 18);
       } else if (step.face) facing = [step.face.x - s.x, step.face.z - s.z];
     }
 
     if (facing) s.yaw = lerpAngle(s.yaw, Math.atan2(facing[0], facing[1]), 1 - Math.exp(-dt * 8));
-    s.phase += dt * (moving ? 1.35 : 1);
+    s.phase += dt * (sprinting ? 1.9 : moving ? 1.35 : 1);
     anim.current.phase = s.phase;
     anim.current.moving = moving;
     anim.current.action = "none";
-    // In flight the wings are fully out; hurrying along the ground they never
-    // quite fold — the same as the old perch-to-perch wander.
-    anim.current.air = air || (moving ? 0.3 : 0);
+    // In flight the wings are fully out; a bird hurrying along the ground
+    // never quite folds them. An animal with no wings keeps to its feet.
+    anim.current.air = flying ? air || (moving ? 0.3 : 0) : 0;
     s.action = "none";
     s.mode = moving ? "follow" : "idle";
     const ground = spec.height(s.x, s.z);
@@ -421,6 +455,45 @@ export function Animal({
     anim.current.mouth = voiceMouth.current?.() ?? 0;
     const speed =
       (s.mode === "play" ? 1.6 : 1) * speciesProfiles[resident.species].behavior.speed;
+
+    // A ball is on its way to this animal (see BallFx). From the moment it
+    // reaches it, the animal holds still and is drawn in; a caught one stays
+    // inside until the ball has settled — and then it is a companion, and
+    // its frame below begins with it stepping out of the ball.
+    const ball = birdRuntime.throw;
+    const inBall =
+      !!resident.catchId &&
+      ball?.target === resident.catchId &&
+      (performance.now() - ball.at) / 1000 >= BALL.fly;
+    const scale = inBall ? Math.max(0.001, ball.birdScale) : 1;
+    if (body.current) {
+      body.current.scale.setScalar(scale);
+      body.current.visible = scale > 0.01;
+    }
+    if (inBall) {
+      s.target = null;
+      s.meetWith = null;
+      s.followUntil = -1;
+      s.flight = null;
+      const p = playerAgent();
+      if (p && scale > 0.5)
+        s.yaw = lerpAngle(s.yaw, Math.atan2(p.x - s.x, p.z - s.z), 1 - Math.exp(-dt * 6));
+      s.phase += dt;
+      anim.current.phase = s.phase;
+      anim.current.moving = false;
+      anim.current.action = "none";
+      anim.current.air = 0;
+      emoteAge.current += dt;
+      reportAgent(id, {
+        kind: resident.species,
+        x: s.x,
+        z: s.z,
+        name: resident.name,
+        yaw: s.yaw,
+        action: "none",
+      });
+      return;
+    }
 
     // While this animal is the one being talked to, it stands still,
     // faces the player and listens; the walk resumes afterwards.
@@ -460,10 +533,67 @@ export function Animal({
       if (greetUntil > Date.now()) { petFlag.current = 1.8; showEmote("heart"); callVoice(true); }
     }
 
+    // Out of a ball that failed: a startled run of a few steps, straight
+    // away from the player (see BallFx). A pat stops it at once.
+    const startle = startles.get(id);
+    if (startle) {
+      if (t >= startle.until || petFlag.current > 0) startles.delete(id);
+      else {
+        const step = speed * 2.2 * dt;
+        const nx = s.x + startle.x * step,
+          nz = s.z + startle.z * step;
+        if (spec.walkable(nx, nz)) { s.x = nx; s.z = nz; }
+        else startles.delete(id);
+        s.yaw = lerpAngle(s.yaw, Math.atan2(startle.x, startle.z), 1 - Math.exp(-dt * 12));
+        s.phase += dt * 1.9;
+        anim.current.phase = s.phase;
+        anim.current.moving = true;
+        anim.current.action = "none";
+        s.mode = "idle";
+        s.until = t + 1.5;
+        s.target = null;
+        s.meetWith = null;
+        s.followUntil = -1;
+        const ground = spec.height(s.x, s.z);
+        s.y += (ground - s.y) * Math.min(1, dt * 10);
+        if (root.current) {
+          root.current.position.set(s.x, s.y, s.z);
+          root.current.rotation.y = s.yaw;
+        }
+        emoteAge.current += dt;
+        reportAgent(id, {
+          kind: resident.species,
+          x: s.x,
+          z: s.z,
+          name: resident.name,
+          yaw: s.yaw,
+          action: "none",
+        });
+        return;
+      }
+    }
+
+    // Caught, it walks with the player. Let go since the last frame: back to
+    // its own business, around the houses.
+    const caughtNow =
+      !!resident.catchId && isCaught(birdRuntime.state, resident.catchId);
+    if (s.wasCompanion && !caughtNow) {
+      s.wasCompanion = false;
+      s.flight = null;
+      s.held = 0;
+      s.target = pickTarget();
+      s.mode = "walk";
+      s.trip =
+        Math.hypot(s.target.x - s.x, s.target.z - s.z) > resident.home.r + 2;
+    }
+    s.wasCompanion = caughtNow;
+
     // A society discussion gathers its members at a meeting spot until it
     // ends. It outranks resting, wandering and encounters, but not the player:
-    // being talked to or petted still comes first.
-    const gathering = societySlotFor(id);
+    // being talked to or petted still comes first. A companion has no part in
+    // it — it is with the player, not at home. (The server leaves caught
+    // animals out of the cast; this covers one planned the moment before.)
+    const gathering = caughtNow ? null : societySlotFor(id);
     if (!gathering && s.gatherId) {
       // Over: back to one's own business — home first, around the houses.
       s.gatherId = null;
@@ -553,9 +683,9 @@ export function Animal({
       return;
     } else if (restAt) restDestinations.delete(id);
 
-    // A caught bird walks with the player. It yields only to what is above:
-    // being talked to, a discussion, or a rest someone invited it to.
-    if (isCompanion(resident)) {
+    // A caught animal walks with the player. It yields only to what is
+    // above: being talked to, or a rest someone invited it to.
+    if (caughtNow) {
       if (companionFrame(dt, t)) return;
     } else if (consumeResidentRest(id)) {
       s.mode = "act";
@@ -637,8 +767,9 @@ export function Animal({
         (s.mode === "idle" || s.mode === "walk") &&
         t > s.lastMeet + 24
       ) {
+        // Not a companion: it walks with the player, and would not answer.
         const other = nearbyAgents(s.x, s.z, 7, id).find(
-          (a) => a.kind !== "player",
+          (a) => a.kind !== "player" && !isCompanionAgent(a.id),
         );
         if (other) {
           s.lastMeet = t;
@@ -800,7 +931,8 @@ export function Animal({
     anim.current.phase = s.phase;
     anim.current.moving = moving;
     // The two birds never quite fold their wings while they hurry somewhere.
-    if (resident.catchId) anim.current.air = moving ? 0.3 : 0;
+    if (resident.catchId && isWildCatch(resident.catchId))
+      anim.current.air = moving ? 0.3 : 0;
 
     const ground = spec.height(s.x, s.z);
     s.y += (ground - s.y) * Math.min(1, dt * 10);
@@ -809,6 +941,7 @@ export function Animal({
       root.current.rotation.y = s.yaw;
     }
     emoteAge.current += dt;
+    s.lived = true;
     reportAgent(id, {
         kind: resident.species,
         x: s.x,
@@ -822,8 +955,10 @@ export function Animal({
   const headY = speciesProfiles[resident.species].behavior.headY;
   return (
     <group ref={root} onClick={pet}>
-      <AnimalMesh species={resident.species} anim={anim.current} />
-      {emoteKind && <Emote kind={emoteKind} ageRef={emoteAge} y={headY} />}
+      <group ref={body}>
+        <AnimalMesh species={resident.species} anim={anim.current} />
+        {emoteKind && <Emote kind={emoteKind} ageRef={emoteAge} y={headY} />}
+      </group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
         <circleGeometry args={[0.7, 20]} />
         <meshBasicMaterial

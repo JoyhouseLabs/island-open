@@ -122,6 +122,51 @@
   opacity: 0.5;
   cursor: default;
 }
+/* Letting one go: a warm outline apart from the everyday actions, and asked
+   first, so it is never a slip. */
+.animal-actions button.animal-release {
+  flex-basis: 100%;
+  background: transparent;
+  border-style: dashed;
+  border-color: #c9927f;
+  color: #8a4a3a;
+}
+.animal-release-ask {
+  flex-basis: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #e3c4b6;
+  border-radius: 14px;
+  background: #fdf3ec;
+  color: #5a3a2e;
+  font-size: 13px;
+}
+.animal-release-ask p {
+  margin: 0 0 8px;
+}
+.animal-release-ask > div {
+  display: flex;
+  gap: 10px;
+}
+.animal-release-ask button {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid #c9927f;
+  border-radius: 12px;
+  background: #fff;
+  color: #5a3a2e;
+  font: inherit;
+  cursor: pointer;
+}
+.animal-release-ask button.animal-release {
+  background: #b5503c;
+  border-color: #b5503c;
+  color: #fff;
+}
+.animal-release-ask button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .animal-feedback {
   font-size: 12px;
   color: #6e816b;

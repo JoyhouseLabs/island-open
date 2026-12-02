@@ -1,24 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  birdPlaySchema,
-  type BirdPlay,
-  type BirdRequest,
-  type BirdResponse,
-  type WildBird,
-} from "@island/contracts";
+import type { BirdPlay, BirdRequest, BirdResponse } from "@island/contracts";
 import {
   applyBirdPlay,
   BirdRuleError,
   birdGiftReady,
-  birdInRange,
   emptyBirdPlay,
   groundHeight,
+  isCaught,
+  readBirdPlay,
 } from "@island/world-core";
 import { api, RequestError } from "../api";
 import { playerAgent } from "../animals/registry";
 import { emitGrowth } from "../progress/store";
 import { beginFight, endFight } from "./fight";
-import { notifyBirds, setBirds, type BallThrow } from "./store";
+import { birdRuntime, catchName, notifyBirds, setBirds, type BallThrow } from "./store";
+import { beyondHomeRange, canReach, targetHeight } from "./targets";
 
 /** A reduced-motion preference means no flight of the ball to watch. */
 function useReducedMotion() {
@@ -36,10 +32,11 @@ function useReducedMotion() {
 }
 
 /**
- * The island's bird record. Signed in, the server owns it: every throw is one
- * request whose answer is final, and a request whose answer may have been
- * lost is sent again with the same number rather than thrown afresh. Signed
- * out, the same rules run on this device and the record lives in local storage.
+ * The island's record of caught animals. Signed in, the server owns it: every
+ * throw is one request whose answer is final, and a request whose answer may
+ * have been lost is sent again with the same number rather than thrown
+ * afresh. Signed out, the same rules run on this device and the record lives
+ * in local storage.
  */
 export function useBirdPlay({
   enabled,
@@ -105,24 +102,28 @@ export function useBirdPlay({
       notifyBirds(result.message, "good");
       return;
     }
-    if (outcome.caught) emitGrowth({ type: "bird.caught", detail: outcome.bird });
+    if (outcome.caught) emitGrowth({ type: "bird.caught", detail: outcome.target });
     const player = playerAgent();
     if (reduced.current || !player) {
       notifyBirds(result.message, outcome.caught ? "good" : "warn");
-      if (!outcome.caught && outcome.bird === "fighter") beginFight(0, true);
+      if (!outcome.caught && outcome.target === "fighter") beginFight(0, true);
       return;
     }
     // Said while the ball is still in the air, so the charge is never a surprise.
-    if (!outcome.caught && outcome.bird === "fighter")
+    if (!outcome.caught && outcome.target === "fighter")
       notifyBirds("要是它躲开了，会冲过来撞你一下——不疼的，也拿不走任何东西。", "warn");
     setBirds({
       throw: {
-        bird: outcome.bird,
+        target: outcome.target,
         caught: outcome.caught,
         at: performance.now(),
         birdScale: 1,
-        // It leaves the player's hand; the scene aims it at the bird.
-        from: { x: player.x, y: groundHeight(player.x, player.z) + 1.2, z: player.z },
+        // It leaves the player's hand, a little above the ground; the scene aims it at the animal.
+        from: {
+          x: player.x,
+          y: groundHeight(player.x, player.z) + Math.max(1.2, targetHeight(outcome.target) - 0.2),
+          z: player.z,
+        },
         message: result.message,
       },
     });
@@ -223,9 +224,8 @@ export function useBirdPlay({
       try {
         const raw = localStorage.getItem(key);
         if (raw) {
-          const parsed = birdPlaySchema.safeParse(JSON.parse(raw));
-          if (parsed.success) stateRef.current = parsed.data;
-          else corrupt = true;
+          // Saved by this device, in whichever shape was current at the time.
+          stateRef.current = readBirdPlay(JSON.parse(raw));
         }
       } catch {
         corrupt = true;
@@ -301,15 +301,38 @@ export function useBirdPlay({
       action,
     });
   };
-  const throwBall = (bird: WildBird) => {
+  const throwBall = (target: string) => {
     // The server checks this too; saying it here saves a ball flying nowhere.
     const player = playerAgent();
-    if (player && !birdInRange(bird, player)) {
-      notifyBirds("走近一点，再投精灵球。", "warn");
+    if (player && !canReach(target, player)) {
+      notifyBirds(
+        beyondHomeRange(target, player)
+          ? `${catchName(target)}离自己的家太远了，等它回去再投吧。`
+          : "走近一点，再投精灵球。",
+        "warn",
+      );
       return Promise.resolve(null);
     }
-    return sendFresh({ op: "throw", bird });
+    return sendFresh({ op: "throw", target });
   };
+
+  /** Lets a caught animal go. Resolves to whether it was done; a refusal is said by `send`. */
+  const letGo = (target: string): Promise<boolean> => {
+    if (!isCaught(stateRef.current, target)) {
+      notifyBirds(`${catchName(target)}还没有被收服。`, "warn");
+      return Promise.resolve(false);
+    }
+    return sendFresh({ op: "release", target }).then((result) => result !== null);
+  };
+  // The details card reaches it through the runtime, which keeps the latest one.
+  const letGoRef = useRef(letGo);
+  letGoRef.current = letGo;
+  useEffect(() => {
+    birdRuntime.release = (target) => letGoRef.current(target);
+    return () => {
+      birdRuntime.release = null;
+    };
+  }, []);
 
   return {
     state,
@@ -321,6 +344,7 @@ export function useBirdPlay({
     storageWarning,
     refresh,
     throwBall,
+    letGo,
     claim: () => sendFresh({ op: "gift" }),
     retry: () => (pendingRef.current ? send(pendingRef.current) : refresh()),
     cloud: !!worldId,

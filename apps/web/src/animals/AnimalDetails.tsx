@@ -11,12 +11,13 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { X, Hand, MessageCircle, House, Footprints, BookOpen } from "lucide-react";
+import { X, Hand, MessageCircle, House, Footprints, BookOpen, Unlock } from "lucide-react";
 import { speciesProfiles, type IntelligenceStatus } from "@island/contracts";
+import { isWildCatch } from "@island/world-core";
 import { animalDetails, type AnimalSelection } from "./detailsStore";
 import { agentById, playerAgent } from "./registry";
 import { companionMode, setCompanionMode, useCompanionMode } from "./companionsStore";
-import { notifyBirds } from "../birds/store";
+import { birdRuntime, notifyBirds } from "../birds/store";
 import { personaFor } from "./personas";
 import { featuresStatus, intelligenceStatus } from "../contentStore";
 import { useStudy } from "../study/store";
@@ -69,12 +70,13 @@ class PortraitBoundary extends Component<
 }
 
 /**
- * Home or follow, for a caught bird. A bird that follows walks with the
- * player wherever they go; sent home, it waits by its old perch until called.
+ * Home or follow, for a caught animal. One that follows walks with the
+ * player wherever they go; sent home, it waits where it used to live until
+ * called.
  */
 function CompanionToggle({ animal }: { animal: AnimalSelection }) {
-  const bird = animal.companion!;
-  const home = useCompanionMode(bird) === "home";
+  const target = animal.companion!;
+  const home = useCompanionMode(target) === "home";
   return (
     <button
       onClick={() => {
@@ -82,10 +84,12 @@ function CompanionToggle({ animal }: { animal: AnimalSelection }) {
           notifyBirds("先点一下脚印按钮、选好形象，它才认得该跟上谁。", "warn");
           return;
         }
-        setCompanionMode(bird, home ? "follow" : "home");
+        setCompanionMode(target, home ? "follow" : "home");
         animalDetails.close();
         notifyBirds(
-          home ? `${animal.name}扑了扑翅膀，跟上来了。` : `${animal.name}先回去等你，想它了再点「跟上」。`,
+          home
+            ? `${animal.name}${isWildCatch(target) ? "扑了扑翅膀，" : ""}跟上来了。`
+            : `${animal.name}先回去等你，想它了再点「跟上」。`,
           "good",
         );
       }}
@@ -94,6 +98,63 @@ function CompanionToggle({ animal }: { animal: AnimalSelection }) {
       {home ? <Footprints size={17} /> : <House size={17} />}
       {home ? "跟上" : "回家"}
     </button>
+  );
+}
+
+/**
+ * Letting a caught animal go. It asks first — a tap should not cost a
+ * friend — and says what happens: the animal goes back to living where it
+ * did, its ball is not returned, and it can be caught again.
+ */
+function ReleaseButton({ animal }: { animal: AnimalSelection }) {
+  const target = animal.companion!;
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const release = () => {
+    const letGo = birdRuntime.release;
+    if (!letGo) {
+      setProblem("现在不能放生，回到主岛再试一次。");
+      return;
+    }
+    setBusy(true);
+    setProblem("");
+    void letGo(target).then((done) => {
+      setBusy(false);
+      // Done: the card closes on an animal that is no longer a companion.
+      // Not done: the ball control has said why; the question stays.
+      if (done) animalDetails.close();
+      else setSure(false);
+    });
+  };
+  if (!sure)
+    return (
+      <button className="animal-release" onClick={() => setSure(true)}>
+        <Unlock size={17} />
+        放生
+      </button>
+    );
+  return (
+    <div className="animal-release-ask" role="group" aria-label={`放生${animal.name}`}>
+      <p>
+        放生后，{animal.name}回到原来的家，不再跟着你；精灵球不退回。以后还可以再收服。
+      </p>
+      <div>
+        <button className="animal-release" onClick={release} disabled={busy}>
+          {busy ? "正在放生…" : "确定放生"}
+        </button>
+        <button
+          onClick={() => {
+            setSure(false);
+            setProblem("");
+          }}
+          disabled={busy}
+        >
+          先不放
+        </button>
+      </div>
+      {problem && <p role="alert">{problem}</p>}
+    </div>
   );
 }
 
@@ -224,6 +285,7 @@ function Details({ animal }: { animal: AnimalSelection }) {
           </button>
         )}
         {animal.companion && <CompanionToggle animal={animal} />}
+        {animal.companion && <ReleaseButton animal={animal} />}
       </div>
       <p className="animal-feedback" role="status">
         {feedback || "拖动预览，可以看看伙伴的另一面。"}
@@ -282,7 +344,11 @@ function Details({ animal }: { animal: AnimalSelection }) {
                   <li>
                     <strong>一直跟着你</strong>
                     <span>
-                      你走到哪儿，它就跟到哪儿；被石头和树挡住时会飞过来。想让它等在原地，点「回家」。
+                      你走到哪儿，它就跟到哪儿；
+                      {isWildCatch(animal.companion)
+                        ? "被石头和树挡住时会飞过来。"
+                        : "被落下时会跑着追上来。"}
+                      想让它等在原地，点「回家」；想让它回自己的家，点「放生」。
                     </span>
                   </li>
                 ) : (

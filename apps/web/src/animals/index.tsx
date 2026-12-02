@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { SubSceneId, IslandEntity, AnimalConfig } from "@island/contracts";
 import { speciesProfiles } from "@island/contracts";
-import { residents, type Resident } from "@island/world-core";
+import { isCaught, isWildCatch, residents, type Resident } from "@island/world-core";
 import { Animal } from "./Animal";
 import { CustomAnimal } from "./CustomAnimal";
 import { useEcology } from "./ecologyStore";
@@ -19,7 +19,11 @@ import { birdRuntime, useBirds } from "../birds/store";
  *  Co-play: whoever simulates the animals locally also relays them
  *  (HostAgentsSender no-ops unless the server called this connection the
  *  host), while a visitor with a live host swaps its own wander AI for
- *  the host's authoritative frames. */
+ *  the host's authoritative frames.
+ *
+ *  Catching: on the main island every named resident can be caught with a
+ *  ball and then walks with the player instead of wandering. Only the two
+ *  wild birds wait for it — the client runs them as wild birds until then. */
 export function Residents({
   scene,
   entities,
@@ -48,9 +52,12 @@ export function Residents({
   const roster = residents[scene as keyof typeof residents]?.filter(
     (r) =>
       (!r.unlockId || state.owned[r.unlockId]) &&
-      // A wild bird moves in once it has been caught, and not before its ball has finished.
+      // A wild bird moves in once it has been caught, and not before its ball
+      // has finished (WildBirds keeps it until then). Any other resident is
+      // always here: caught, it is a companion; let go, a wanderer again.
       (!r.catchId ||
-        (birds.state.caught[r.catchId] && birdRuntime.throw?.bird !== r.catchId)),
+        !isWildCatch(r.catchId) ||
+        (isCaught(birds.state, r.catchId) && birdRuntime.throw?.target !== r.catchId)),
   );
   const born = (ecology ?? [])
     .filter((m) => m.bornTick > 0)

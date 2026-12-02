@@ -90,7 +90,7 @@ export default function HomeSession() {
   useEffect(() => {
     growth.bind(world.user?.id ?? null);
   }, [world.user?.id]);
-  // Which island's caught birds walk with this player, and which wait at home.
+  // Which island's caught animals walk with this player, and which wait at home.
   const companionScope = `home:${world.user?.id ?? "local"}:${world.record?.id ?? "draft"}`;
   useEffect(() => {
     bindCompanions(companionScope);

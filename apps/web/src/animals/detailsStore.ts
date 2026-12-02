@@ -1,4 +1,4 @@
-import type { Interest, Species, WildBird } from "@island/contracts";
+import type { Interest, Species } from "@island/contracts";
 
 export type AnimalSelection = {
   id: string;
@@ -7,8 +7,8 @@ export type AnimalSelection = {
   scene: string;
   prefer: Interest;
   pet: () => void;
-  /** Set for a caught wild bird: which one, so the card can send it home or call it back. */
-  companion?: WildBird;
+  /** Set for a caught animal: its id in the catch record, so the card can send it home, call it back or let it go. */
+  companion?: string;
 };
 export type AnimalMessage = {
   role: "user" | "assistant";
