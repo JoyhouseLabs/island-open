@@ -1,4 +1,5 @@
 export * from "./agents.js";
+export * from "./auth.js";
 import { creationPlacementSchema } from "./creations.js";
 export * from "./creations.js";
 import { furniturePlacementSchema } from "./shop.js";
@@ -170,23 +171,6 @@ export interface WorldRecord {
 export interface Lease {
   token: number;
   expiresAt: string;
-}
-export interface User {
-  id: string;
-  name: string;
-  provider: "development" | "wechat" | "guest" | "joyhouse";
-  /** Server-granted only; undefined means a regular account. */
-  role?: "user" | "admin";
-}
-export interface AuthConfig {
-  development: boolean;
-  /** Unified JoyHouse authorization-code + PKCE login, handled by the API. */
-  joyhouse?: boolean;
-  /** A short-lived named visitor, available without WeChat. */
-  guest: boolean;
-  website: boolean;
-  h5: boolean;
-  storage: "postgresql";
 }
 export interface AssetManifest {
   id: string;
