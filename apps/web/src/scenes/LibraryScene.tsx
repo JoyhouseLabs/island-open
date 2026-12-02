@@ -393,6 +393,7 @@ function Library(props: SceneProps) {
           avatar={props.avatar}
           entities={world.entities}
           world={world}
+          paused={props.playerPaused}
           onGate={props.onGate}
         />
       )}

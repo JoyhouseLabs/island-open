@@ -81,7 +81,7 @@
   margin-top: 14px;
 }
 .animal-actions button {
-  flex: 1 1 120px;
+  flex: 1 1 90px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -96,10 +96,15 @@
   cursor: pointer;
 }
 /* "Say something" stays the primary action, wherever it lands in the row. */
-.animal-actions button:nth-child(2) {
+.animal-actions .animal-action-talk {
   background: #466850;
   color: #fff;
   border-color: #466850;
+}
+.animal-actions .animal-action-study {
+  background: #f7edd3;
+  border-color: #d6c595;
+  color: #634b26;
 }
 /* Home / follow for a caught bird: an outline, so it reads as a switch and
    not a third thing to do to the animal. */

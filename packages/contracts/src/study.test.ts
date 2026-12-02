@@ -273,7 +273,7 @@ describe("a shape question matches its drawing", () => {
       "not_convex",
     );
   });
-  it("a square has equal sides and a rectangle right angles", () => {
+  it("a square has equal sides and right angles, and a rectangle needs right angles", () => {
     const rectangle: [number, number][] = [
       [20, 30],
       [85, 30],
@@ -298,6 +298,10 @@ describe("a shape question matches its drawing", () => {
     expect(studyIssues(shape({ ask: "name", name: "square" }, leaning))).toEqual([
       "not_a_square",
     ]);
+    const rhombus: [number, number][] = [[15, 45], [55, 15], [85, 55], [45, 85]];
+    const skewed: [number, number][] = [[15, 20], [65, 20], [95, 60], [45, 60]];
+    expect(studyIssues(shape({ ask: "name", name: "square" }, rhombus))).toEqual([]);
+    expect(studyIssues(shape({ ask: "name", name: "square" }, skewed))).toEqual(["not_a_square"]);
     // Drawn slightly off by hand, a square is still a square.
     const nearly: [number, number][] = [
       [20, 20],

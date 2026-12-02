@@ -46,7 +46,10 @@ export default function StudyCard() {
   const [speaking, setSpeaking] = useState(false);
 
   // Reading aloud stops when the card goes.
-  useEffect(() => () => stopSpeaking(), []);
+  useEffect(() => {
+    if (!card) return;
+    return () => stopSpeaking();
+  }, [card?.offer.offerId]);
 
   useEffect(() => {
     if (!card) return;
@@ -166,6 +169,9 @@ export default function StudyCard() {
               {judged.result.correct ? "答对啦" : "差一点点"}
             </p>
             <p className="study-remark">{judged.result.remark}</p>
+            {judged.result.completed.map((task) => (
+              <p className="study-stars" key={task.id}>完成「{task.title}」 · +{task.stars} ★</p>
+            ))}
             <p className="study-stars">{nextStarLine(judged)}</p>
             <dl className="study-tally">
               <div>

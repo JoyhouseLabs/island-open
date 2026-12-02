@@ -20,6 +20,7 @@ import { acquireStorm, onStormFlash } from "../storm";
 import { swayingMaterial } from "../Plants";
 
 export type SceneProps = {
+  playerPaused?: boolean;
   starlightPlay?: PlaySceneBindings;
   unknownSnapshot?: WorldSnapshot;
   building?: BuildingEditor;

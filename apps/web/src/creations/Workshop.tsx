@@ -16,6 +16,7 @@ import {
 import { api, RequestError } from "../api";
 import RendererCleanup from "../RendererCleanup";
 import { CreationModel } from "./CreationModel";
+import "./creations.css";
 
 const shapeNames = { box: "方块", sphere: "球体", cylinder: "圆柱" };
 const newPart = (shape: CreationPart["shape"]): CreationPart => ({
@@ -42,6 +43,9 @@ export function Workshop({
   placed,
   onMove,
   onStore,
+  starter,
+  placeLabel = "摆进家园",
+  canPlace = true,
 }: {
   userId: string | null;
   onClose: () => void;
@@ -51,12 +55,16 @@ export function Workshop({
     blueprint: CreationBlueprint;
     definitionVersion: number;
   }[];
-  onMove: (id: string) => void;
-  onStore: (id: string) => void;
+  onMove?: (id: string) => void;
+  onStore?: (id: string) => void;
+  starter?: "lamp";
+  placeLabel?: string;
+  canPlace?: boolean;
 }) {
   const draftKey = `island-creation-draft:${userId ?? "visitor"}`,
     pendingKey = `island-creation-pending:${userId ?? "visitor"}`;
   const [nightPreview, setNightPreview] = useState(false);
+  const [quickLamp, setQuickLamp] = useState(false);
   const [items, setItems] = useState<CreationDefinition[]>([]),
     [draft, setDraft] = useState<CreationDraft | null>(null),
     [selected, setSelected] = useState("");
@@ -120,6 +128,9 @@ export function Workshop({
         setDraft(restored);
         setSelected(restored.blueprint.parts[0]!.id);
         setNote("已恢复这台设备上的草稿。");
+      } else if (starter) {
+        open(creationTemplate(starter), true);
+        setNote("给小灯起个名字，试着换一种颜色。保存后就能把它摆到主岛。");
       }
     } catch {
       setError("本地草稿暂时无法读取，请检查浏览器存储权限。");
@@ -180,7 +191,7 @@ export function Workshop({
     persist(d);
     setNote("");
   };
-  const open = (value: CreationDraft) => {
+  const open = (value: CreationDraft, startWithLamp = false) => {
     if (pending) return;
     const d = {
       id: value.id,
@@ -189,7 +200,9 @@ export function Workshop({
     };
     setHistory([]);
     setDraft(d);
-    setSelected(d.blueprint.parts[0]!.id);
+    const lamp = startWithLamp ? d.blueprint.parts.find((part) => part.light) : undefined;
+    setQuickLamp(!!lamp);
+    setSelected(lamp?.id ?? d.blueprint.parts[0]!.id);
     persist(d);
     setError("");
     setNote("");
@@ -280,6 +293,7 @@ export function Workshop({
         role="dialog"
         aria-modal="true"
         aria-label="物品工坊"
+        onKeyDown={(event) => event.stopPropagation()}
       >
         <header>
           <div>
@@ -359,7 +373,7 @@ export function Workshop({
                   <CreationModel
                     blueprint={draft.blueprint}
                     selected={part.id}
-                    onSelect={setSelected}
+                    onSelect={quickLamp ? undefined : setSelected}
                   />
                   <gridHelper args={[6, 12, "#7d9e8b", "#c4d2c5"]} />
                   <mesh
@@ -388,7 +402,24 @@ export function Workshop({
                 </button>
                 <p>拖动旋转视角 · 点击部件选中 · 底座 6 × 6</p>
               </div>
-              <div className="creation-properties">
+              {quickLamp && part.light && (
+                <div className="creation-properties creation-lamp-controls">
+                  <label className="creation-color">
+                    灯罩颜色
+                    <input
+                      type="color"
+                      value={part.color}
+                      disabled={!!pending || busy}
+                      onChange={(event) => {
+                        const color = event.target.value;
+                        update({ color, light: { ...part.light!, color } });
+                      }}
+                    />
+                  </label>
+                  <button onClick={() => setQuickLamp(false)}>调整部件</button>
+                </div>
+              )}
+              <div className="creation-properties" hidden={quickLamp}>
                 <fieldset disabled={!!pending || busy}>
                   <legend>组合部件 · {draft.blueprint.parts.length}/24</legend>
                   <label className="creation-toggle">
@@ -808,9 +839,10 @@ export function Workshop({
                       <button onClick={() => open(d)}>编辑造物</button>
                       <button
                         className="creation-primary"
+                        disabled={!canPlace}
                         onClick={() => onPlace(d)}
                       >
-                        摆进家园
+                        {placeLabel}
                       </button>
                     </div>
                   </article>
@@ -829,8 +861,8 @@ export function Workshop({
                         {f.definitionVersion} 版
                       </small>
                     </span>
-                    <button onClick={() => onMove(f.id)}>移动</button>
-                    <button onClick={() => onStore(f.id)}>收起</button>
+                    {onMove && <button onClick={() => onMove(f.id)}>移动</button>}
+                    {onStore && <button onClick={() => onStore(f.id)}>收起</button>}
                   </div>
                 ))}
               </div>

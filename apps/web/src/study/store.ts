@@ -13,6 +13,7 @@ import {
   type StudyAnswer,
   type StudyOffer,
   type StudyResult,
+  type StudyUnavailable,
 } from "@island/contracts";
 import { api } from "../api";
 import { featuresStatus } from "../contentStore";
@@ -22,6 +23,7 @@ import { featuresStatus } from "../contentStore";
 export type StudySession = {
   /** Signed in, and not as a visitor: only an owner is asked. */
   owner: boolean;
+  player?: string;
   /** The island's record id, which the server checks is the owner's own. */
   world?: string;
 };
@@ -38,6 +40,7 @@ export type StudyGate = {
 
 /** Whether a pat may ask at all just now. */
 export const studyMayAsk = (gate: StudyGate) => gate.enabled && gate.owner && gate.quiet;
+type StudyPartner = { animalId: string; name: string; species: string };
 
 /**
  * Whether this particular pat is one that asks. One pat in five, decided
@@ -108,8 +111,14 @@ export class StudyStore {
    *  known, a pat does not ask. */
   async load() {
     const flags = await featuresStatus();
-    this.enabled = flags.study;
-    return this.enabled;
+    if (this.enabled !== flags.study) {
+      this.enabled = flags.study;
+      this.emit();
+    }
+  }
+
+  get canPractice() {
+    return this.enabled === true && this.session.owner;
   }
 
   /** Forgets every animal's last question and puts any card away: another
@@ -135,7 +144,7 @@ export class StudyStore {
    * caller then leaves its details card closed, and the question — when the
    * server sends one — takes its place.
    */
-  pat(input: { animalId: string; name: string; species: string }): boolean {
+  pat(input: StudyPartner, openDetails: () => void): boolean {
     if (this.card || this.pending) return false;
     const gate: StudyGate = {
       enabled: this.enabled === true,
@@ -143,40 +152,61 @@ export class StudyStore {
       quiet: this.quiet(),
     };
     if (!patAsks(gate, this.sinceLast(input.animalId))) return false;
-    this.pending = true;
-    this.unsent = false;
-    const generation = ++this.generation;
-    // The server checks that the island is this person's own.
-    const world = this.session.world;
-    const query = world ? `?world=${encodeURIComponent(world)}` : "";
-    void api<StudyOffer | null>(`/study/offer${query}`, {
-      method: "POST",
-      body: JSON.stringify({ animalId: input.animalId, species: input.species }),
-    }).then(
-      (offer) => this.arrived(offer, input, generation),
-      // A request that fails is a pat that brought nothing.
-      () => this.arrived(null, input, generation),
-    );
+    void this.request(input, undefined, this.quiet, (offer) => {
+      if (!offer || "reason" in offer) openDetails();
+    });
     return true;
   }
 
-  /** The question came back, or did not: show it, or quietly let the pat go. */
-  private arrived(
-    offer: StudyOffer | null,
-    input: { animalId: string; name: string; species: string },
-    generation: number,
+  practice(
+    input: StudyPartner,
+    stillSelected: () => boolean,
+    closeDetails: () => void,
+    feedback: (text: string) => void,
   ) {
-    // Put away, or another island opened, while it was on its way.
+    if (!this.canPractice || this.card || this.pending || !stillSelected()) return;
+    feedback("伙伴正在找一道题…");
+    void this.request(input, "practice", stillSelected, (offer, failed) => {
+      if (offer && !("reason" in offer)) closeDetails();
+      else if (offer?.reason === "cooldown") {
+        const seconds = Math.max(1, Math.ceil((offer.retryAt - Date.now()) / 1000));
+        feedback(`再等约 ${seconds} 秒，就能和这位伙伴再学一题。也可以换一位伙伴。`);
+      } else {
+        feedback(failed ? "刚才没拿到题，请再试一次。" : "这会儿没有新题，可以过一会儿再来。");
+      }
+    });
+  }
+
+  private async request(
+    input: StudyPartner,
+    intent: "practice" | undefined,
+    canShow: () => boolean,
+    onResult: (offer: StudyOffer | StudyUnavailable | null, failed: boolean) => void,
+  ) {
+    this.pending = true;
+    this.unsent = false;
+    const generation = ++this.generation;
+    this.emit();
+    const world = this.session.world;
+    const query = world ? `?world=${encodeURIComponent(world)}` : "";
+    let offer: StudyOffer | StudyUnavailable | null = null;
+    let failed = false;
+    try {
+      offer = await api(`/study/offer${query}`, {
+        method: "POST",
+        body: JSON.stringify({ animalId: input.animalId, species: input.species, intent }),
+      });
+    } catch {
+      failed = true;
+    }
     if (generation !== this.generation) return;
     this.pending = false;
-    if (!offer) {
-      // No question of this pat. A refusal is not an error to a child — the
-      // animal was patted, that is all — and the next pat may bring one.
-      this.emit();
-      return;
+    const question = offer && !("reason" in offer) ? offer : null;
+    if (question) this.lastAsked.set(input.animalId, Date.now());
+    if (canShow()) {
+      if (question) this.card = { step: "asking", offer: question, name: input.name, species: input.species };
+      onResult(offer, failed);
     }
-    this.lastAsked.set(input.animalId, Date.now());
-    this.card = { step: "asking", offer, name: input.name, species: input.species };
     this.emit();
   }
 
@@ -185,6 +215,7 @@ export class StudyStore {
   async answer(choice: StudyAnswer): Promise<void> {
     const card = this.card;
     if (!card || card.step !== "asking" || this.sending) return;
+    const generation = this.generation;
     this.sending = true;
     this.unsent = false;
     this.emit();
@@ -208,8 +239,10 @@ export class StudyStore {
       // Not sent. The question is still open, so it can be tried again.
       this.unsent = true;
     } finally {
-      this.sending = false;
-      this.emit();
+      if (generation === this.generation) {
+        this.sending = false;
+        this.emit();
+      }
     }
   }
 
@@ -220,7 +253,8 @@ export class StudyStore {
     const before = this.session;
     this.session = session;
     this.quiet = quiet;
-    if (before.owner !== session.owner || before.world !== session.world) this.reset();
+    if (before.owner !== session.owner || before.player !== session.player || before.world !== session.world)
+      this.reset();
   }
 
   /** Puts the question away, answered or not. */

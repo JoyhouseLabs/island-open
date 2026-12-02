@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import type { CreationDefinition } from "@island/contracts";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
-export type BagTab = "materials" | "furniture" | "blueprints" | "collection";
+export type BagTab = "materials" | "furniture" | "blueprints" | "creations" | "collection";
 export type MenuPanel =
   "map" | "bag" | "build" | "partners" | "more" | "growth" | null;
 export type SceneActions = {
@@ -13,12 +13,14 @@ export type SceneActions = {
   buildReason?: string;
   shop?: () => void;
   furniture?: () => void;
+  workshop?: () => void;
+  placeCreation?: (creation: CreationDefinition) => void;
+  canPlaceCreation?: boolean;
   settings?: () => void;
   save?: () => void;
   dress?: () => void;
   sound?: () => void;
   about?: () => void;
-  moreContent?: ReactNode;
   beforeOpen?: () => void;
   blocked?: string;
   playUseReason?: string;
@@ -66,7 +68,7 @@ export function useSceneActions(actions: SceneActions) {
   ref.current = actions;
   useLayoutEffect(() => {
     emit();
-  }, [actions.blocked, actions.buildReason]);
+  }, [actions.blocked, actions.buildReason, actions.canPlaceCreation]);
   useLayoutEffect(() => {
     const get = () => ref.current;
     menus.actions = get;
