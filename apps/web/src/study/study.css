@@ -281,13 +281,15 @@
   font-size: 14px;
   cursor: pointer;
 }
-.study-unsent {
+.study-unsent,
+.study-stop {
   margin: 12px 0 0;
   padding: 10px 14px;
   border-radius: 14px;
   background: #fbeedc;
   color: #8a5a1e;
   font-size: 14px;
+  line-height: 1.6;
 }
 
 /* What the server judged. */
@@ -341,10 +343,19 @@
   font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
-.study-again {
-  width: 100%;
-  min-height: 48px;
+/* Under the answer: go straight on with the same partner, or leave for the
+   island. Side by side where they fit, one under the other where they do not. */
+.study-go-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
   margin-top: 14px;
+}
+.study-again {
+  flex: 1 1 170px;
+  min-height: 48px;
+  padding: 10px 16px;
   border: 0;
   border-radius: 16px;
   background: #466850;
@@ -352,6 +363,25 @@
   font: inherit;
   font-size: 16px;
   cursor: pointer;
+}
+.study-again:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+.study-leave {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: #5f7558;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.study-leave:hover:not(:disabled) {
+  background: #e2ead6;
 }
 
 /* A phone: the card has the width, and the sum is a little smaller. */
