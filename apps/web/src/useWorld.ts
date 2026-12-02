@@ -560,44 +560,91 @@ export function useWorld(scope?: SceneScope) {
       document.removeEventListener("visibilitychange", onHidden);
     };
   }, [persist]);
-  const login = async () => {
+  /** Bring this browser's island over to a session the server has just
+   *  issued: the account's own island opens if it has one, and otherwise the
+   *  island on screen, with everything done on it so far, becomes its first. */
+  const adopt = async (u: User, note: string) => {
+    setUser(u);
+    const list = await api<WorldRecord[]>("/worlds");
+    let r = list.find((w) => worldSchema.safeParse(w.snapshot).success);
+    if (!r) {
+      const local = current.current.snapshot;
+      r = await api<WorldRecord>("/worlds", {
+        method: "POST",
+        body: JSON.stringify({ name: local.name, seed: local.seed }),
+      });
+      const l = await acquire(r);
+      const request = buildSave(
+        r.snapshot,
+        local,
+        1,
+        deviceId.current,
+        crypto.randomUUID(),
+        l.token,
+      );
+      if (request)
+        r = await api<WorldRecord>(`/worlds/${r.id}`, {
+          method: "PUT",
+          body: JSON.stringify(request),
+        });
+    }
+    await openWorld(u, r);
+    notify(note);
+  };
+  const settle = async (u: User, note: string) => {
     setBusy(true);
     try {
-      const u = await api<User>("/auth/development", {
-        method: "POST",
-        body: JSON.stringify({ name: "demo" }),
-      });
-      setUser(u);
-      const list = await api<WorldRecord[]>("/worlds");
-      let r = list.find((w) => worldSchema.safeParse(w.snapshot).success);
-      if (!r) {
-        const local = current.current.snapshot;
-        r = await api<WorldRecord>("/worlds", {
-          method: "POST",
-          body: JSON.stringify({ name: local.name, seed: local.seed }),
-        });
-        const l = await acquire(r);
-        const request = buildSave(
-          r.snapshot,
-          local,
-          1,
-          deviceId.current,
-          crypto.randomUUID(),
-          l.token,
-        );
-        if (request)
-          r = await api<WorldRecord>(`/worlds/${r.id}`, {
-            method: "PUT",
-            body: JSON.stringify(request),
-          });
-      }
-      await openWorld(u, r);
-      notify("已连接开发账号，存档使用真实 PostgreSQL。");
+      await adopt(u, note);
     } catch (e) {
       notify(e instanceof Error ? e.message : "连接失败。");
     } finally {
       setBusy(false);
     }
+  };
+  const login = async () => {
+    setBusy(true);
+    let u: User;
+    try {
+      u = await api<User>("/auth/development", {
+        method: "POST",
+        body: JSON.stringify({ name: "demo" }),
+      });
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "连接失败。");
+      setBusy(false);
+      return;
+    }
+    await settle(u, "已连接开发账号，存档使用真实 PostgreSQL。");
+  };
+  /** A session the email form has already obtained. The form signs in by
+   *  itself, so that a wrong password is answered where it was typed. */
+  const signInWithEmail = (u: User, registered: boolean) =>
+    settle(
+      u,
+      registered
+        ? "注册成功，屏幕上的这座小岛已经归到你的账号名下。"
+        : "已登录，存档使用真实 PostgreSQL。",
+    );
+  /** Ask for the confirmation mail again, for an address not confirmed yet. */
+  const resendConfirmation = async () => {
+    try {
+      await api("/auth/email/verify/resend", { method: "POST" });
+      notify("确认邮件已重新发送，请留意收件箱和垃圾邮件文件夹。");
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "发送没有成功，请稍后再试。");
+    }
+  };
+  /** End the session. The page then starts over as a local island, which is
+   *  also what a shared device should be left with. */
+  const logout = async () => {
+    try {
+      // Every request carries a JSON content type; an empty body is not JSON.
+      await api("/auth/logout", { method: "POST", body: "{}" });
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "退出没有成功，请再试一次。");
+      return;
+    }
+    window.location.assign("/island");
   };
   const reload = async () => {
     const c = current.current;
@@ -869,6 +916,9 @@ export function useWorld(scope?: SceneScope) {
     busy,
     history,
     login,
+    signInWithEmail,
+    resendConfirmation,
+    logout,
     save,
     reload,
     refresh,

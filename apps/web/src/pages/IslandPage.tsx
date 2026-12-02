@@ -41,6 +41,7 @@ import {
   Waves,
   RefreshCw,
   LogIn,
+  LogOut,
   Link2,
   Copy,
   Glasses,
@@ -69,6 +70,7 @@ import {
 import { Canvas } from "@react-three/fiber";
 import { AvatarPreview } from "../player/AvatarModel";
 import { api } from "../api";
+import EmailLoginForm from "../auth/EmailLoginForm";
 import type { SharingStatus } from "@island/contracts";
 import { useGrowth, emitGrowth } from "../progress/store";
 import GrowthToasts from "../progress/GrowthToasts";
@@ -204,13 +206,16 @@ export default function IslandPage() {
   useEffect(() => {
     if (!loginOpen) return;
     previousFocus.current = document.activeElement as HTMLElement;
-    const first = dialog.current?.querySelector<HTMLElement>("button");
+    // A field to fill in comes first when there is one; otherwise the close button.
+    const first = dialog.current?.querySelector<HTMLElement>(
+      "input:not(:disabled),button",
+    );
     first?.focus();
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") setLoginOpen(false);
       if (e.key === "Tab") {
         const items = dialog.current?.querySelectorAll<HTMLElement>(
-          "button:not(:disabled),a[href]",
+          "button:not(:disabled),a[href],input:not(:disabled)",
         );
         if (!items?.length) return;
         const a = items[0]!,
@@ -764,7 +769,7 @@ export default function IslandPage() {
               <h2>把家园，好好收藏</h2>
               <p className="panel-copy">
                 {world.user
-                  ? `${world.user.name} · ${world.user.provider === "development" ? "开发账号" : world.user.provider === "guest" ? "访客" : world.user.provider === "joyhouse" ? "JoyHouse 账号" : "微信账号"}`
+                  ? `${world.user.name} · ${world.user.provider === "development" ? "开发账号" : world.user.provider === "guest" ? "访客" : world.user.provider === "joyhouse" ? "JoyHouse 账号" : world.user.provider === "email" ? "邮箱账号" : "微信账号"}`
                   : "当前是本地体验，草稿保存在此浏览器。"}
               </p>
               <div className="storage-status">
@@ -815,6 +820,26 @@ export default function IslandPage() {
                     onClick={() => void world.fork()}
                   >
                     <Plus size={14} /> 将当前家园另存为副本
+                  </button>
+                  {world.user.email && !world.user.email.verified && world.config?.emailReset && (
+                    <p className="panel-copy login-unverified">
+                      {world.user.email.address} 还没有确认，忘记密码时找不回来。
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => void world.resendConfirmation()}
+                      >
+                        重新发送确认邮件
+                      </button>
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={world.busy}
+                    onClick={() => void world.logout()}
+                  >
+                    <LogOut size={14} /> 退出登录
                   </button>
                   {world.record && (
                     <div className="share-box">
@@ -1112,9 +1137,23 @@ export default function IslandPage() {
                 微信内授权登录
               </a>
             )}
+            {world.config?.email &&
+              (world.config.joyhouse ||
+                world.config.website ||
+                world.config.h5) && <div className="login-divider">或用邮箱</div>}
+            {world.config?.email && (
+              <EmailLoginForm
+                reset={!!world.config.emailReset}
+                onSignedIn={(user, registered) => {
+                  setLoginOpen(false);
+                  return world.signInWithEmail(user, registered);
+                }}
+              />
+            )}
             {!world.config?.joyhouse &&
               !world.config?.website &&
-              !world.config?.h5 && (
+              !world.config?.h5 &&
+              !world.config?.email && (
                 <div className="wechat-pending">
                   <ShieldCheck size={17} />
                   <span>微信登录等待开放平台配置</span>

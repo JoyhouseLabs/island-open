@@ -117,6 +117,29 @@
   opacity: 0.55;
   cursor: wait;
 }
+/* The email form (in styles.css) keeps its own tabs here, and its submit
+   button takes this page's primary look. */
+.learn-root .login-form-tabs button {
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+.learn-root .login-form-tabs button[aria-selected="true"] {
+  background: #fff;
+  box-shadow: 0 1px 4px #1537251f;
+}
+.learn-root .login-form .primary-button {
+  background: #d2e7a9;
+  border-color: #d2e7a9;
+  font-weight: 700;
+}
+.learn-root .login-form-link {
+  justify-self: center;
+  padding: 8px 12px;
+  font-size: 13px;
+}
 .learn-root button:focus-visible,
 .learn-root a:focus-visible,
 .learn-root input:focus-visible,

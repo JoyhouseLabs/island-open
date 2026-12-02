@@ -852,6 +852,104 @@ input[type="range"] {
   font-size: 8px;
   margin-top: 20px;
 }
+/* Signing in with an email address: inside the login modal, and in the
+   learning centre's gate. */
+.login-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  text-align: left;
+}
+.login-form-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #e9eddf;
+}
+.login-form-fields {
+  display: grid;
+  gap: 10px;
+}
+.login-form-tabs button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #7c8b7d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.login-form-tabs button[aria-selected="true"] {
+  background: #fff;
+  color: #344c3f;
+  box-shadow: 0 1px 4px #1537251f;
+}
+.login-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: #7c8b7d;
+}
+.login-form input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #e0e5d7;
+  border-radius: 10px;
+  background: #fff;
+  color: #344c3f;
+  font: inherit;
+  font-size: 14px;
+}
+.login-form .primary-button {
+  width: 100%;
+  margin-top: 4px;
+}
+.login-form-link {
+  justify-self: center;
+  font-size: 12px;
+}
+.login-form .login-error {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff0e4;
+  color: #884628;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.login-form .login-note {
+  font-size: 12px;
+  line-height: 1.8;
+  color: #7c8b7d;
+}
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 0;
+  font-size: 11px;
+  color: #96a087;
+}
+.login-divider::before,
+.login-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e0e5d7;
+}
+.login-unverified {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+  font-size: 12px;
+}
+.learn-empty .login-form {
+  width: min(340px, 100%);
+  margin: 18px auto 0;
+}
 .scene-loading,
 .canvas-error {
   position: absolute;

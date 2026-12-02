@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useOutletContext } from "react-router";
 import type { AuthConfig, User } from "@island/contracts";
 import { api, RequestError } from "../api";
+import EmailLoginForm from "../auth/EmailLoginForm";
 import "./learning.css";
 export function useLearner() {
   return useOutletContext<{ user: User; adaptiveLearning: boolean }>().user;
@@ -79,6 +80,15 @@ export default function LearningLayout() {
               微信登录并返回学习
             </a>
           )}
+          {config?.email && (
+            <>
+              {config.joyhouse && <div className="login-divider">或用邮箱</div>}
+              <EmailLoginForm
+                reset={!!config.emailReset}
+                onSignedIn={(user) => setUser(user)}
+              />
+            </>
+          )}
           {config?.development && (
             <button
               onClick={() => {
@@ -94,7 +104,7 @@ export default function LearningLayout() {
               本地开发账号登录
             </button>
           )}
-          {!config?.joyhouse && !config?.development && (
+          {!config?.joyhouse && !config?.development && !config?.email && (
             <p>当前登录入口尚未配置，请稍后再来。</p>
           )}
         </section>

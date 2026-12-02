@@ -62,6 +62,8 @@ pnpm build
 
 完整说明见 [LICENSING](LICENSING.md)。参与贡献前请阅读 [CONTRIBUTING](CONTRIBUTING.md) 并签署 [CLA](CLA.md)。
 
-## 官方 Web 与统一登录
+## 官方 Web 与登录
 
-官方入口为 https://app.joyhouse.chat ，授权网关为 https://auth.joyhouse.chat 。生产后端启用统一授权后，界面提供「微信扫码登录」与「微信内授权登录」，完成授权后返回应用。客户端只接收 Island 会话，中央授权码交换和账号身份映射均由服务器处理。
+官方入口为 https://island.joyhouse.chat ，授权网关为 https://auth.joyhouse.chat 。生产后端启用统一授权后，界面提供「微信扫码登录」与「微信内授权登录」，完成授权后返回应用。客户端只接收 Island 会话，中央授权码交换和账号身份映射均由服务器处理。
+
+服务端也可以开启**邮箱注册与登录**，不依赖微信：开启后登录窗口和学习中心的登录门显示邮箱表单。配置了发信服务时，另有邮箱确认和「忘记密码」；没有配置时照常注册登录，只是不能找回密码。界面以 `GET /api/auth/config` 返回的 `email` 与 `emailReset` 为准，服务端没有开启时界面不变。
