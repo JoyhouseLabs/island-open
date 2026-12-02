@@ -1,37 +1,38 @@
 import { useSyncExternalStore } from "react";
-import type { WildBird } from "@island/contracts";
 
 /**
- * Whether each caught bird walks with the player or waits by its old perch.
- * A bird that has just been caught walks with them: that is what the ball
+ * Whether each caught animal walks with the player or waits where it used to
+ * live. One that has just been caught walks with them: that is what the ball
  * promised. The choice is kept per island on this device, so it survives a
  * reload — it is a comfort, not a save, and is never sent to the server.
+ * It is remembered by the animal's id in the catch record, so it still holds
+ * if the animal is let go and caught again.
  */
 export type CompanionMode = "follow" | "home";
 
-const modes = new Map<WildBird, CompanionMode>();
+const modes = new Map<string, CompanionMode>();
 let scope = "";
 let version = 0;
 const listeners = new Set<() => void>();
 
-const key = (bird: WildBird) => `island-companions.v1:${scope}:${bird}`;
+const key = (target: string) => `island-companions.v1:${scope}:${target}`;
 
-function read(bird: WildBird): CompanionMode {
-  if (modes.has(bird)) return modes.get(bird)!;
+function read(target: string): CompanionMode {
+  if (modes.has(target)) return modes.get(target)!;
   let mode: CompanionMode = "follow";
   try {
-    const stored = scope ? localStorage.getItem(key(bird)) : null;
+    const stored = scope ? localStorage.getItem(key(target)) : null;
     if (stored === "home" || stored === "follow") mode = stored;
   } catch {
     // Storage unavailable: the default stands for this session.
   }
-  modes.set(bird, mode);
+  modes.set(target, mode);
   return mode;
 }
-function write(bird: WildBird, mode: CompanionMode) {
-  modes.set(bird, mode);
+function write(target: string, mode: CompanionMode) {
+  modes.set(target, mode);
   try {
-    if (scope) localStorage.setItem(key(bird), mode);
+    if (scope) localStorage.setItem(key(target), mode);
   } catch {
     // Not saved: the choice lasts until the page is closed.
   }
@@ -48,15 +49,15 @@ export function bindCompanions(next: string) {
   for (const listen of listeners) listen();
 }
 
-export function companionMode(bird: WildBird): CompanionMode {
-  return read(bird);
+export function companionMode(target: string): CompanionMode {
+  return read(target);
 }
-export function setCompanionMode(bird: WildBird, mode: CompanionMode) {
-  write(bird, mode);
+export function setCompanionMode(target: string, mode: CompanionMode) {
+  write(target, mode);
 }
-export function useCompanionMode(bird: WildBird): CompanionMode {
+export function useCompanionMode(target: string): CompanionMode {
   useSyncExternalStore(subscribe, () => version);
-  return read(bird);
+  return read(target);
 }
 const subscribe = (listen: () => void) => {
   listeners.add(listen);

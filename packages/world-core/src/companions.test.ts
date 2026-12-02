@@ -1,17 +1,23 @@
 import { describe, expect, test } from "vitest";
 import type { Point } from "./index.js";
+import { BIRD_RULES } from "@island/contracts";
 import {
   COMPANION,
   companionBeside,
   companionCaughtOut,
   companionPerch,
+  companionSlot,
   companionSpeed,
   companionSpot,
   companionStep,
   isCompanion,
   residents,
   walkSpecs,
+  type CompanionSlot,
 } from "./index.js";
+
+/** The record holds at most this many caught animals (see birds.test.ts). */
+const CATCH_PARTY = BIRD_RULES.party;
 
 /** Open ground south-west of the village, well clear of houses and the pond. */
 const FIELD = { x: 20, z: 20 };
@@ -19,15 +25,19 @@ const open = (p: { x: number; z: number }) => walkSpecs.island.walkable(p.x, p.z
 const FACING = 0;
 
 describe("companions: who walks with the player", () => {
-  test("only the two caught birds are companions", () => {
-    const companions = residents.island!.filter(isCompanion);
-    expect(companions.map((r) => r.name)).toEqual(["闪电鸟", "格斗闪电鸟"]);
-    expect(residents.island!.filter((r) => !isCompanion(r))).toHaveLength(
-      residents.island!.length - 2,
-    );
-    // No other scene has one: the birds live on the main island alone.
+  const island = residents.island!;
+  test("any caught resident of the main island walks with the player; nobody uncaught does", () => {
+    const caught = ["zapdos", "tuantuan", "fighter"];
+    expect(island.filter((r) => isCompanion(r, caught)).map((r) => r.name)).toEqual(["团团", "闪电鸟", "格斗闪电鸟"]);
+    expect(island.filter((r) => !isCompanion(r, caught))).toHaveLength(island.length - 3);
+    expect(island.filter((r) => isCompanion(r, []))).toHaveLength(0);
+    // Every one of them can be: each has an id of its own in the record.
+    expect(new Set(island.map((r) => r.catchId)).size).toBe(island.length);
+    for (const r of island)
+      expect(island.filter((o) => isCompanion(o, [r.catchId!])).map((o) => o.name)).toEqual([r.name]);
+    // No other scene has one: catching is the main island's.
     for (const [scene, list] of Object.entries(residents))
-      if (scene !== "island") expect(list!.filter(isCompanion)).toHaveLength(0);
+      if (scene !== "island") expect(list!.filter((r) => isCompanion(r, caught))).toHaveLength(0);
   });
 });
 
@@ -93,10 +103,11 @@ describe("companions: walk, wait or fly", () => {
 });
 
 describe("companions: two of them", () => {
+  const heel = (side: number): CompanionSlot => ({ side: side as -1 | 1, out: COMPANION.walkUp });
   const far = (side: number, others: Point[] = []) =>
-    companionStep({ x: FIELD.x + 9, z: FIELD.z }, FIELD, 0, FACING, { x: 0, z: 0 }, false, side, others);
+    companionStep({ x: FIELD.x + 9, z: FIELD.z }, FIELD, 0, FACING, { x: 0, z: 0 }, false, heel(side), others);
   const near = (side: number, others: Point[] = []) =>
-    companionStep({ x: FIELD.x + 4, z: FIELD.z }, FIELD, 0, FACING, { x: 0, z: 0 }, true, side, others);
+    companionStep({ x: FIELD.x + 4, z: FIELD.z }, FIELD, 0, FACING, { x: 0, z: 0 }, true, heel(side), others);
   const goal = (step: ReturnType<typeof companionStep>) => {
     if (step.kind === "wait") throw new Error("expected it to move");
     return step.to;
@@ -122,10 +133,10 @@ describe("companions: two of them", () => {
     // The right-hand bird is already at its place; the left-hand one is
     // asked where to go with that place marked as taken.
     const taken = goal(near(1));
-    const step = companionStep({ x: FIELD.x + 4, z: FIELD.z }, FIELD, 0, FACING, { x: 0, z: 0 }, true, -1, [taken]);
+    const step = companionStep({ x: FIELD.x + 4, z: FIELD.z }, FIELD, 0, FACING, { x: 0, z: 0 }, true, heel(-1), [taken]);
     expect(apart(goal(step), taken)).toBeGreaterThanOrEqual(COMPANION.shoulder - 1e-6);
     // Even when both are asked for the same side: the second must step aside.
-    const sameSide = companionStep({ x: FIELD.x + 4, z: FIELD.z }, FIELD, 0, FACING, { x: 0, z: 0 }, true, 1, [taken]);
+    const sameSide = companionStep({ x: FIELD.x + 4, z: FIELD.z }, FIELD, 0, FACING, { x: 0, z: 0 }, true, heel(1), [taken]);
     expect(apart(goal(sameSide), taken)).toBeGreaterThanOrEqual(COMPANION.shoulder - 1e-6);
     expect(open(goal(sameSide))).toBe(true);
   });
@@ -133,7 +144,7 @@ describe("companions: two of them", () => {
     for (const facing of [0, 0.7, Math.PI, -2.4])
       for (const side of [-1, 1])
         for (const out of [COMPANION.landing, COMPANION.walkUp]) {
-          const spot = companionBeside(FIELD, facing, out, side);
+          const spot = companionBeside(FIELD, facing, out, side as -1 | 1);
           expect(open(spot)).toBe(true);
           const dx = spot.x - FIELD.x,
             dz = spot.z - FIELD.z;
@@ -198,12 +209,64 @@ describe("companions: where it comes to rest", () => {
     expect(open(spot)).toBe(true);
     expect(Math.hypot(spot.x - door.x, spot.z - door.z)).toBeLessThan(COMPANION.lost);
   });
-  test("a perch on walkable ground is its own waiting spot", () => {
-    for (const bird of residents.island!.filter(isCompanion)) {
-      const spot = companionPerch(bird.home);
+  test("a home on walkable ground is its own waiting spot", () => {
+    // Sent home, any caught animal waits where it always lived.
+    for (const resident of residents.island!.filter((r) => isCompanion(r, [r.catchId!]))) {
+      const spot = companionPerch(resident.home);
       expect(open(spot)).toBe(true);
-      expect(spot).toEqual(bird.home);
+      expect(spot).toEqual(resident.home);
     }
+  });
+});
+
+describe("companions: a party of five", () => {
+  const slots = [0, 1, 2, 3, 4].map(companionSlot);
+  test("the first two keep to the heels, the next two a row behind, the fifth behind them all", () => {
+    expect(slots.map((s) => s.side)).toEqual([-1, 1, -1, 1, 0]);
+    expect(slots.map((s) => Math.round(s.out * 100))).toEqual([240, 240, 460, 460, 680]);
+    // Never more than five: the record cannot hold a sixth.
+    expect(CATCH_PARTY).toBe(5);
+  });
+  test("no two of the five places overlap, and all are behind the player on open ground", () => {
+    for (const facing of [0, 0.7, Math.PI, -2.4]) {
+      const places = slots.map((s) => companionBeside(FIELD, facing, s.out, s.side));
+      const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+      for (const place of places) {
+        expect(open(place)).toBe(true);
+        const dx = place.x - FIELD.x,
+          dz = place.z - FIELD.z;
+        expect(Math.hypot(dx, dz)).toBeGreaterThanOrEqual(COMPANION.beside);
+        expect(dx * Math.sin(facing) + dz * Math.cos(facing)).toBeLessThanOrEqual(0.01);
+      }
+      for (let i = 0; i < places.length; i++)
+        for (let j = i + 1; j < places.length; j++)
+          expect(apart(places[i]!, places[j]!)).toBeGreaterThanOrEqual(COMPANION.shoulder - 1e-6);
+    }
+  });
+  test("a place is one its companion reaches before stopping, and stays in", () => {
+    for (const slot of slots) {
+      // Left or right of the player, it is a little further than `out`.
+      const rest = Math.hypot(slot.out, slot.side * COMPANION.shoulder);
+      // To one side it is a little further out than `out`; straight behind, exactly `out`.
+      expect(rest - (slot.out - (COMPANION.walkUp - COMPANION.beside))).toBeGreaterThan(0.15);
+      expect(slot.out + (COMPANION.followFrom - COMPANION.walkUp) - rest).toBeGreaterThan(0.2);
+    }
+  });
+  test("a further row stops and sets off by its own distance, not the front row's", () => {
+    const tail = companionSlot(4);
+    const at = (dx: number, walking: boolean) =>
+      companionStep({ x: FIELD.x + dx, z: FIELD.z }, FIELD, 0, FACING, { x: 0, z: 0 }, walking, tail);
+    // At 6.5 it is home: further from the player than the front row ever waits.
+    expect(at(6.5, true).kind).toBe("wait");
+    expect(at(6.9, false).kind).toBe("wait");
+    expect(at(7.0, true).kind).toBe("walk");
+    expect(at(7.6, false).kind).toBe("walk");
+    // Hurrying, too, is measured from its own place: at 8 it only walks.
+    expect(at(8, false).kind).toBe("walk");
+    expect(at(10.5, false).kind).toBe("fly");
+    // The front row is as it was.
+    expect(companionCaughtOut(COMPANION.lost + 0.1, 0)).toBe(true);
+    expect(companionCaughtOut(COMPANION.lost - 0.1, 0)).toBe(false);
   });
 });
 
@@ -215,5 +278,8 @@ describe("companions: pace", () => {
     expect(trot).toBeGreaterThan(walk);
     expect(trot / walk).toBeLessThan(1.5);
     expect(trot).toBeLessThan(sprint);
+    // An animal that cannot fly runs when behind: faster than a sprinting player, so it draws level.
+    expect(trot * COMPANION.dash).toBeGreaterThan(sprint * 1.5);
+    expect(COMPANION.dash).toBeLessThan(3);
   });
 });

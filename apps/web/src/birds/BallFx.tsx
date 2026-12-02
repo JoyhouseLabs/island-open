@@ -1,10 +1,21 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as T from "three";
-import { groundHeight } from "@island/world-core";
+import { groundHeight, isWildCatch } from "@island/world-core";
+import { playerAgent } from "../animals/registry";
 import { beginFight } from "./fight";
 import { BALL } from "./motion";
-import { birdRuntime, notifyBirds, setBirds, useBirds, type BallThrow } from "./store";
+import {
+  birdRuntime,
+  catchAgentId,
+  notifyBirds,
+  setBirds,
+  STARTLE,
+  startles,
+  useBirds,
+  type BallThrow,
+} from "./store";
+import { targetHeight, targetPose } from "./targets";
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 
@@ -62,10 +73,11 @@ function Sparks() {
 }
 
 /**
- * The ball a player has just thrown: it flies to the bird, the bird is drawn
- * into it, it drops and rocks three times, and then it says what the server
- * decided. A caught bird is gone; an escaped one is back at once, and the
- * fighting bird answers with its charge.
+ * The ball a player has just thrown: it flies to the animal, the animal is
+ * drawn into it, it drops and rocks three times, and then it says what the
+ * server decided. A caught animal is gone — to the player's side, as soon as
+ * the ball has settled; an escaped one is back at once, and the fighting bird
+ * answers with its charge, any other animal with a startled run.
  */
 export function BallFx() {
   const { throw: fx } = useBirds();
@@ -77,11 +89,12 @@ export function BallFx() {
       b = ball.current;
     if (!g || !b || !fx) return;
     const e = (performance.now() - fx.at) / 1000;
-    const bird = birdRuntime.poses[fx.bird];
-    const tx = bird?.x ?? fx.from.x,
-      tz = bird?.z ?? fx.from.z,
+    // Where the animal is now: a wild bird on the wing or its track, a resident wherever it stands.
+    const at = targetPose(fx.target);
+    const tx = at?.x ?? fx.from.x,
+      tz = at?.z ?? fx.from.z,
       ground = groundHeight(tx, tz);
-    const ty = ground + (bird?.height ?? 0) + 0.45;
+    const ty = ground + (at?.height ?? 0) + targetHeight(fx.target);
     const opens = BALL.fly + BALL.suck,
       result = opens + BALL.wobble;
     if (e < BALL.fly) {
@@ -107,7 +120,22 @@ export function BallFx() {
       // An escaped bird is back the moment the ball opens; a caught one stays inside.
       fx.birdScale = fx.caught ? 0 : 1;
       notifyBirds(fx.message, fx.caught ? "good" : "warn");
-      if (!fx.caught && fx.bird === "fighter") beginFight(clock.elapsedTime, false);
+      if (!fx.caught && fx.target === "fighter") beginFight(clock.elapsedTime, false);
+      // Any other animal bolts a little way, straight away from the player, before it settles.
+      if (!fx.caught && !isWildCatch(fx.target)) {
+        const player = playerAgent(),
+          here = targetPose(fx.target);
+        if (player && here) {
+          const dx = here.x - player.x,
+            dz = here.z - player.z,
+            d = Math.hypot(dx, dz);
+          startles.set(catchAgentId(fx.target), {
+            x: d > 0.01 ? dx / d : 1,
+            z: d > 0.01 ? dz / d : 0,
+            until: clock.elapsedTime + STARTLE.seconds,
+          });
+        }
+      }
     }
     const after = e - result;
     if (!fx.caught) {

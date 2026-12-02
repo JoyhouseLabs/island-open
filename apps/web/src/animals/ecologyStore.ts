@@ -11,6 +11,7 @@ import {
 } from "@island/world-core";
 import { featuresStatus, type FeatureFlags } from "../contentStore";
 import { emitGrowth, growth } from "../progress/store";
+import { isCompanionAgent } from "../birds/store";
 
 /**
  * The main island's bounded ecology, derived per frame-family from the
@@ -142,7 +143,11 @@ export function activeEncounter(
   const plan = planCache.plan;
   if (!plan) return null;
   const [a, b] = plan.pair;
-  if (id === a) return { behavior: plan.behavior, at: plan.at, partnerId: b! };
-  if (id === b) return { behavior: plan.behavior, at: plan.at, partnerId: a! };
+  // An animal caught in the meantime walks with the player and takes no
+  // part: its partner is not sent to wait for it alone.
+  const meeting = (partner: string) =>
+    isCompanionAgent(partner) ? null : { behavior: plan.behavior, at: plan.at, partnerId: partner };
+  if (id === a) return meeting(b!);
+  if (id === b) return meeting(a!);
   return null;
 }

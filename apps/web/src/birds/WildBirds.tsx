@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import type * as T from "three";
 import { speciesProfiles, wildBirdIds, wildBirdSpecies, type WildBird } from "@island/contracts";
-import { groundHeight } from "@island/world-core";
+import { groundHeight, isCaught } from "@island/world-core";
 import { AnimalMesh, type AnimalAnim } from "../animals/AnimalMesh";
 import { animalDetails, animalInspectors } from "../animals/detailsStore";
 import { Emote, type EmoteKind } from "../animals/Emote";
@@ -33,12 +33,13 @@ function wanted(bird: WildBird, t: number, weather: string, now: number): WildPo
   // A rest follows an escape, and no ball may be thrown meanwhile, but only
   // the bird that got away is the one keeping to the sky.
   const last = play.history[play.history.length - 1];
-  const away = play.restUntil - now > 0 && !!last && !last.caught && last.bird === bird;
+  const away =
+    (play.restUntil[bird] ?? 0) - now > 0 && !!last && !last.caught && last.target === bird;
   if (bird === "zapdos") {
     // After escaping a ball it keeps to the sky for a while; in a thunderstorm it always circles.
     const pose = zapdosPose(t, away ? "away" : weather === "thunder" ? "storm" : "perch");
     // Its last moments of rest glide back down to the perch.
-    const rest = play.restUntil - now;
+    const rest = (play.restUntil.zapdos ?? 0) - now;
     if (away && rest < 1500) return lerpPose(pose, zapdosPose(t, "perch"), 1 - rest / 1500);
     return pose;
   }
@@ -47,7 +48,7 @@ function wanted(bird: WildBird, t: number, weather: string, now: number): WildPo
   // Nobody walks up to it: it swerves off its track, away from whoever comes close.
   const track = fighterPose(t);
   const player = playerAgent();
-  const want = birdRuntime.throw?.bird === "fighter" ? 0 : dodgeTarget(track, player);
+  const want = birdRuntime.throw?.target === "fighter" ? 0 : dodgeTarget(track, player);
   birdRuntime.dodge += (want - birdRuntime.dodge) * 0.12;
   const push = dodgeOffset(track, player, birdRuntime.dodge);
   return { ...track, x: track.x + push.x, z: track.z + push.z };
@@ -113,7 +114,7 @@ function WildBird({ bird, weather }: { bird: WildBird; weather: string }) {
     anim.current.mouth = voiceMouth.current?.() ?? 0;
     emoteAge.current += dt;
     const fx = run.throw;
-    const mine = !!fx && fx.bird === bird;
+    const mine = !!fx && fx.target === bird;
     // From the moment the ball reaches it until the ball has said its word, the bird holds still.
     const inBall = mine && (performance.now() - fx.at) / 1000 >= BALL.fly;
     const player = playerAgent();
@@ -211,7 +212,7 @@ export function WildBirds({ weather }: { weather: string }) {
   return (
     <>
       {wildBirdIds
-        .filter((b) => !birds.state.caught[b] || fx?.bird === b)
+        .filter((b) => !isCaught(birds.state, b) || fx?.target === b)
         .map((b) => (
           <WildBird key={b} bird={b} weather={weather} />
         ))}

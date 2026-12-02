@@ -46,7 +46,7 @@ export function beginFight(t: number, instant: boolean) {
   const walkable = (x: number, z: number) => walkSpecs.island.walkable(x, z);
   // A bump the first time; from the second miss in a row on, it carries them too.
   const drop =
-    birdRuntime.state.escapedInRow.fighter >= 2 ? carryDrop(player, dir, walkable) : null;
+    (birdRuntime.state.escapedInRow.fighter ?? 0) >= 2 ? carryDrop(player, dir, walkable) : null;
   if (instant) {
     const step = { x: player.x + dir.x * FIGHT.bump, z: player.z + dir.z * FIGHT.bump };
     release(drop ?? (walkable(step.x, step.z) ? step : player));
