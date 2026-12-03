@@ -10,6 +10,7 @@ import { useGrowth } from "../progress/store";
 import { presence } from "../presence/client";
 import { HostAgentsSender, RemoteAgents } from "../presence/RemoteAgents";
 import { birdRuntime, useBirds } from "../birds/store";
+import { useCaughtTeam } from "./useCaughtTeam";
 
 /** The resident animals of one scene; scenes render this once.
  *  Some residents only move in after a growth unlock. On the main island,
@@ -39,6 +40,7 @@ export function Residents({
 }) {
   const { state } = useGrowth();
   const birds = useBirds();
+  const team = useCaughtTeam();
   const [remote, setRemote] = useState(false);
   useEffect(() => {
     const timer = setInterval(() => setRemote(presence.agentsFresh()), 700);
@@ -52,6 +54,9 @@ export function Residents({
   const roster = residents[scene as keyof typeof residents]?.filter(
     (r) =>
       (!r.unlockId || state.owned[r.unlockId]) &&
+      (scene === "island" || !team.some((member) =>
+        member.resident.species === r.species && member.resident.name === r.name
+      )) &&
       // A wild bird moves in once it has been caught, and not before its ball
       // has finished (WildBirds keeps it until then). Any other resident is
       // always here: caught, it is a companion; let go, a wanderer again.
@@ -68,9 +73,9 @@ export function Residents({
     });
   return (
     <>
-      <HostAgentsSender />
+      {scene === "island" && <HostAgentsSender />}
       {remote ? (
-        <RemoteAgents scene={scene} />
+        scene === "island" ? <RemoteAgents scene={scene} /> : null
       ) : (
         <>
           {roster?.map((r) => (

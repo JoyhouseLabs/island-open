@@ -26,7 +26,8 @@ import AnimalDetails from "./animals/AnimalDetails";
 import StudyCard from "./study/StudyCard";
 import { study } from "./study/store";
 import { dialogue } from "./dialogue/store";
-import { bindCompanions } from "./animals/companionsStore";
+import { BirdSession } from "./birds/BirdSession";
+import { sceneRegistry } from "@island/contracts";
 import { animalDetails } from "./animals/detailsStore";
 import { menus } from "./navigation/store";
 
@@ -86,15 +87,16 @@ export default function HomeSession() {
     scene =
       Object.entries(paths).find(
         ([, p]) => p === location.pathname.replace(/\/+$/, ""),
-      )?.[0] ?? "island";
+      )?.[0];
+  const room = sceneRegistry.find((entry) => entry.id === scene)?.id;
   useEffect(() => {
     growth.bind(world.user?.id ?? null);
   }, [world.user?.id]);
   // Which island's caught animals walk with this player, and which wait at home.
   const companionScope = `home:${world.user?.id ?? "local"}:${world.record?.id ?? "draft"}`;
   useEffect(() => {
-    bindCompanions(companionScope);
-  }, [companionScope]);
+    animalDetails.close();
+  }, [location.pathname]);
   // Who is playing, for the questions an animal asks its owner: a visitor
   // is never asked, and a question asked on one island does not follow to
   // another. Nothing asks over a chat or a panel that is already open.
@@ -110,18 +112,17 @@ export default function HomeSession() {
     return () => study.bind({ owner: false }, () => false);
   }, [studyOwner, studyPlayer, studyWorld, location.pathname]);
   useEffect(() => {
-    if (scene === "wilderness") {
+    if (!room || !recordId || !avatar || !userName) {
       presence.disconnect();
       return;
     }
-    if (!recordId || !avatar || !userName) return;
     presence.connect({
       worldId: recordId,
-      scene,
+      scene: room,
       name: userName,
       avatar,
     });
-  }, [recordId, scene, avatar, userName]);
+  }, [recordId, room, avatar, userName]);
   useEffect(() => () => presence.disconnect(), []);
   // Co-play refresh: when the room says the island changed (a visitor
   // planted, or this browser's other tab saved), pick it up — silently
@@ -154,21 +155,28 @@ export default function HomeSession() {
       }}
     >
       {world.ready ? (
-        <IslandConfigProvider userId={world.user?.id ?? null}>
-          <Outlet />
-          <StoryPlayLayer key={world.user?.id ?? "local"} userId={world.user?.id ?? null} />
-          <SocietyFeed active={location.pathname === paths.island} />
-          <GameNavigation context={{ userId: world.user?.id ?? null, homeId: world.record?.id, seed: world.snapshot.seed, scene: location.pathname === paths.wilderness ? "wilderness" : scene, compact: /^\/(books|studio|stories)(\/|$)/.test(location.pathname) }} />
-          <CardModal />
-          <ResidentLife
-            worldId={world.record?.id}
-            enabled={!!world.user && world.user.provider !== "guest"}
-          />
-          <AnimalDetails
-            scope={`home:${world.user?.id ?? "local"}:${world.record?.id ?? "draft"}`}
-          />
-          <StudyCard />
-        </IslandConfigProvider>
+        <BirdSession
+          key={`${companionScope}:${world.snapshot.seed}`}
+          scope={companionScope}
+          worldId={studyOwner ? recordId ?? null : null}
+          seed={world.snapshot.seed}
+          available={!studyOwner || !!recordId}
+          onIsland={room === "island"}
+        >
+          <IslandConfigProvider userId={world.user?.id ?? null}>
+            <Outlet />
+            <StoryPlayLayer key={world.user?.id ?? "local"} userId={world.user?.id ?? null} />
+            <SocietyFeed active={location.pathname === paths.island} />
+            <GameNavigation context={{ userId: world.user?.id ?? null, homeId: world.record?.id, seed: world.snapshot.seed, scene: scene ?? "place", compact: /^\/(books|studio|stories)(\/|$)/.test(location.pathname) }} />
+            <CardModal />
+            <ResidentLife
+              worldId={world.record?.id}
+              enabled={!!world.user && world.user.provider !== "guest"}
+            />
+            <AnimalDetails scope={companionScope} />
+            <StudyCard />
+          </IslandConfigProvider>
+        </BirdSession>
       ) : (
         <div className="scene-loading" role="status">
           正在读取你的家园…

@@ -28,7 +28,15 @@ import {
   type ChunkCoord,
 } from "@island/world-core";
 import { AvatarMesh, type AvatarAnim } from "../player/AvatarModel";
-import { loadAvatar, type AvatarConfig } from "../player/avatar";
+import { loadAvatar, WILDERNESS_WALK_SPEED, type AvatarConfig } from "../player/avatar";
+import { playerRide } from "../player/ride";
+import { dropAgent, reportAgent } from "../animals/registry";
+import { animalDetails } from "../animals/detailsStore";
+import { CarriedCompanions } from "../animals/CarriedCompanions";
+import DialogueBox from "../dialogue/DialogueBox";
+import NpcChat from "../dialogue/NpcChat";
+import { dialogue } from "../dialogue/store";
+import { study } from "../study/store";
 import RendererCleanup from "../RendererCleanup";
 import Terrain from "./Terrain";
 import { Wildlife, wildlifeNames } from "./Wildlife";
@@ -41,6 +49,7 @@ import {
 import "./wilderness.css";
 type Position = { x: number; z: number };
 type Input = { keys: Set<string>; touch: string; sprint: boolean };
+const EMPTY_ENTITIES: [] = [];
 const spawn = () => ({ ...CAMP, z: CAMP.z - 8 });
 const names = { forest: "松林", meadow: "开阔草地", rock: "岩石丘陵" };
 function Walker({
@@ -66,6 +75,26 @@ function Walker({
   const { camera } = useThree();
   const anim = useMemo<AvatarAnim>(() => ({ phase: 0, moving: false }), []),
     timer = useRef(0);
+  const terrain = useMemo(() => ({
+    height: (x: number, z: number) => wildHeight(seed, x, z),
+    walkable(x: number, z: number) {
+      if (Math.hypot(x - CAMP.x, z - CAMP.z - 3) < 3.5) return false;
+      if (Math.abs(x) > 96_000_000 || Math.abs(z) > 96_000_000) return false;
+      const c = chunkAt(x, z);
+      if (!stream.chunks.has(chunkKey(c))) return false;
+      for (let a = -1; a <= 1; a++) {
+        for (let b = -1; b <= 1; b++) {
+          const neighbor = stream.chunks.get(chunkKey({ x: c.x + a, z: c.z + b }));
+          if (neighbor && wildBlocked(neighbor, x, z)) return false;
+        }
+      }
+      return true;
+    },
+  }), [seed, stream]);
+  useEffect(() => () => {
+    dropAgent("player");
+    playerRide.boostUntil = -1;
+  }, []);
   useLayoutEffect(() => {
     const dx = (center.x - lastOrigin.current.x) * CHUNK_SIZE,
       dz = (center.z - lastOrigin.current.z) * CHUNK_SIZE;
@@ -83,8 +112,11 @@ function Walker({
     );
     lastOrigin.current = center;
   }, [center, camera, position, seed]);
-  useFrame((_, delta) => {
-    if (menus.panel) { input.current.keys.clear(); input.current.touch = ""; return; }
+  useFrame(({ clock }, delta) => {
+    if (menus.panel || animalDetails.selected || dialogue.open || dialogue.npc || study.card) {
+      input.current.keys.clear();
+      input.current.touch = "";
+    }
     const dt = Math.min(delta, 0.05),
       p = position.current,
       oldX = p.x,
@@ -107,33 +139,19 @@ function Walker({
       const speed =
         (input.current.sprint || held("ShiftLeft") || held("ShiftRight")
           ? 15
-          : 8) * dt;
+          : WILDERNESS_WALK_SPEED) * (clock.elapsedTime < playerRide.boostUntil ? 1.5 : 1) * dt;
       const vx =
           ((dx * Math.cos(angle) + dz * Math.sin(angle)) / length) * speed,
         vz = ((dz * Math.cos(angle) - dx * Math.sin(angle)) / length) * speed;
-      const allowed = (x: number, z: number) => {
-        // Numeric safety boundary is millions of chunks away from any normal journey.
-        if (Math.hypot(x - CAMP.x, z - CAMP.z - 3) < 3.5) return false;
-        if (Math.abs(x) > 96_000_000 || Math.abs(z) > 96_000_000) return false;
-        const chunk = stream.chunks.get(chunkKey(chunkAt(x, z)));
-        if (!chunk) return false;
-        // Check neighbours too: colliders can extend across a chunk boundary.
-        const c = chunkAt(x, z);
-        for (let a = -1; a <= 1; a++)
-          for (let b = -1; b <= 1; b++) {
-            const n = stream.chunks.get(chunkKey({ x: c.x + a, z: c.z + b }));
-            if (n && wildBlocked(n, x, z)) return false;
-          }
-        return true;
-      };
-      if (allowed(p.x + vx, p.z)) p.x += vx;
-      if (allowed(p.x, p.z + vz)) p.z += vz;
+      if (terrain.walkable(p.x + vx, p.z)) p.x += vx;
+      if (terrain.walkable(p.x, p.z + vz)) p.z += vz;
       if (body.current) body.current.rotation.y = Math.atan2(vx, vz);
     }
     const y = wildHeight(seed, p.x, p.z),
       x = p.x - center.x * CHUNK_SIZE,
       z = p.z - center.z * CHUNK_SIZE;
     body.current?.position.set(x, y + 0.04, z);
+    reportAgent("player", { kind: "player", x: p.x, z: p.z, yaw: body.current?.rotation.y ?? 0 });
     anim.moving = p.x !== oldX || p.z !== oldZ;
     anim.phase += dt;
     camera.position.x += p.x - oldX;
@@ -152,6 +170,9 @@ function Walker({
     <>
       <group ref={body}>
         <AvatarMesh config={avatar} anim={anim} />
+      </group>
+      <group position={[-center.x * CHUNK_SIZE, 0, -center.z * CHUNK_SIZE]}>
+        <CarriedCompanions scene="wilderness" entities={EMPTY_ENTITIES} terrain={terrain} speed={WILDERNESS_WALK_SPEED} />
       </group>
       <OrbitControls
         ref={controls}
@@ -440,6 +461,8 @@ export default function Wilderness({
           />
         )}
       </Canvas>
+      <DialogueBox />
+      <NpcChat />
       <header className="wild-header">
         <div>
           <span className="wild-eyebrow">恐龙公园 · 北部探索区</span>

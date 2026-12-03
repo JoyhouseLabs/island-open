@@ -139,17 +139,20 @@ export function companionStep(
   walking = false,
   slot: CompanionSlot = companionSlot(0),
   others: Point[] = [],
+  walkable = open,
 ): CompanionStep {
   const dist = Math.hypot(player.x - bird.x, player.z - bird.z);
   if (walking ? dist > slot.out - (COMPANION.walkUp - COMPANION.beside) : dist > slot.out + (COMPANION.followFrom - COMPANION.walkUp)) {
-    if (companionCaughtOut(dist, stuck, slot.out))
+    if (companionCaughtOut(dist, stuck, slot.out)) {
+      const ahead = companionAhead(player, velocity, COMPANION.flight * COMPANION.lead);
       return {
         kind: "fly",
-        to: companionBeside(companionAhead(player, velocity, COMPANION.flight * COMPANION.lead), facing, slot.out, slot.side, others),
+        to: companionBeside(walkable(ahead) ? ahead : player, facing, slot.out, slot.side, others, walkable),
       };
+    }
     return {
       kind: "walk",
-      to: companionBeside(player, facing, slot.out, slot.side, others),
+      to: companionBeside(player, facing, slot.out, slot.side, others, walkable),
     };
   }
   return { kind: "wait", face: player };
@@ -168,17 +171,18 @@ function companionAhead(player: Point, velocity: Point, seconds: number): Point 
  * A point on walkable ground near `at`: the wanted spot if it is free,
  * otherwise the nearest free point on widening rings. Free means walkable, at
  * least `clear` from `at`, and not within `taken` of anywhere in `avoid`.
- * Falls back to `want`, then `at`, only when nothing within reach is free.
+ * Allows a tighter spacing when the scene has no room for the formation.
  */
-export function companionSpot(at: Point, want: Point, clear: number, avoid: Point[] = []): Point {
+export function companionSpot(at: Point, want: Point, clear: number, avoid: Point[] = [], walkable = open): Point {
   // How far to keep from a place that is already taken: two companions
   // standing closer than this would be inside one another.
   const taken = COMPANION.shoulder;
   const free = (p: Point) =>
-    open(p) &&
-    Math.hypot(p.x - at.x, p.z - at.z) >= clear &&
+    walkable(p) &&
     avoid.every((o) => Math.hypot(p.x - o.x, p.z - o.z) >= taken);
-  if (free(want)) return want;
+  const hasClearance = (p: Point) => Math.hypot(p.x - at.x, p.z - at.z) >= clear;
+  let fallback = free(want) ? want : undefined;
+  if (fallback && hasClearance(want)) return want;
   // Around the wanted spot first, then around `at` itself.
   for (const centre of [want, at]) {
     for (let ring = 0.7; ring <= 4.2; ring += 0.7) {
@@ -186,11 +190,13 @@ export function companionSpot(at: Point, want: Point, clear: number, avoid: Poin
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
         const p = { x: centre.x + Math.cos(a) * ring, z: centre.z + Math.sin(a) * ring };
-        if (free(p)) return p;
+        if (!free(p)) continue;
+        if (hasClearance(p)) return p;
+        fallback ??= p;
       }
     }
   }
-  return want;
+  return fallback ?? at;
 }
 
 /**
@@ -205,6 +211,7 @@ export function companionBeside(
   out: number,
   side: -1 | 0 | 1 = 0,
   others: Point[] = [],
+  walkable = open,
 ): Point {
   const back = { x: -Math.sin(facing), z: -Math.cos(facing) },
     left = { x: -back.z, z: back.x },
@@ -219,6 +226,7 @@ export function companionBeside(
     // back rows keep their distance too.
     Math.max(COMPANION.beside, out - (COMPANION.walkUp - COMPANION.beside)),
     others,
+    walkable,
   );
 }
 

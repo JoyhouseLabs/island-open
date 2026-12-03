@@ -56,8 +56,12 @@ export function setCompanionMode(target: string, mode: CompanionMode) {
   write(target, mode);
 }
 export function useCompanionMode(target: string): CompanionMode {
-  useSyncExternalStore(subscribe, () => version);
+  useCompanionModes();
   return read(target);
+}
+
+export function useCompanionModes() {
+  useSyncExternalStore(subscribe, () => version);
 }
 const subscribe = (listen: () => void) => {
   listeners.add(listen);

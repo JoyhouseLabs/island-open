@@ -15,6 +15,7 @@ import { random } from "@island/world-core";
 import type { Tool } from "../Island";
 import { moveBus, playerIntent, type AvatarConfig } from "../player/avatar";
 import { RemoteLayer } from "../presence/RemoteLayer";
+import { HostAgentsSender, RemoteAgents } from "../presence/RemoteAgents";
 import { playerAgent } from "../animals/registry";
 import { acquireStorm, onStormFlash } from "../storm";
 import { swayingMaterial } from "../Plants";
@@ -374,7 +375,13 @@ export function SceneCanvas({
     >
       <RendererCleanup />
       {children}
-      {scene && <RemoteLayer scene={scene} />}
+      {scene && (
+        <>
+          <RemoteLayer scene={scene} />
+          <HostAgentsSender />
+          <RemoteAgents scene={scene} />
+        </>
+      )}
     </Canvas>
   );
 }

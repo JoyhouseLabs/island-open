@@ -100,6 +100,25 @@ describe("companions: walk, wait or fly", () => {
     expect(moving.to.z).toBeGreaterThan(still.to.z);
     expect(moving.to.z - still.to.z).toBeGreaterThan(4);
   });
+  test("uses the current scene when the predicted landing is outside its terrain", () => {
+    const player = { x: 1000, z: 1000 };
+    const walkable = (p: Point) => Math.abs(p.x - player.x) <= 1 && Math.abs(p.z - player.z) <= 1;
+    const step = companionStep(
+      { x: player.x, z: player.z - 10 },
+      player,
+      0,
+      0,
+      { x: 0, z: 20 },
+      false,
+      companionSlot(0),
+      [],
+      walkable,
+    );
+    expect(step.kind).toBe("fly");
+    if (step.kind !== "fly") return;
+    expect(walkable(step.to)).toBe(true);
+    expect(step.to).not.toEqual(player);
+  });
 });
 
 describe("companions: two of them", () => {

@@ -12,6 +12,7 @@ import { playVoice } from "../animals/voices";
 import { emitGrowth } from "../progress/store";
 import { society } from "../society/runtime";
 import { presence } from "./client";
+import { isCompanionAgent } from "../birds/store";
 
 function lerpAngle(from: number, to: number, t: number) {
   let d = to - from;
@@ -45,6 +46,7 @@ export function HostAgentsSender() {
               // it renders locally everywhere and needs no relay.
               a.kind !== "fox",
           )
+          .sort((a, b) => Number(isCompanionAgent(b.id)) - Number(isCompanionAgent(a.id)))
           .map((a) => ({
             id: a.id,
             kind: String(a.kind),

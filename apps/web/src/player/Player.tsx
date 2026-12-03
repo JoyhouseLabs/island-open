@@ -32,6 +32,7 @@ import {
   safeBody,
   voxelBoxes,
   bodyBox,
+  bodyBlocked,
   landingY,
   mantleBoost,
   pushOut,
@@ -46,6 +47,7 @@ import {
   cameraMode,
   useFirstPerson,
   playerIntent,
+  WALK_SPEED,
   type AvatarConfig,
 } from "./avatar";
 import { gatePrompt } from "./gatePrompt";
@@ -55,10 +57,9 @@ import { reportAgent, dropAgent, nearestAgent } from "../animals/registry";
 import { emitGrowth } from "../progress/store";
 import { proximity } from "../dialogue/proximity";
 import { presence } from "../presence/client";
+import { CarriedCompanions } from "../animals/CarriedCompanions";
 
-/** The walking player's speed, in world units a second. Exported so a
- *  companion that walks with them can be paced against it (see Animal.tsx). */
-export const WALK_SPEED = 6;
+export { WALK_SPEED } from "./avatar";
 const SPRINT_MULT = 1.7;
 const GRAVITY = -22;
 const JUMP_V = 7.2;
@@ -171,6 +172,16 @@ export function PlayerRig({
     ],
     [customBoxes, world?.devices, world?.entityPlacements, entities],
   );
+  const companionTerrain = {
+    height: spec.height,
+    walkable: (x: number, z: number) => {
+      if (!spec.walkable(x, z)) return false;
+      const y = spec.height(x, z);
+      const pushed = pushOut(x, z, y, obstacles, PLAYER_R);
+      if (Math.hypot(pushed.x - x, pushed.z - z) > 0.001) return false;
+      return !bodyBlocked({ x, y, z }, cells, boxes);
+    },
+  };
   const raisedSeats = useMemo(
     () =>
       (world?.entityPlacements ?? []).flatMap((p) => {
@@ -416,6 +427,7 @@ export function PlayerRig({
       window.removeEventListener("blur", clear);
       creationSeatPrompt.report(null);
       dropAgent("player");
+      playerRide.boostUntil = -1;
       proximity.setSpeaker(null);
       // One final standing frame: visitors keep seeing the avatar at rest
       // instead of it blinking out when walk mode toggles off.
@@ -903,6 +915,7 @@ export function PlayerRig({
 
   return (
     <>
+      {scene !== "island" && <CarriedCompanions scene={scene} entities={entities} terrain={companionTerrain} speed={WALK_SPEED} />}
       <group ref={group}>
         <AvatarMesh config={avatar} anim={anim.current} />
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>

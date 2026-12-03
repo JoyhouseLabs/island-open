@@ -17,7 +17,8 @@ import { isWildCatch } from "@island/world-core";
 import { animalDetails, type AnimalSelection } from "./detailsStore";
 import { agentById, playerAgent } from "./registry";
 import { companionMode, setCompanionMode, useCompanionMode } from "./companionsStore";
-import { birdRuntime, notifyBirds } from "../birds/store";
+import { notifyBirds } from "../birds/store";
+import { useBirdSession } from "../birds/BirdSession";
 import { personaFor } from "./personas";
 import { featuresStatus, intelligenceStatus } from "../contentStore";
 import { useStudy } from "../study/store";
@@ -80,10 +81,6 @@ function CompanionToggle({ animal }: { animal: AnimalSelection }) {
   return (
     <button
       onClick={() => {
-        if (home && !playerAgent()) {
-          notifyBirds("先点一下脚印按钮、选好形象，它才认得该跟上谁。", "warn");
-          return;
-        }
         setCompanionMode(target, home ? "follow" : "home");
         animalDetails.close();
         notifyBirds(
@@ -108,24 +105,15 @@ function CompanionToggle({ animal }: { animal: AnimalSelection }) {
  */
 function ReleaseButton({ animal }: { animal: AnimalSelection }) {
   const target = animal.companion!;
+  const play = useBirdSession();
   const [sure, setSure] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  const release = () => {
-    const letGo = birdRuntime.release;
-    if (!letGo) {
-      setProblem("现在不能放生，回到主岛再试一次。");
-      return;
-    }
-    setBusy(true);
-    setProblem("");
-    void letGo(target).then((done) => {
-      setBusy(false);
-      // Done: the card closes on an animal that is no longer a companion.
-      // Not done: the ball control has said why; the question stays.
-      if (done) animalDetails.close();
-      else setSure(false);
-    });
+  if (!play) return null;
+  const release = async () => {
+    const pending = play.pending?.action;
+    const done = pending
+      ? !!(await play.retry()) && pending.op === "release" && pending.target === target
+      : await play.letGo(target);
+    if (done && animalDetails.selected === animal) animalDetails.close();
   };
   if (!sure)
     return (
@@ -140,20 +128,17 @@ function ReleaseButton({ animal }: { animal: AnimalSelection }) {
         放生后，{animal.name}回到原来的家，不再跟着你；精灵球不退回。以后还可以再收服。
       </p>
       <div>
-        <button className="animal-release" onClick={release} disabled={busy}>
-          {busy ? "正在放生…" : "确定放生"}
+        <button className="animal-release" onClick={() => void release()} disabled={!play.ready || play.busy}>
+          {play.busy ? "正在确认…" : play.pending ? "确认上次操作" : "确定放生"}
         </button>
         <button
-          onClick={() => {
-            setSure(false);
-            setProblem("");
-          }}
-          disabled={busy}
+          onClick={() => setSure(false)}
+          disabled={play.busy}
         >
           先不放
         </button>
       </div>
-      {problem && <p role="alert">{problem}</p>}
+      {play.error && <p role="alert">{play.error}</p>}
     </div>
   );
 }
@@ -256,19 +241,19 @@ function Details({ animal }: { animal: AnimalSelection }) {
       <div className="animal-actions">
         <button
           onClick={() => {
-            animal.pet();
+            animal.pet?.();
             setFeedback(`${animal.name}收到了你的摸摸。`);
           }}
-          disabled={talking}
+          disabled={talking || !animal.pet}
         >
           <Hand size={17} />
           摸摸
         </button>
-        <button className="animal-action-talk" onClick={talk} disabled={talking}>
+        <button className="animal-action-talk" onClick={talk} disabled={talking || !live}>
           <MessageCircle size={17} />
           说说话
         </button>
-        {study.canPractice && (
+        {study.canPractice && animal.pet && (
           <button
             className="animal-action-study"
             disabled={talking || study.pending}

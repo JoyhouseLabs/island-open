@@ -115,7 +115,7 @@ class PresenceClient {
   /** Whether host animal frames are flowing (visitors fall back to local
    *  simulation when the host leaves or pauses). */
   agentsFresh(maxAgeMs = 4000): boolean {
-    return !!this.hostConnId && Date.now() - this.agentsAt < maxAgeMs;
+    return !this.selfHost && !!this.hostConnId && Date.now() - this.agentsAt < maxAgeMs;
   }
 
   connect(opts: ConnectOptions) {
@@ -141,6 +141,7 @@ class PresenceClient {
     this.agents.clear();
     this.hostConnId = null;
     this.agentsAt = 0;
+    this.selfHost = false;
     if (this.state.status !== "offline" || this.state.players.length)
       this.commit({ status: "offline", players: [], bubbles: [] });
   }
@@ -168,6 +169,7 @@ class PresenceClient {
       this.commit({ status: "online" });
     };
     socket.onmessage = (e) => {
+      if (this.socket !== socket) return;
       let msg: PresenceServerMessage;
       try {
         msg = presenceServerSchema.parse(JSON.parse(String(e.data)));

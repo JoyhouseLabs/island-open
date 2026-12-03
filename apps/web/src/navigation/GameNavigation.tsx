@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 import { learningReturnSchema, sceneRegistry } from "@island/contracts";
 import { wildBirdHomes } from "@island/world-core";
-import { animalInspectors } from "../animals/detailsStore";
+import { animalDetails, animalInspectors } from "../animals/detailsStore";
+import { useCaughtTeam } from "../animals/useCaughtTeam";
 import { useContentFeed } from "../contentStore";
 import { allAgents } from "../animals/registry";
 import { useGrowth } from "../progress/store";
@@ -46,6 +47,7 @@ export default function GameNavigation({
   const [agents, setAgents] = useState(allAgents);
   const { state, tasks, progress } = useGrowth();
   const c = context;
+  const team = useCaughtTeam();
   const guide = useIslandGuide(c.visiting || c.compact ? null : `${c.userId ?? "local"}:${c.homeId ?? c.seed ?? "home"}`, !!c.userId);
   const feed = useContentFeed();
   const places = extraPlaces.length ? extraPlaces : (feed?.places ?? []);
@@ -339,9 +341,30 @@ export default function GameNavigation({
                 <p className="nav-note">
                   当前场景中的伙伴。点开档案，再选择摸摸、对话或查看真实能力。
                 </p>
+                {team.length > 0 && (
+                  <>
+                    <h3>随行队伍</h3>
+                    <div className="nav-grid">
+                      {team.map(({ id, agentId, resident, mode }) => (
+                        <button key={id} onClick={() => {
+                          menus.open(null);
+                          const inspect = animalInspectors.get(agentId);
+                          if (inspect) inspect();
+                          else animalDetails.select({
+                            id: agentId, name: resident.name, species: resident.species,
+                            prefer: resident.prefer, scene: c.scene, companion: id,
+                          });
+                        }}>
+                          {resident.name}
+                          <small>{mode === "home" ? "在主岛等你" : "跟随中"}</small>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
                 <div className="nav-grid">
                   {agents
-                    .filter((a) => a.kind !== "player")
+                    .filter((a) => a.kind !== "player" && !team.some((member) => member.agentId === a.id))
                     .map((a) => (
                       <button
                         key={a.id}
@@ -360,7 +383,7 @@ export default function GameNavigation({
                       </button>
                     ))}
                 </div>
-                {!agents.some((a) => a.kind !== "player") && (
+                {team.length === 0 && !agents.some((a) => a.kind !== "player") && (
                   <p>这里暂时没有伙伴，去主岛或星光秘境找找吧。</p>
                 )}
                 <button onClick={() => menus.open("map")}>

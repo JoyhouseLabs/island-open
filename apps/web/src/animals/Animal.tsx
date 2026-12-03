@@ -36,7 +36,8 @@ import { animalDetails } from "./detailsStore";
 import { study } from "../study/store";
 import { companionMode } from "./companionsStore";
 import { playerRide } from "../player/ride";
-import { WALK_SPEED } from "../player/Player";
+import { WALK_SPEED } from "../player/avatar";
+import type { CompanionTerrain } from "./CarriedCompanions";
 
 const actionFor = (prefer: Interest, species: Resident["species"]): AnimalAction => {
   const { behavior } = speciesProfiles[species];
@@ -82,14 +83,17 @@ export function Animal({
   resident,
   scene,
   entities,
+  travel,
 }: {
   id: string;
   resident: Resident;
   /** Built-in scene, or "place-<id>" for a published place. */
   scene: "island" | SubSceneId | (string & {});
   entities: IslandEntity[];
+  travel?: { terrain: CompanionTerrain; speed: number };
 }) {
-  const spec = specFor(scene);
+  const spec = travel?.terrain ?? specFor(scene);
+  const walkable = ({ x, z }: { x: number; z: number }) => spec.walkable(x, z);
   const root = useRef<any>(null);
   /** The animal itself, apart from its shadow: a ball draws it in by scaling this. */
   const body = useRef<any>(null);
@@ -252,7 +256,7 @@ export function Animal({
     const player = playerAgent();
     // Its species' speed is its own amble about the island; walking with the
     // player it keeps their pace.
-    const speed = companionSpeed(WALK_SPEED);
+    const speed = companionSpeed(travel?.speed ?? WALK_SPEED);
     // Its place behind the player is its place in the record: fixed, so two
     // companions never trade places as they walk.
     const slot = companionSlot(Math.max(0, birdRuntime.state.caught.indexOf(catchId)));
@@ -263,7 +267,6 @@ export function Animal({
         .filter((other) => other !== catchId)
         .map((other) => agentById(catchAgentId(other)))
         .filter((at): at is NonNullable<typeof at> => !!at);
-    const perch = companionPerch(resident.home);
     const atHome = companionMode(catchId) === "home" || !player;
     s.target = null;
     s.meetWith = null;
@@ -291,7 +294,7 @@ export function Animal({
      *  their heels gains on them slowly and by fits and starts, exactly as
      *  one circling a rock does. */
     const walk = (goal: { x: number; z: number }, trip: boolean, pace = 1): void => {
-      const g = trip ? aroundHulls({ x: s.x, z: s.z }, goal) : goal;
+      const g = trip && scene === "island" ? aroundHulls({ x: s.x, z: s.z }, goal) : goal;
       const gx = g.x - s.x,
         gz = g.z - s.z,
         reach = Math.hypot(gx, gz) || 1,
@@ -318,7 +321,7 @@ export function Animal({
      *  heart, and — from the fighting bird only — a few seconds' spring in
      *  the player's step. It is a greeting, not a spell: it does not repeat
      *  while the two of them simply walk along together. */
-    const greet = (player: { x: number; z: number }) => {
+    const greet = () => {
       if (t < s.lastPlayer + COMPANION.greetEvery) return;
       s.lastPlayer = t;
       showEmote("heart");
@@ -339,7 +342,7 @@ export function Animal({
      *  and — for an animal that cannot fly — when it has been left far behind
      *  or hemmed in for long. Nobody sees it travel. */
     const land = () => {
-      const spot = companionBeside(player!, player!.yaw ?? 0, slot.out, slot.side, flock());
+      const spot = companionBeside(player!, player!.yaw ?? 0, slot.out, slot.side, flock(), walkable);
       s.x = spot.x;
       s.z = spot.z;
       s.y = spec.height(s.x, s.z);
@@ -379,9 +382,10 @@ export function Animal({
         s.flight = null;
         s.held = 0;
         // Landed beside the player: that is the moment it says hello.
-        if (!atHome && player) greet(player);
+        if (!atHome && player) greet();
       }
     } else if (atHome) {
+      const perch = companionPerch(resident.home);
       const dHome = Math.hypot(perch.x - s.x, perch.z - s.z);
       if (dHome > 0.6) {
         // Walk home; a bird that was left far behind gets there by air.
@@ -401,7 +405,7 @@ export function Animal({
           z: (player.z - s.seen.z) / (t - s.seen.t),
         };
       s.seen = { x: player.x, z: player.z, t };
-      const step = companionStep(s, player, s.held, player.yaw ?? 0, vel, s.trotting, slot, flock());
+      const step = companionStep(s, player, s.held, player.yaw ?? 0, vel, s.trotting, slot, flock(), walkable);
       s.trotting = step.kind === "walk";
       const dist = Math.hypot(player.x - s.x, player.z - s.z);
       if (step.kind === "fly") {
@@ -451,6 +455,16 @@ export function Animal({
     const s = st.current,
       dt = Math.min(rawDt, 0.05),
       t = clock.elapsedTime;
+    if (travel) {
+      const active = playerAgent() && isCaught(birdRuntime.state, resident.catchId!) &&
+        companionMode(resident.catchId!) === "follow";
+      if (root.current) root.current.visible = !!active;
+      if (!active) {
+        s.placed = false;
+        dropAgent(id);
+        return;
+      }
+    }
     // Sample the audio clock even during petting or dialogue.
     anim.current.mouth = voiceMouth.current?.() ?? 0;
     const speed =
@@ -460,7 +474,7 @@ export function Animal({
     // reaches it, the animal holds still and is drawn in; a caught one stays
     // inside until the ball has settled — and then it is a companion, and
     // its frame below begins with it stepping out of the ball.
-    const ball = birdRuntime.throw;
+    const ball = travel ? null : birdRuntime.throw;
     const inBall =
       !!resident.catchId &&
       ball?.target === resident.catchId &&
@@ -666,7 +680,7 @@ export function Animal({
       return;
     }
 
-    const restAt = restDestinations.get(id);
+    const restAt = travel ? undefined : restDestinations.get(id);
     if (restAt && restAt.until > Date.now() && !petFlag.current) {
       const dx = restAt.x - s.x, dz = restAt.z - s.z, dist = Math.hypot(dx, dz);
       const walking = dist > 0.3;
@@ -954,7 +968,7 @@ export function Animal({
 
   const headY = speciesProfiles[resident.species].behavior.headY;
   return (
-    <group ref={root} onClick={pet}>
+    <group ref={root} onClick={pet} visible={!travel || st.current.placed}>
       <group ref={body}>
         <AnimalMesh species={resident.species} anim={anim.current} />
         {emoteKind && <Emote kind={emoteKind} ageRef={emoteAge} y={headY} />}

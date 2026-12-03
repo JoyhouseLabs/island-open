@@ -104,3 +104,5 @@ export function useFirstPerson() {
   );
   return cameraMode.firstPerson;
 }
+export const WALK_SPEED = 6;
+export const WILDERNESS_WALK_SPEED = 8;

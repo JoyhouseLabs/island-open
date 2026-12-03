@@ -13,7 +13,7 @@ import { api, RequestError } from "../api";
 import { playerAgent } from "../animals/registry";
 import { emitGrowth } from "../progress/store";
 import { beginFight, endFight } from "./fight";
-import { birdRuntime, catchName, notifyBirds, setBirds, type BallThrow } from "./store";
+import { catchName, notifyBirds, setBirds, startles } from "./store";
 import { beyondHomeRange, canReach, targetHeight } from "./targets";
 
 /** A reduced-motion preference means no flight of the ball to watch. */
@@ -42,11 +42,13 @@ export function useBirdPlay({
   enabled,
   worldId,
   localKey,
+  onIsland,
 }: {
   enabled: boolean;
   /** The main island's id; null while nobody is signed in. */
   worldId: string | null;
   localKey: string;
+  onIsland: boolean;
 }) {
   const key = `island-birds.v1:${worldId ?? `local:${localKey}`}`;
   const [state, setState] = useState<BirdPlay>(emptyBirdPlay);
@@ -63,6 +65,15 @@ export function useBirdPlay({
     pendingRef = useRef(pending);
   pendingRef.current = pending;
   const reduced = useReducedMotion();
+  const onMainIsland = useRef(onIsland);
+  onMainIsland.current = onIsland;
+  useEffect(() => {
+    if (!onIsland) {
+      endFight();
+      startles.clear();
+      setBirds({ throw: null });
+    }
+  }, [onIsland]);
 
   const remember = (request: BirdRequest | null) => {
     pendingRef.current = request;
@@ -104,9 +115,9 @@ export function useBirdPlay({
     }
     if (outcome.caught) emitGrowth({ type: "bird.caught", detail: outcome.target });
     const player = playerAgent();
-    if (reduced.current || !player) {
+    if (!onMainIsland.current || reduced.current || !player) {
       notifyBirds(result.message, outcome.caught ? "good" : "warn");
-      if (!outcome.caught && outcome.target === "fighter") beginFight(0, true);
+      if (onMainIsland.current && !outcome.caught && outcome.target === "fighter") beginFight(0, true);
       return;
     }
     // Said while the ball is still in the air, so the charge is never a surprise.
@@ -266,6 +277,8 @@ export function useBirdPlay({
     }
     return () => {
       epoch.current++;
+      endFight();
+      setBirds({ role: "off", state: emptyBirdPlay(), throw: null, notice: null });
     };
     // The record is read again when the switch, the island or its key changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -291,8 +304,8 @@ export function useBirdPlay({
 
   const sendFresh = (action: BirdRequest["action"]) => {
     if (pendingRef.current) {
-      setError("上次投出的球还没有确认结果，请先重试；不会重复扣精灵球。");
-      notifyBirds("上次投出的球还没有确认结果，点一下重试。", "warn");
+      setError("上次的精灵球操作还没有确认结果，请先重试。");
+      notifyBirds("上次的精灵球操作还没有确认结果，点一下重试。", "warn");
       return Promise.resolve(null);
     }
     return send({
@@ -302,6 +315,7 @@ export function useBirdPlay({
     });
   };
   const throwBall = (target: string) => {
+    if (!onMainIsland.current) return Promise.resolve(null);
     // The server checks this too; saying it here saves a ball flying nowhere.
     const player = playerAgent();
     if (player && !canReach(target, player)) {
@@ -324,16 +338,6 @@ export function useBirdPlay({
     }
     return sendFresh({ op: "release", target }).then((result) => result !== null);
   };
-  // The details card reaches it through the runtime, which keeps the latest one.
-  const letGoRef = useRef(letGo);
-  letGoRef.current = letGo;
-  useEffect(() => {
-    birdRuntime.release = (target) => letGoRef.current(target);
-    return () => {
-      birdRuntime.release = null;
-    };
-  }, []);
-
   return {
     state,
     ready,

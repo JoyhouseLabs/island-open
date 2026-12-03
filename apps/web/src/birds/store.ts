@@ -88,10 +88,6 @@ export const birdRuntime = {
   poses: { zapdos: null, fighter: null } as Record<WildBird, WildPose | null>,
   /** How hard the fighting bird is swerving right now, 0 … 1. */
   dodge: 0,
-  /** Lets a caught animal go, for its details card. Set by the island's ball
-   *  control (useBirdPlay); null away from the main island. Resolves to
-   *  whether it was done. */
-  release: null as null | ((target: string) => Promise<boolean>),
 };
 
 let version = 0,

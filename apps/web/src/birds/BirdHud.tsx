@@ -7,7 +7,6 @@ import {
   isCaught,
 } from "@island/world-core";
 import { playerAgent } from "../animals/registry";
-import { featuresStatus } from "../contentStore";
 import { useGrowth } from "../progress/store";
 import { useHomeSession } from "../HomeSession";
 import { menus } from "../navigation/store";
@@ -20,7 +19,7 @@ import {
   type BirdNotice,
 } from "./store";
 import { inReach, targetPose } from "./targets";
-import { useBirdPlay } from "./useBirdPlay";
+import { useBirdSession } from "./BirdSession";
 
 /** Where "go and look" sets the player down for a wild bird: inside the throwing area, off the bird's own path. */
 const LOOK = {
@@ -68,20 +67,13 @@ function BallIcon() {
  * happens is said in words as well as shown.
  */
 export function BirdHud() {
-  const { world, walking, avatar } = useHomeSession();
+  const play = useBirdSession();
+  return play ? <BallControls play={play} /> : null;
+}
+
+function BallControls({ play }: { play: NonNullable<ReturnType<typeof useBirdSession>> }) {
+  const { walking, avatar } = useHomeSession();
   const { state: growth } = useGrowth();
-  const [enabled, setEnabled] = useState(false);
-  useEffect(() => {
-    void featuresStatus().then((f) => setEnabled(f.birds));
-  }, []);
-  const signedIn = !!world.user && world.user.provider !== "guest";
-  // A signed-in player whose island has not loaded yet waits, rather than starting a local record.
-  const worldId = signedIn ? (world.record?.id ?? null) : null;
-  const play = useBirdPlay({
-    enabled: enabled && (!signedIn || worldId !== null),
-    worldId,
-    localKey: String(world.snapshot.seed),
-  });
   const birds = useBirds();
   // An animal that has not moved in yet (a resident behind a growth unlock) is not on the island to catch.
   const unlocked = (target: string) => {
@@ -207,7 +199,6 @@ export function BirdHud() {
     void play.claim();
   };
 
-  if (!enabled) return null;
   const label = near ? `向${catchName(near)}投精灵球（Q）` : "精灵球";
   const free = catchTargets.filter((t) => !isCaught(birds.state, t.id) && unlocked(t.id));
   const party = birds.state.caught.length;
