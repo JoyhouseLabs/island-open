@@ -1,7 +1,7 @@
 import { api } from "../api";
 import type { BookNote, BookReader } from "@island/contracts";
 
-/** Shared-reading endpoints (see apps/api/src/reading/reading.ts). */
+/** Shared-reading endpoints; the server that implements them is not part of this repository. */
 export async function fetchNotes(bookId: string,cursor?:string) {
   return api<{notes:BookNote[];nextCursor:string|null}>(`/books/${bookId}/notes?limit=20${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}`);
 }
