@@ -461,7 +461,7 @@ export function Animal({
       if (root.current) root.current.visible = !!active;
       if (!active) {
         s.placed = false;
-        dropAgent(id);
+        if (agentById(id)) dropAgent(id);
         return;
       }
     }
