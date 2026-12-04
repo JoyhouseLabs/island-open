@@ -1,4 +1,5 @@
 import { animalInspectors } from "./detailsStore";
+import { isDrag } from "../interaction/tap";
 import { consumeResidentRest, restDestinations, greetings } from "./mindState";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
@@ -224,7 +225,7 @@ export function Animal({
         : {}),
     });
   const pet = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return;
+    if (isDrag(e)) return;
     e.stopPropagation();
     petAnimal();
     // Now and then a pat brings a question instead of the details card: the
@@ -318,15 +319,17 @@ export function Animal({
       moving = s.x !== ox || s.z !== oz;
     };
     /** A hello when the animal reaches the player's side again: a call and a
-     *  heart, and — from the fighting bird only — a few seconds' spring in
-     *  the player's step. It is a greeting, not a spell: it does not repeat
-     *  while the two of them simply walk along together. */
+     *  heart, and — from a species whose profile says so, today the fighting
+     *  bird — a few seconds' spring in the player's step. It is a greeting,
+     *  not a spell: it does not repeat while the two of them simply walk
+     *  along together. */
     const greet = () => {
       if (t < s.lastPlayer + COMPANION.greetEvery) return;
       s.lastPlayer = t;
       showEmote("heart");
       callVoice();
-      if (catchId === "fighter") playerRide.boostUntil = t + 6;
+      const greeting = speciesProfiles[resident.species].behavior.greeting;
+      if (greeting) playerRide.boostUntil = t + greeting.seconds;
     };
     // Moving a wing-beat takes the first moment of a flight; it rises from the
     // frame it takes off, and lands where it aimed.

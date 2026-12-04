@@ -16,16 +16,17 @@ import {
   CAMP,
   CHUNK_SIZE,
   chunkAt,
+  type ChunkCoord,
   chunkKey,
-  wildBlocked,
-  wildHeight,
+  COMPANION,
   wildBiome,
-  WildStream,
+  wildBlocked,
+  type WildEncounter,
   wildEncounters,
+  wildHeight,
   wildIdentity,
   wildRing,
-  type WildEncounter,
-  type ChunkCoord,
+  WildStream,
 } from "@island/world-core";
 import { AvatarMesh, type AvatarAnim } from "../player/AvatarModel";
 import { loadAvatar, WILDERNESS_WALK_SPEED, type AvatarConfig } from "../player/avatar";
@@ -139,7 +140,7 @@ function Walker({
       const speed =
         (input.current.sprint || held("ShiftLeft") || held("ShiftRight")
           ? 15
-          : WILDERNESS_WALK_SPEED) * (clock.elapsedTime < playerRide.boostUntil ? 1.5 : 1) * dt;
+          : WILDERNESS_WALK_SPEED) * (clock.elapsedTime < playerRide.boostUntil ? COMPANION.greetingSpeed : 1) * dt;
       const vx =
           ((dx * Math.cos(angle) + dz * Math.sin(angle)) / length) * speed,
         vz = ((dz * Math.cos(angle) - dx * Math.sin(angle)) / length) * speed;

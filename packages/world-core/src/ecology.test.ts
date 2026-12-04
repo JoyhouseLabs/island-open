@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { speciesProfiles } from "@island/contracts";
 import {
   ECOLOGY_SLOT_MS,
   MAX_BORN,
   MAX_REPLAY_TICKS,
   baseEcology,
+  type EcologyMember,
   ecologyPlan,
   ecologyState,
   stepEcology,
@@ -31,7 +33,15 @@ describe("baseEcology", () => {
 
   it("keeps the companions unique and preserves existing encounter plans", () => {
     const roster = baseEcology().members;
-    const previous = roster.filter(m => m.species !== "pikachu" && m.species !== "sylveon" && m.species !== "leafeon" && m.species !== "zapdos" && m.species !== "zapfist");
+    // A companion that neither gives birth nor goes out leaves every plan as
+    // it was. Each species says so itself in its profile; nothing is listed
+    // here by hand.
+    const bystander = (m: EcologyMember) => {
+      const of = speciesProfiles[m.species].ecology;
+      return !of.naturalBirth && !of.encounters;
+    };
+    const previous = roster.filter((m) => !bystander(m));
+    expect(previous.length).toBeLessThan(roster.length);
     for (let slot = 0; slot < 100; slot++)
       expect(ecologyPlan(SEED, slot, roster)).toEqual(ecologyPlan(SEED, slot, previous));
     for (const tick of [100, 300, 1000, 10000]) {
