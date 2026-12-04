@@ -1,8 +1,8 @@
-import { moveBody, type Box } from "./building.js";
+import { overlapsIslandBuilding, moveBody, type Box } from "./building.js";
 import { pushOut } from "./physics.js";
 import type { Cell, BlockValue } from "@island/contracts";
 import {
-  creationSize,
+  creationSize, libraryGrid, type BuildGrid,
   type CreationPlacement,
   type WorldSnapshot,
 } from "@island/contracts";
@@ -28,6 +28,8 @@ export function creationPlacementError(
     return "主岛最多同时摆放 4 件发光造物，请先收起一盏灯。";
   const size = creationSize(f),
     heights: number[] = [];
+  if (overlapsIslandBuilding(w, { x: f.x, z: f.z, size }))
+    return "这里已有建筑方块，请换一处空地。";
   for (let ix = 0; ix <= 6; ix++)
     for (let iz = 0; iz <= 6; iz++) {
       const p = {
@@ -128,6 +130,7 @@ export function approachCreationSeat(
   cells: Map<string, BlockValue>,
   boxes: Box[],
   obstacles: Obstacle[],
+  grid: BuildGrid = libraryGrid,
 ): Cell | null {
   const dx = start.x - seat.x,
     dz = start.z - seat.z;
@@ -158,7 +161,7 @@ export function approachCreationSeat(
       z: (destination.z - at.z) / n,
     };
     for (let i = 0; i < n; i++) {
-      const moved = moveBody(at, step, cells, boxes);
+      const moved = moveBody(at, step, cells, boxes, grid);
       if (Object.values(moved.blocked).some(Boolean)) return null;
       const pushed = pushOut(
         moved.position.x,

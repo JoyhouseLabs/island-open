@@ -14,7 +14,7 @@ import {
   buildingDiagnostics as probe,
   measuringBuilding,
 } from "../building/diagnostics";
-import { playerBody } from "@island/contracts";
+import { buildGridForScene, playerBody } from "@island/contracts";
 import type {
   IslandEntity,
   PlaceConfig,
@@ -139,6 +139,7 @@ export function PlayerRig({
       extraObstacles,
     ],
   );
+  const grid = buildGridForScene(scene);
   const cells = useMemo(
     () => readCells(world?.construction),
     [world?.construction],
@@ -183,7 +184,7 @@ export function PlayerRig({
       const y = spec.height(x, z);
       const pushed = pushOut(x, z, y, obstacles, PLAYER_R);
       if (Math.hypot(pushed.x - x, pushed.z - z) > 0.001) return false;
-      return !bodyBlocked({ x, y, z }, cells, boxes);
+      return !bodyBlocked({ x, y, z }, cells, boxes, grid);
     },
   };
   const raisedSeats = useMemo(
@@ -240,7 +241,7 @@ export function PlayerRig({
     fpPitch = useRef(-0.04);
   const rideClear = (style: RidingStyle, x: number, z: number) => ridingSpace(style, x, z, (px, pz) => {
     const y = spec.height(px, pz);
-    return companionTerrain.walkable(px, pz) && !bodyBlocked({ x: px, y: y + ridingStyles[style].lift + 1, z: pz }, cells, boxes);
+    return companionTerrain.walkable(px, pz) && !bodyBlocked({ x: px, y: y + ridingStyles[style].lift + 1, z: pz }, cells, boxes, grid);
   });
   const bird = useMountRig(scene, !paused, style => grounded.current && !sitting.current &&
     Math.abs(pos.current.y - spec.height(pos.current.x, pos.current.z)) < 0.45 && rideClear(style, pos.current.x, pos.current.z));
@@ -271,7 +272,7 @@ export function PlayerRig({
             z: back.position.z,
           },
           cells,
-          boxes,
+          boxes, grid,
         );
         pos.current.set(p.x, p.y, p.z);
         yaw.current = back.position.yaw;
@@ -301,7 +302,7 @@ export function PlayerRig({
       customSitting.current = null;
       sitting.current = false;
     }
-    const p = safeBody(pos.current, cells, boxes);
+    const p = safeBody(pos.current, cells, boxes, grid);
     pos.current.set(p.x, p.y, p.z);
   }, [cells, boxes, customSeats]);
   useEffect(() => {
@@ -329,7 +330,7 @@ export function PlayerRig({
       const p = safeBody(
         { x: at.x, y: spec.height(at.x, at.z), z: at.z },
         cells,
-        boxes,
+        boxes, grid,
       );
       pos.current.set(p.x, p.y, p.z);
       target.current = null;
@@ -551,7 +552,7 @@ export function PlayerRig({
           Math.hypot(b.x - pos.current.x, b.z - pos.current.z),
       )[0];
     const seatApproach = nearbySeat
-      ? approachCreationSeat(pos.current, nearbySeat, cells, boxes, obstacles)
+      ? approachCreationSeat(pos.current, nearbySeat, cells, boxes, obstacles, grid)
       : null;
     creationSeatPrompt.report(
       customSitting.current && sitting.current
@@ -602,7 +603,7 @@ export function PlayerRig({
               pos.current,
               { x: 0, y: seat.standY - pos.current.y, z: 0 },
               cells,
-              boxes,
+              boxes, grid,
             );
             const approach = moveBody(
               lift.position,
@@ -612,7 +613,7 @@ export function PlayerRig({
                 z: seat.z - lift.position.z,
               },
               cells,
-              boxes,
+              boxes, grid,
             );
             if (
               Math.abs(approach.position.x - seat.x) < 0.01 &&
@@ -743,7 +744,7 @@ export function PlayerRig({
     const foot = bodyBox(pos.current);
     foot.min.y = pos.current.y - 0.2;
     foot.max.y = pos.current.y + 0.05;
-    const tops = voxelBoxes(cells, foot)
+    const tops = voxelBoxes(cells, foot, grid)
       .concat(boxes)
       .filter(
         (b) =>
@@ -803,7 +804,7 @@ export function PlayerRig({
         z: pos.current.z - frameStart.z,
       },
       cells,
-      boxes,
+      boxes, grid,
     );
     if (motion.blocked.y) {
       if (pos.current.y < frameStart.y) grounded.current = true;

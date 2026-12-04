@@ -1,5 +1,5 @@
 import {
-  libraryGrid as grid,
+  libraryGrid, islandGrid, buildGridForScene, creationSize, type BuildGrid,
   playerBody,
   deviceDefinitions,
   type Cell,
@@ -9,6 +9,8 @@ import {
   type DeviceInstance,
   type Placement,
 } from "@island/contracts";
+import { groundHeight } from "./index.js";
+import { furnitureSize } from "./shop.js";
 import { benchGeometry } from "./surfaces.js";
 import { libraryFeatures } from "./scenes.js";
 export const cellKey = (c: Cell) => `${c.x},${c.y},${c.z}`;
@@ -51,7 +53,7 @@ export function readCells(v?: ConstructionSnapshot): Map<string, BlockValue> {
       );
   return m;
 }
-export function packCells(m: Map<string, BlockValue>): ConstructionSnapshot {
+export function packCells(m: Map<string, BlockValue>, grid: BuildGrid = libraryGrid): ConstructionSnapshot {
   const palette = [
     ...new Map(
       [...m.values()].map((v) => [
@@ -94,24 +96,24 @@ export function packCells(m: Map<string, BlockValue>): ConstructionSnapshot {
       .map((c) => ({ ...c, cells: c.cells.sort((a, b) => a.index - b.index) })),
   };
 }
-export const cellMin = (c: Cell) => ({
+export const cellMin = (c: Cell, grid: BuildGrid = libraryGrid) => ({
   x: grid.origin.x + c.x,
   y: grid.origin.y + c.y,
   z: grid.origin.z + c.z,
 });
-export const pointCell = (p: Cell) => ({
+export const pointCell = (p: Cell, grid: BuildGrid = libraryGrid) => ({
   x: Math.floor(p.x - grid.origin.x),
   y: Math.floor(p.y - grid.origin.y),
   z: Math.floor(p.z - grid.origin.z),
 });
 /** Bias off an exact face, including negative coordinates and boundary edges. */
-export const hitCell = (point: Cell, normal: Cell, adjacent: boolean) =>
+export const hitCell = (point: Cell, normal: Cell, adjacent: boolean, grid: BuildGrid = libraryGrid) =>
   pointCell({
     x: point.x + normal.x * (adjacent ? 1e-5 : -1e-5),
     y: point.y + normal.y * (adjacent ? 1e-5 : -1e-5),
     z: point.z + normal.z * (adjacent ? 1e-5 : -1e-5),
-  });
-export const inGrid = (c: Cell) =>
+  }, grid);
+export const inGrid = (c: Cell, grid: BuildGrid = libraryGrid) =>
   c.x >= 0 &&
   c.x < grid.width &&
   c.y >= 0 &&
@@ -134,8 +136,8 @@ export const overlaps = (a: Box, b: Box) =>
   a.max.y > b.min.y + 1e-5 &&
   a.min.z < b.max.z - 1e-5 &&
   a.max.z > b.min.z + 1e-5;
-export const cellBox = (c: Cell): Box => {
-  const min = cellMin(c);
+export const cellBox = (c: Cell, grid: BuildGrid = libraryGrid): Box => {
+  const min = cellMin(c, grid);
   return { min, max: { x: min.x + 1, y: min.y + 1, z: min.z + 1 } };
 };
 export function deviceBox(d: DeviceInstance, front = false): Box | null {
@@ -159,7 +161,7 @@ export function deviceBox(d: DeviceInstance, front = false): Box | null {
     },
   };
 }
-export function supportCells(box: Box, y: number): Cell[] {
+export function supportCells(box: Box, y: number, grid: BuildGrid = libraryGrid): Cell[] {
   const out: Cell[] = [];
   for (
     let x = Math.floor(box.min.x - grid.origin.x + 1e-5);
@@ -246,18 +248,41 @@ export function removalError(w: WorldSnapshot, id: string): string | null {
     return "原书屋、栈道、阅读角和出入口需要保留。";
   return null;
 }
+type Footprint = { x: number; z: number; size: { x: number; z: number } };
+function footprintOverlaps(box: Box, f: Footprint) {
+  return box.max.x > f.x - f.size.x && box.min.x < f.x + f.size.x &&
+    box.max.z > f.z - f.size.z && box.min.z < f.z + f.size.z;
+}
+
+export function overlapsIslandBuilding(w: WorldSnapshot, footprint: Footprint) {
+  if (w.construction?.gridId !== islandGrid.id) return false;
+  const { origin, width, depth, size } = islandGrid;
+  if (footprint.x + footprint.size.x <= origin.x ||
+      footprint.z + footprint.size.z <= origin.z ||
+      footprint.x - footprint.size.x >= origin.x + width * size ||
+      footprint.z - footprint.size.z >= origin.z + depth * size) return false;
+  for (const key of readCells(w.construction).keys()) {
+    if (footprintOverlaps(cellBox(parseCell(key), islandGrid), footprint)) return true;
+  }
+  return false;
+}
+
 export function validateBuilding(
   w: WorldSnapshot,
   previous?: WorldSnapshot,
 ): string | null {
   const cells = readCells(w.construction);
-  if (
-    (cells.size ||
-      (w.devices?.length ?? 0) ||
-      (w.entityPlacements?.length ?? 0)) &&
-    w.scene !== "library"
-  )
-    return "首版只在林间书屋开放建造。";
+  const grid = buildGridForScene(w.scene);
+  // Older imports could include an empty library grid in any scene.
+  const legacyEmpty = w.construction?.gridId === libraryGrid.id && !cells.size &&
+    !w.devices?.length && !w.entityPlacements?.length;
+  if (legacyEmpty) return null;
+  if (!grid) return hasBuilding(w) ? "这个场景尚未开放方块建造。" : null;
+  if (w.construction && w.construction.gridId !== grid.id)
+    return "建筑地块与场景不匹配。";
+  const island = w.scene === "island";
+  if (island && (w.devices?.length || w.entityPlacements?.length))
+    return "主岛宅地仅支持结构方块。";
   if (cells.size > 4096) return "这个房间最多放置 4096 个方块。";
   const devices = w.devices ?? [],
     placements = w.entityPlacements ?? [];
@@ -297,11 +322,16 @@ export function validateBuilding(
       return "新方块需要通过相邻方块连接到地面或已有建筑。";
   }
   const entityBoxes = w.entities.map((e) =>
-    entityBox(e, placements.find((p) => p.entityId === e.id)?.y ?? 0),
+    entityBox(e, island ? groundHeight(e.x, e.z) : placements.find((p) => p.entityId === e.id)?.y ?? 0),
   );
+  // Reserve occupied footprints in both directions, including newly moved furniture.
+  const furnishings = island && cells.size ? [
+    ...(w.furniture ?? []).map(f => ({ ...f, size: furnitureSize(f) })),
+    ...(w.creations ?? []).map(f => ({ ...f, size: creationSize(f) })),
+  ] : [];
   for (const [key, v] of cells) {
     const c = parseCell(key);
-    if (!inGrid(c)) return "整块建筑必须在建造地块内，高度不超过 16 格。";
+    if (!inGrid(c, grid)) return "整块建筑必须在建造地块内，高度不超过 16 格。";
     if (
       previous &&
       !old.has(key) &&
@@ -309,8 +339,10 @@ export function validateBuilding(
       !neighbors(c).some((n) => cells.has(cellKey(n)))
     )
       return "新方块需要贴地或贴着另一块的面。";
-    const box = cellBox(c);
-    if (protectedLibrary(box)) return "这里是书屋的保护空间。";
+    const box = cellBox(c, grid);
+    if (furnishings.some(f => footprintOverlaps(box, f)))
+      return "这里已有家具或作品，请先移开。";
+    if (!island && protectedLibrary(box)) return "这里是书屋的保护空间。";
     if (entityBoxes.some((e) => overlaps(box, e)))
       return "先用整理工具移开这里的树、花或椅子。";
   }
@@ -429,15 +461,15 @@ export function settleDevices(w: WorldSnapshot): WorldSnapshot {
 export const hasBuilding = (w: WorldSnapshot) =>
   !!w.construction || !!w.devices?.length || !!w.entityPlacements?.length;
 /** Nearby voxels only: queries remain bounded by the player's swept volume. */
-export function voxelBoxes(cells: Map<string, BlockValue>, box: Box): Box[] {
-  const min = pointCell(box.min),
-    max = pointCell(box.max),
+export function voxelBoxes(cells: Map<string, BlockValue>, box: Box, grid: BuildGrid = libraryGrid): Box[] {
+  const min = pointCell(box.min, grid),
+    max = pointCell(box.max, grid),
     out: Box[] = [];
   for (let x = min.x; x <= max.x; x++)
     for (let y = min.y; y <= max.y; y++)
       for (let z = min.z; z <= max.z; z++) {
         const c = { x, y, z };
-        if (cells.has(cellKey(c))) out.push(cellBox(c));
+        if (cells.has(cellKey(c))) out.push(cellBox(c, grid));
       }
   return out;
 }
@@ -459,9 +491,10 @@ export function bodyBlocked(
   p: Cell,
   cells: Map<string, BlockValue>,
   extra: Box[] = [],
+  grid: BuildGrid = libraryGrid,
 ) {
   const box = bodyBox(p);
-  return voxelBoxes(cells, box)
+  return voxelBoxes(cells, box, grid)
     .concat(extra)
     .some((b) => overlaps(box, b));
 }
@@ -471,6 +504,7 @@ export function moveBody(
   delta: Cell,
   cells: Map<string, BlockValue>,
   extra: Box[] = [],
+  grid: BuildGrid = libraryGrid,
 ) {
   const p = { ...start };
   const n = Math.max(
@@ -484,7 +518,7 @@ export function moveBody(
   for (let i = 0; i < n; i++)
     for (const axis of ["x", "z", "y"] as const) {
       const next = { ...p, [axis]: p[axis] + delta[axis] / n };
-      if (bodyBlocked(next, cells, extra)) blocked[axis] = true;
+      if (bodyBlocked(next, cells, extra, grid)) blocked[axis] = true;
       else p[axis] = next[axis];
     }
   return { position: p, blocked };
@@ -493,8 +527,9 @@ export function safeBody(
   p: Cell,
   cells: Map<string, BlockValue>,
   extra: Box[] = [],
+  grid: BuildGrid = libraryGrid,
 ): Cell {
-  if (!bodyBlocked(p, cells, extra)) return p;
+  if (!bodyBlocked(p, cells, extra, grid)) return p;
   for (let r = 1; r <= 8; r++)
     for (const [dx, dz] of [
       [r, 0],
@@ -503,7 +538,7 @@ export function safeBody(
       [0, -r],
     ]) {
       const c = { x: p.x + dx!, y: p.y, z: p.z + dz! };
-      if (!bodyBlocked(c, cells, extra)) return c;
+      if (!bodyBlocked(c, cells, extra, grid)) return c;
     }
   return { x: 0, y: 0, z: 8 };
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BUILDING_CAPABILITIES,
+  islandGrid,
   worldSchema,
   saveWorldSchema,
   sameWorld,
@@ -52,11 +53,16 @@ function buildSave(
   const operations = diffWorld(base, next);
   if (operations.length === 0) return null;
   const terrain = terrainScale(operations);
+  const hasIslandGrid = base.construction?.gridId === islandGrid.id ||
+    next.construction?.gridId === islandGrid.id;
   return {
     baseRevision: revision,
     deviceId,
     idempotencyKey,
-    capabilities: [...BUILDING_CAPABILITIES, "furnitureV1", "creationsV1", "creationInteractionsV1"],
+    capabilities: [
+      ...BUILDING_CAPABILITIES, "furnitureV1", "creationsV1", "creationInteractionsV1",
+      ...(hasIslandGrid ? ["islandBuildingV1" as const] : []),
+    ],
     operations,
     ...(terrain && leaseToken !== undefined ? { leaseToken } : {}),
   };
@@ -822,7 +828,7 @@ export function useWorld(scope?: SceneScope) {
       notify("这座岛已经很丰富了，先整理一些空间吧。");
       return;
     }
-    edit((w) => ({
+    const placed = edit((w) => ({
       ...w,
       entities: [
         ...w.entities,
@@ -836,6 +842,7 @@ export function useWorld(scope?: SceneScope) {
         },
       ],
     }));
+    if (!placed) return;
     emitGrowth({ type: `${kind}.planted` });
     notify(
       kind === "tree"
@@ -886,7 +893,7 @@ export function useWorld(scope?: SceneScope) {
       }
       const error = validatePlacement(w);
       if (error) throw new Error(error);
-      edit(() => w);
+      if (!edit(() => w)) return;
       notify("已导入存档，等待同步。");
     } catch (e) {
       notify(

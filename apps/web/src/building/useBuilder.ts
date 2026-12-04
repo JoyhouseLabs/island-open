@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  deviceDefinitions,
+  buildGridForScene, deviceDefinitions,
   type DeviceInstance,
   type WorldOp,
   type BlockValue,
@@ -36,11 +36,17 @@ export function useBuilder(
     [rotation, setRotation] = useState<0 | 1 | 2 | 3>(0),
     [cutaway, setCutaway] = useState(false),
     [storedId, setStoredId] = useState("");
+  const grid = buildGridForScene(room.snapshot.scene);
   useEffect(() => {
-    void api<{ building: boolean }>("/capabilities")
-      .then((c) => setEnabled(c.building))
+    let active = true;
+    setEnabled(false);
+    void api<{ building: boolean; islandBuilding?: boolean }>("/capabilities")
+      .then((c) => {
+        if (active) setEnabled(c.building && (room.snapshot.scene !== "island" || !!c.islandBuilding));
+      })
       .catch(() => {});
-  }, []);
+    return () => { active = false; };
+  }, [room.snapshot.scene]);
   useEffect(() => setTarget(null), [mode]);
   const select = (picked: BuildTarget | null) => {
     // Pointer movement within one grid cell must not revalidate the whole world.
@@ -68,7 +74,7 @@ export function useBuilder(
           ]
         : [];
     }
-    if (!inGrid(target.cell))
+    if (!inGrid(target.cell, grid))
       throw Error(
         "这里不在绿色建造区内。点“定位绿色建造区”，再选择网格里的空地。",
       );
@@ -91,7 +97,7 @@ export function useBuilder(
         },
       ];
     if (!target.top) throw Error("请选地面或方块的水平顶面。");
-    const min = cellMin(target.cell),
+    const min = cellMin(target.cell, grid),
       y = value ? min.y + 1 : 0;
     const support = value
       ? { type: "blockTop" as const, ...target.cell }
@@ -203,7 +209,7 @@ export function useBuilder(
       room.notify(preview.error);
       return;
     }
-    room.edit(() => preview.snapshot!);
+    if (!room.edit(() => preview.snapshot!)) return;
     room.notify(mode === "remove" ? "已整理，可撤销。" : "已放好，等待保存。");
     if (mode === "build" && picked && "cell" in picked) {
       const n = picked.normal ?? { x: 0, y: 1, z: 0 };
@@ -248,7 +254,7 @@ export function useBuilder(
       }
     : undefined;
   return {
-    enabled,
+    grid, enabled,
     editor,
     target,
     targetScreen,

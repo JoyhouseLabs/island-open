@@ -85,17 +85,18 @@ export function Animal({
   resident,
   scene,
   entities,
-  travel,
+  terrain, travel,
 }: {
   id: string;
   resident: Resident;
   /** Built-in scene, or "place-<id>" for a published place. */
   scene: "island" | SubSceneId | (string & {});
   entities: IslandEntity[];
+  terrain?: CompanionTerrain;
   travel?: { terrain: CompanionTerrain; speed: number };
 }) {
   const ridingBird = useRidingBird();
-  const spec = travel?.terrain ?? specFor(scene);
+  const spec = travel?.terrain ?? terrain ?? specFor(scene);
   const walkable = ({ x, z }: { x: number; z: number }) => spec.walkable(x, z);
   const root = useRef<any>(null);
   /** The animal itself, apart from its shadow: a ball draws it in by scaling this. */
@@ -349,6 +350,7 @@ export function Animal({
      *  or hemmed in for long. Nobody sees it travel. */
     const land = () => {
       const spot = companionBeside(player!, player!.yaw ?? 0, slot.out, slot.side, flock(), walkable);
+      if (terrain?.flightBlocked && !walkable(spot)) return;
       s.x = spot.x;
       s.z = spot.z;
       s.y = spec.height(s.x, s.z);
@@ -378,15 +380,28 @@ export function Animal({
     // In flight: ease along a low arc to where it is going and land.
     if (s.flight) {
       const f = s.flight;
+      const priorLift = Math.sin(f.at * Math.PI) * LIFT;
       f.at = Math.min(1, f.at + dt / COMPANION.flight);
       const k = f.at * f.at * (3 - 2 * f.at);
-      s.x = f.from.x + (f.to.x - f.from.x) * k;
-      s.z = f.from.z + (f.to.z - f.from.z) * k;
+      const x = f.from.x + (f.to.x - f.from.x) * k;
+      const z = f.from.z + (f.to.z - f.from.z) * k;
       lift = Math.sin(f.at * Math.PI) * LIFT;
-      facing = [f.to.x - s.x, f.to.z - s.z];
-      moving = true;
-      air = 1;
-      if (f.at >= 1) {
+      const stopped = terrain?.flightBlocked?.(
+        { x: s.x, y: s.y + priorLift, z: s.z },
+        { x, y: s.y + lift, z },
+      );
+      if (stopped) {
+        s.flight = null;
+        lift = 0;
+        if (!atHome && player) land();
+      } else {
+        s.x = x;
+        s.z = z;
+        facing = [f.to.x - x, f.to.z - z];
+        moving = true;
+        air = 1;
+      }
+      if (!stopped && f.at >= 1) {
         s.x = f.to.x;
         s.z = f.to.z;
         s.flight = null;
@@ -864,7 +879,7 @@ export function Animal({
             s.z = nz;
             moving = true;
             s.stuckFor = 0;
-          } else if (spec.walkable(nx, s.x)) {
+          } else if (spec.walkable(nx, s.z)) {
             s.x = nx;
             moving = true;
             s.stuckFor = 0;

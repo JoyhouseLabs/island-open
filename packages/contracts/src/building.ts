@@ -24,6 +24,14 @@ export const libraryGrid = {
   depth: 18,
   height: 16,
 } as const;
+export const islandGrid = {
+  ...libraryGrid,
+  id: "island-homestead-v1",
+  origin: { x: -51, y: 5.94, z: 68 },
+} as const;
+export type BuildGrid = typeof libraryGrid | typeof islandGrid;
+export const buildGridForScene = (scene: string) =>
+  scene === "island" ? islandGrid : scene === "library" ? libraryGrid : undefined;
 export const playerBody = { radius: 0.4, height: 1.8, step: 0.18 } as const;
 const segmenter = new Intl.Segmenter("zh", { granularity: "grapheme" });
 export const visibleLength = (s: string) => [...segmenter.segment(s)].length;
@@ -70,7 +78,7 @@ export type BlockValue = z.infer<typeof blockValueSchema>;
 export const constructionSchema = z
   .object({
     dataVersion: z.literal(1),
-    gridId: z.literal(libraryGrid.id),
+    gridId: z.enum([libraryGrid.id, islandGrid.id]),
     blockPalette: z.array(blockValueSchema).max(12),
     chunks: z
       .array(

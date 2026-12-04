@@ -317,6 +317,7 @@ export default function GameNavigation({
                           : "当前场景不支持布置")}
                     </small>
                   </button>
+                  {actions?.buildHouse && <button onClick={() => run(actions.buildHouse)} disabled={!!actions.buildReason}>搭房子<small>在主岛宅地搭方块</small></button>}
                   <button onClick={() => bag("blueprints")}>
                     蓝图建造<small>查看配方与缺少的材料</small>
                   </button>

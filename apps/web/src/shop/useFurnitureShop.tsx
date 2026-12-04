@@ -169,10 +169,11 @@ export function useFurnitureShop(world: World, stopWalking: () => void) {
     : "点击岛上的空地，预览摆放位置。";
   const store = (id: string) => {
     if (blocked) return;
-    world.edit((w) => ({
+    const changed = world.edit((w) => ({
       ...w,
       furniture: (w.furniture ?? []).filter((f) => f.id !== id),
     }));
+    if (!changed) return;
     cancel();
     world.notify(
       "家具已收起，仍在你的家具背包里。等待云端保存后可在其他岛使用。",
@@ -408,13 +409,14 @@ export function useFurnitureShop(world: World, stopWalking: () => void) {
               onClick={() => {
                 if (!preview || problem) return;
                 const f = preview;
-                world.edit((w) => ({
+                const changed = world.edit((w) => ({
                   ...w,
                   furniture: [
                     ...(w.furniture ?? []).filter((p) => p.id !== f.id),
                     f,
                   ],
                 }));
+                if (!changed) return;
                 cancel();
                 world.notify("家具放好了，正在保存。点击家具可以移动或收起。");
               }}

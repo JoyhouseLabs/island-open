@@ -1,3 +1,4 @@
+import { overlapsIslandBuilding } from "./building.js";
 import {
   furnitureCatalog,
   creationSize,
@@ -25,6 +26,8 @@ export function furniturePlacementError(
   )
     return "主岛最多摆放 100 件家具，请先收起一些。";
   const size = furnitureSize(f);
+  if (overlapsIslandBuilding(w, { x: f.x, z: f.z, size }))
+    return "这里已有建筑方块，请换一处空地。";
   const heights: number[] = [];
   // Sample the whole footprint, including edges, so large furniture cannot straddle a path.
   for (let ix = 0; ix <= 4; ix++)

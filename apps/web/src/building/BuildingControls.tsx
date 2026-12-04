@@ -66,13 +66,16 @@ function Slot({
 export default function BuildingControls({
   builder: b,
   room,
+  onToggleMode, onFinish,
 }: {
+  onToggleMode?: () => void;
+  onFinish?: () => void;
   builder: ReturnType<typeof useBuilder>;
   room: ReturnType<typeof useWorld>;
 }) {
   const [compact, setCompact] = useState(true);
   const focus = (view?: "near" | "top") => {
-    const min = b.target && "cell" in b.target ? cellMin(b.target.cell) : null;
+    const min = b.target && "cell" in b.target ? cellMin(b.target.cell, b.grid) : null;
     window.dispatchEvent(
       new CustomEvent("island-focus-building", {
         detail: {
@@ -188,6 +191,8 @@ export default function BuildingControls({
               : "布置小屋"}
         </strong>
         <div className="building-panel-actions">
+          {onToggleMode && <button onClick={onToggleMode}>{mode === "build" ? "拆除" : "搭方块"}</button>}
+          {onFinish && <button onClick={onFinish}>完成搭建</button>}
           <button type="button" onClick={() => setCompact(!compact)}>
             {compact ? "展开物件与说明" : "收起面板选位置"}
           </button>

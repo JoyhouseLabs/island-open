@@ -13,6 +13,7 @@ export type SceneActions = {
   visit?: (x: number, z: number, faceX: number, faceZ: number) => void;
   build?: () => void;
   buildReason?: string;
+  buildHouse?: () => void;
   shop?: () => void;
   furniture?: () => void;
   workshop?: () => void;
@@ -70,7 +71,7 @@ export function useSceneActions(actions: SceneActions) {
   ref.current = actions;
   useLayoutEffect(() => {
     emit();
-  }, [actions.activityAnchor, actions.loading, actions.blocked, actions.buildReason, actions.canPlaceCreation]);
+  }, [actions.activityAnchor, actions.loading, actions.blocked, actions.buildReason, !!actions.buildHouse, actions.canPlaceCreation]);
   useLayoutEffect(() => {
     const get = () => ref.current;
     menus.actions = get;

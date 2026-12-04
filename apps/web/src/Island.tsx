@@ -1,3 +1,5 @@
+import BuildingLayer from "./building/BuildingLayer";
+import type { BuildingEditor } from "./building/types";
 import { CreationLayer, type CreationEditor } from "./creations/CreationModel";
 import { isDrag } from "./interaction/tap";
 import { FurnitureLayer, type FurnitureEditor } from "./shop/Furniture";
@@ -60,6 +62,7 @@ import { useGrowth } from "./progress/store";
 export type Tool = "explore" | "tree" | "flower" | "bench";
 export type Focus = { x: number; z: number; stamp: number } | null;
 type Props = {
+  building?: BuildingEditor;
   world: WorldSnapshot;
   furnitureEditor?: FurnitureEditor;
   creationEditor?: CreationEditor;
@@ -719,6 +722,7 @@ function Scene(props: Props) {
       <WeatherFx weather={weather} low={low} span={150} />
       <Water night={night} />
       <Ground {...props} />
+      {(props.building || props.world.construction) && <BuildingLayer world={props.world} editor={props.building} />}
       <CreationLayer items={props.world.creations} editor={props.creationEditor} />
       <FurnitureLayer items={props.world.furniture} editor={props.furnitureEditor} />
       <Water pond night={night} taps={pondTaps} />
@@ -766,6 +770,7 @@ function Scene(props: Props) {
         scene="island"
         entities={props.world.entities}
         seed={props.world.seed}
+        construction={props.world.construction}
         season={props.world.environment.season}
       />
       <WildBirds weather={weather} />
@@ -790,7 +795,7 @@ function Scene(props: Props) {
       <Camera
         focus={props.focus}
         reset={props.cameraReset}
-        walking={!!(props.walk && props.avatar)}
+        walking={!!(props.walk && props.avatar) || !!props.building}
       />
     </>
   );
@@ -870,7 +875,7 @@ export default function Island(props: Props) {
           <RemoteLayer scene="island" />
           <RendererCleanup/>
         </Canvas>
-        <div className="scene-labels">
+        <div className="scene-labels" hidden={!!props.building}>
           {labelPlaces.map((l, i) => (
             <button
               key={l.id}

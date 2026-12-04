@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
-import type { SubSceneId, IslandEntity, AnimalConfig } from "@island/contracts";
-import { speciesProfiles } from "@island/contracts";
-import { isCaught, isWildCatch, residents, type Resident } from "@island/world-core";
+import { useEffect, useMemo, useState } from "react";
+import type { Cell, SubSceneId, IslandEntity, AnimalConfig, ConstructionSnapshot } from "@island/contracts";
+import { islandGrid, speciesProfiles } from "@island/contracts";
+import { readCells, moveBody, bodyBlocked, walkSpecs, isCaught, isWildCatch, residents, type Resident } from "@island/world-core";
 import { Animal } from "./Animal";
 import { CustomAnimal } from "./CustomAnimal";
 import { useEcology } from "./ecologyStore";
@@ -29,6 +29,7 @@ export function Residents({
   scene,
   entities,
   seed,
+  construction,
   season,
 }: {
   /** Built-in scene, or "place-<id>" for a published place. */
@@ -36,9 +37,26 @@ export function Residents({
   entities: IslandEntity[];
   /** World seed + season drive the island ecology (main island only). */
   seed?: number;
+  construction?: ConstructionSnapshot;
   season?: "spring" | "summer" | "autumn" | "winter";
 }) {
   const { state } = useGrowth();
+  const terrain = useMemo(() => {
+    if (scene !== "island" || !construction) return undefined;
+    const cells = readCells(construction);
+    const ground = walkSpecs.island;
+    if (!cells.size) return undefined;
+    return {
+      height: ground.height,
+      walkable: (x: number, z: number) =>
+        ground.walkable(x, z) && !bodyBlocked({ x, y: ground.height(x, z), z }, cells, [], islandGrid),
+      flightBlocked(from: Cell, to: Cell) {
+        const delta = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+        const { blocked } = moveBody(from, delta, cells, [], islandGrid);
+        return blocked.x || blocked.y || blocked.z;
+      },
+    };
+  }, [scene, construction]);
   const birds = useBirds();
   const team = useCaughtTeam();
   const [remote, setRemote] = useState(false);
@@ -82,6 +100,7 @@ export function Residents({
             <Animal
               key={`${scene}-${r.name}`}
               id={`${scene}-${r.name}`}
+              terrain={terrain}
               resident={r}
               scene={scene}
               entities={entities}
@@ -91,6 +110,7 @@ export function Residents({
             <Animal
               key={m.id}
               id={m.id}
+              terrain={terrain}
               resident={m}
               scene={scene}
               entities={entities}

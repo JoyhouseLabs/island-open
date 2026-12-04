@@ -1,3 +1,5 @@
+import { useBuilder } from "../building/useBuilder";
+import BuildingControls from "../building/BuildingControls";
 import { menus, useSceneActions } from "../navigation/store";
 import { toggleDressing } from "../player/PlayerPanel";
 import { useCreations } from "../creations/useCreations";
@@ -330,9 +332,11 @@ export default function IslandPage() {
     emitGrowth({ type: "weather.changed", detail: weather });
     world.edit((w) => ({ ...w, environment: { ...w.environment, weather } }));
   };
+  const [houseMode, setHouseMode] = useState<"build" | "remove" | null>(null);
   const beforeDecorating = useRef(walking);
   const decorating = useRef(false);
   const finishDecorating = () => {
+    setHouseMode(null);
     if (decorating.current) setWalking(beforeDecorating.current);
     decorating.current = false;
     setTool("explore");
@@ -340,6 +344,7 @@ export default function IslandPage() {
     setHoverDock(null);
   };
   const beginDecorating = () => {
+    setHouseMode(null);
     if (!decorating.current) beforeDecorating.current = walking;
     decorating.current = true;
     setPinnedDock("tools");
@@ -352,8 +357,10 @@ export default function IslandPage() {
       : world.status === "conflict"
         ? "请先处理右上角的存档冲突，再继续布置"
         : "";
-  const shop = useFurnitureShop(world, () => { setTool("explore"); setWalking(false); setPinnedDock(null); setHoverDock(null); });
-  const creations = useCreations(world, () => { shop.cancel(); setTool("explore"); setWalking(false); setPinnedDock(null); setHoverDock(null); });
+  const islandOwner = !!world.user && !!world.record;
+  const house = useBuilder(world, islandOwner && !editReason && !walking ? houseMode : null);
+  const shop = useFurnitureShop(world, () => { setHouseMode(null); setTool("explore"); setWalking(false); setPinnedDock(null); setHoverDock(null); });
+  const creations = useCreations(world, () => { setHouseMode(null); shop.cancel(); setTool("explore"); setWalking(false); setPinnedDock(null); setHoverDock(null); });
   const changeTool = (t: Tool) => {
     creations.cancel();
     shop.cancel();
@@ -365,6 +372,10 @@ export default function IslandPage() {
   const [activityAnchor, setActivityAnchor] = useState<HTMLDivElement | null>(null);
   useSceneActions({
     activityAnchor,
+    buildHouse: house.enabled && islandOwner ? () => {
+      shop.cancel(); creations.cancel(); beginDecorating(); setPinnedDock(null);
+      setHoverDock(null); setTool("explore"); setHouseMode("build");
+    } : undefined,
     build: beginDecorating, buildReason: editReason,
     workshop: creations.show, placeCreation: creations.begin, canPlaceCreation: creations.canPlace,
     travel: async (path) => { if (world.status === "dirty" || world.status === "offline") await world.save(); void navigate(path); },
@@ -386,7 +397,7 @@ export default function IslandPage() {
     beforeOpen: () => { setPanel(null); toggleDressing(false); },
   });
   return (
-    <main className={night ? "app night" : "app"}>
+    <main className={`app${night ? " night" : ""}${house.editor ? " homestead-editing" : ""}`}>
       <div
         className={`scene tool-${tool}`}
         style={cursorStyle(glyphForTool(tool))}
@@ -402,6 +413,7 @@ export default function IslandPage() {
         >
           <SceneBoundary label="主岛">
             <Island
+              building={house.editor}
               creationEditor={walking ? undefined : creations.editor}
               furnitureEditor={creations.editor.active ? undefined : shop.editor}
               world={world.snapshot}
@@ -412,7 +424,7 @@ export default function IslandPage() {
               onPlace={(x, z, kind) => {
                 if (!editReason) world.place(x, z, kind);
               }}
-              onSelect={(id) => { if (!shop.editor.active && !creations.editor.active) select(id); }}
+              onSelect={(id) => { if (!house.editor && !shop.editor.active && !creations.editor.active) select(id); }}
               onAsset={setAsset}
               onNote={() => setNoteOpen(true)}
               walk={walking}
@@ -427,6 +439,7 @@ export default function IslandPage() {
           </SceneBoundary>
         </Suspense>
       </div>
+      {house.editor && <BuildingControls builder={house} room={world} onToggleMode={() => setHouseMode(houseMode === "build" ? "remove" : "build")} onFinish={finishDecorating} />}
       {shop.ui}
       {creations.ui}
       <div className="edge-fade" />
@@ -529,6 +542,7 @@ export default function IslandPage() {
             setHoverDock(null);
             setTool("explore");
             if (!walking) emitGrowth({ type: "avatar.walked" });
+            setHouseMode(null);
             setWalking(!walking);
           }}
         >
@@ -562,7 +576,7 @@ export default function IslandPage() {
                 ? "为草地添一簇花"
                 : "放一把长椅，歇一会儿"}
         </div>
-        {decorating.current && !packOpen && <div className="bottom-dock"><section className="scene-editor" aria-label="布置家园">                <header>
+        {!houseMode && decorating.current && !packOpen && <div className="bottom-dock"><section className="scene-editor" aria-label="布置家园">                <header>
                   <strong>布置家园</strong>
                   <button className="small-button" onClick={finishDecorating}>
                     完成布置

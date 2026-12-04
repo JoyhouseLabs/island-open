@@ -6,12 +6,13 @@ import { buildingDiagnostics as probe, measuringBuilding } from "./diagnostics";
 import type { ThreeEvent } from "@react-three/fiber";
 import type { DeviceScreenPoint } from "./DeviceLabels";
 import {
+  buildGridForScene, libraryGrid, type BuildGrid,
   deviceDefinitions,
   type WorldSnapshot,
   type BlockValue,
 } from "@island/contracts";
 import {
-  readCells,
+  groundHeight, readCells,
   cellKey,
   parseCell,
   cellMin,
@@ -95,6 +96,7 @@ const faceData = [
   },
 ];
 function geometries(
+  grid: BuildGrid,
   entries: [string, BlockValue][],
   all: Map<string, BlockValue>,
 ) {
@@ -110,7 +112,7 @@ function geometries(
   ];
   for (const [k, v] of entries) {
     const c = parseCell(k),
-      min = cellMin(c);
+      min = cellMin(c, grid);
     for (const f of faceData) {
       const [dx, dy, dz] = f.n,
         neighbor = all.get(
@@ -159,17 +161,18 @@ function geometries(
 }
 const Chunk = memo(
   function Chunk({
-    entries,
+    grid, entries,
     all,
     signature,
     editor,
   }: {
+    grid: BuildGrid;
     entries: [string, BlockValue][];
     all: Map<string, BlockValue>;
     signature: string;
     editor?: BuildingEditor;
   }) {
-    const meshes = useMemo(() => geometries(entries, all), [signature]);
+    const meshes = useMemo(() => geometries(grid, entries, all), [grid, signature]);
     useEffect(
       () => () => meshes.forEach((m) => m.geometry.dispose()),
       [meshes],
@@ -185,7 +188,7 @@ const Chunk = memo(
         cell: hitCell(
           e.point,
           { x: e.face.normal.x, y: e.face.normal.y, z: e.face.normal.z },
-          editor.mode === "build",
+          editor.mode === "build", grid,
         ),
         top: e.face.normal.y > 0.5,
         normal: { x: e.face.normal.x, y: e.face.normal.y, z: e.face.normal.z },
@@ -224,7 +227,7 @@ const Chunk = memo(
       </>
     );
   },
-  (a, b) => a.signature === b.signature && a.editor === b.editor,
+  (a, b) => a.grid === b.grid && a.signature === b.signature && a.editor === b.editor,
 );
 export default function BuildingLayer({
   world,
@@ -237,6 +240,9 @@ export default function BuildingLayer({
   onDevice?: (id: string) => void;
   onDevicePositions?: (points: DeviceScreenPoint[]) => void;
 }) {
+  const grid = buildGridForScene(world.scene) ?? libraryGrid;
+  const cx = grid.origin.x + grid.width / 2, cz = grid.origin.z + grid.depth / 2;
+  const surface = grid.origin.y + (world.scene === "island" ? 0.15 : 0);
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as
     { target: T.Vector3; update: () => void } | undefined;
@@ -249,7 +255,7 @@ export default function BuildingLayer({
           view?: "near" | "top";
         }>
       ).detail;
-      const p = detail?.point ?? { x: 21, y: 0, z: -13 };
+      const p = detail?.point ?? { x: cx, y: grid.origin.y, z: cz };
       if (detail?.view === "top") camera.position.set(p.x, p.y + 30, p.z + 0.1);
       else if (detail?.view === "near")
         camera.position.set(p.x + 8, p.y + 9, p.z + 11);
@@ -261,7 +267,7 @@ export default function BuildingLayer({
     focus(new Event("island-focus-building"));
     window.addEventListener("island-focus-building", focus);
     return () => window.removeEventListener("island-focus-building", focus);
-  }, [camera, controls, !!editor]);
+  }, [camera, controls, !!editor, grid, cx, cz]);
   const lastProjection = useRef(""),
     projectionElapsed = useRef(0),
     targetProjectionElapsed = useRef(0);
@@ -365,7 +371,7 @@ export default function BuildingLayer({
   }, [cells]);
   const select = usePlacementPick(editor);
   const target = editor?.target;
-  const preview = target && "cell" in target ? cellMin(target.cell) : null;
+  const preview = target && "cell" in target ? cellMin(target.cell, grid) : null;
   const previewY =
     preview && target && "cell" in target && cells.has(cellKey(target.cell))
       ? preview.y + 1
@@ -385,9 +391,9 @@ export default function BuildingLayer({
     e.stopPropagation();
     const target: BuildTarget = {
       cell: hitCell(
-        { x: e.point.x, y: 0, z: e.point.z },
+        { x: e.point.x, y: grid.origin.y, z: e.point.z },
         { x: 0, y: 1, z: 0 },
-        true,
+        true, grid,
       ),
       top: true,
       normal: { x: 0, y: 1, z: 0 },
@@ -395,6 +401,11 @@ export default function BuildingLayer({
     if (hover) editor.select(target);
     else select(target, e as ThreeEvent<MouseEvent>);
   };
+  function placedEntityBox(entity: WorldSnapshot["entities"][number]) {
+    const y = world.scene === "island" ? groundHeight(entity.x, entity.z)
+      : world.entityPlacements?.find(p => p.entityId === entity.id)?.y ?? 0;
+    return entityBox(entity, y);
+  }
   let removalPoint: [number, number, number] | null = null;
   if (editor?.mode === "remove" && target) {
     if (preview)
@@ -402,10 +413,7 @@ export default function BuildingLayer({
     else if ("entityId" in target) {
       const entity = world.entities.find((e) => e.id === target.entityId);
       if (entity) {
-        const box = entityBox(
-          entity,
-          world.entityPlacements?.find((p) => p.entityId === entity.id)?.y ?? 0,
-        );
+        const box = placedEntityBox(entity);
         removalPoint = [entity.x, box.max.y + 0.2, entity.z];
       }
     } else if ("deviceId" in target) {
@@ -429,12 +437,12 @@ export default function BuildingLayer({
     <group>
       {editor && (
         <mesh
-          position={[0, 0.065, 0]}
+          position={world.scene === "library" ? [0, 0.065, 0] : [cx, surface + 0.065, cz]}
           rotation={[-Math.PI / 2, 0, 0]}
           onClick={(e) => groundPick(e)}
           onPointerMove={(e) => groundPick(e, true)}
         >
-          <planeGeometry args={[78, 66]} />
+          <planeGeometry args={world.scene === "library" ? [78, 66] : [grid.width, grid.depth]} />
           <meshBasicMaterial
             color="#b4c595"
             transparent
@@ -446,11 +454,11 @@ export default function BuildingLayer({
       {editor && (
         <group>
           <mesh
-            position={[21, 0.07, -13]}
+            position={[cx, surface + 0.07, cz]}
             rotation={[-Math.PI / 2, 0, 0]}
             raycast={() => null}
           >
-            <planeGeometry args={[18, 18]} />
+            <planeGeometry args={[grid.width, grid.depth]} />
             <meshBasicMaterial
               color="#94be86"
               transparent
@@ -459,8 +467,8 @@ export default function BuildingLayer({
             />
           </mesh>
           <gridHelper
-            args={[18, 18, "#356f48", "#749365"]}
-            position={[21, 0.075, -13]}
+            args={[grid.width, grid.width, "#356f48", "#749365"]}
+            position={[cx, surface + 0.075, cz]}
             raycast={() => null}
           />
         </group>
@@ -468,6 +476,7 @@ export default function BuildingLayer({
       {chunks.map((c) => (
         <Chunk
           key={c.key}
+          grid={grid}
           entries={c.entries}
           signature={c.signature}
           all={cells}
@@ -526,8 +535,8 @@ export default function BuildingLayer({
             preview.x +
               0.5 +
               normal.x * (editor?.mode === "build" ? -0.495 : 0.505),
-            preview.y === 0 && normal.y === 1 && editor?.mode === "build"
-              ? 0.08
+            preview.y === grid.origin.y && normal.y === 1 && editor?.mode === "build"
+              ? surface + 0.08
               : preview.y +
                 0.5 +
                 normal.y * (editor?.mode === "build" ? -0.495 : 0.505),
@@ -549,12 +558,12 @@ export default function BuildingLayer({
           />
         </mesh>
       )}
-      {preview && preview.y > 0 && (
+      {preview && preview.y > grid.origin.y && (
         <mesh
-          position={[preview.x + 0.5, preview.y / 2, preview.z + 0.5]}
+          position={[preview.x + 0.5, (preview.y + grid.origin.y) / 2, preview.z + 0.5]}
           raycast={() => null}
         >
-          <boxGeometry args={[0.035, preview.y, 0.035]} />
+          <boxGeometry args={[0.035, preview.y - grid.origin.y, 0.035]} />
           <meshBasicMaterial
             color="#39795d"
             transparent
@@ -564,11 +573,8 @@ export default function BuildingLayer({
         </mesh>
       )}
       {editor?.mode === "remove" &&
-        world.entities.map((e) => {
-          const box = entityBox(
-            e,
-            world.entityPlacements?.find((p) => p.entityId === e.id)?.y ?? 0,
-          );
+        world.entities.filter(e => world.scene === "library" || (Math.abs(e.x-cx) < grid.width/2+2 && Math.abs(e.z-cz) < grid.depth/2+2)).map((e) => {
+          const box = placedEntityBox(e);
           return (
             <mesh
               key={e.id}

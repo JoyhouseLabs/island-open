@@ -1,7 +1,7 @@
 import { test, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import {
-  worldSchema,
+  islandGrid, worldSchema,
   sameWorld,
   deviceSchema,
   visibleLength,
@@ -10,7 +10,7 @@ import {
   type DeviceInstance,
 } from "@island/contracts";
 import {
-  subScenes,
+  furniturePlacementError, groundHeight, walkSpecs, staticObstacles, createWorld, subScenes,
   applyWorldOps,
   diffWorld,
   canRebase,
@@ -268,4 +268,44 @@ test("device access clearance rotates and a raised bench retains its approach sp
   expect(
     validateBuilding({ ...raised, construction: packCells(floor) }),
   ).toMatch(/就坐/);
+});
+
+test("the island plot is level, clear of permanent structures and uses its own house coordinates", () => {
+  const grid = islandGrid;
+  for (let x = grid.origin.x; x <= grid.origin.x + grid.width; x++) {
+    for (let z = grid.origin.z; z <= grid.origin.z + grid.depth; z++) {
+      expect(groundHeight(x, z) - grid.origin.y).toBeGreaterThanOrEqual(0);
+      expect(groundHeight(x, z) - grid.origin.y).toBeLessThan(0.12);
+      expect(walkSpecs.island.walkable(x, z)).toBe(true);
+      expect(walkSpecs.island.gates.every(g => Math.hypot(g.x-x,g.z-z) > g.radius + 1)).toBe(true);
+      expect(staticObstacles("island").every(o => Math.abs(o.x-x) > (o.halfSize?.x ?? o.r)+0.5 || Math.abs(o.z-z) > (o.halfSize?.z ?? o.r)+0.5)).toBe(true);
+    }
+  }
+  const home = createWorld();
+  const cells = readCells(houseFixture());
+  const house = packCells(cells, grid);
+  expect(validateBuilding({...home, construction: house}, home)).toBeNull();
+  expect(validateBuilding({...blank(), construction: house})).toMatch(/地块/);
+  const inside = cellMin({x:6,y:1.001,z:6}, grid);
+  expect(bodyBlocked(inside,cells,[],grid)).toBe(false);
+  expect(moveBody(inside,{x:20,y:0,z:0},cells,[],grid).blocked.x).toBe(true);
+  expect(moveBody(inside,{x:0,y:8,z:0},cells,[],grid).blocked.y).toBe(true);
+  const entry = cellMin({x:5.5,y:1.001,z:2},grid);
+  expect(moveBody(entry,{x:0,y:0,z:5},cells,[],grid).blocked.z).toBe(false);
+  const tree = {...home.entities[0]!,kind:"tree" as const,x:inside.x,z:inside.z};
+  expect(validateBuilding({...home, construction: house, entities:[tree]})).toMatch(/移开/);
+  const chair = {id: randomUUID(), itemId: "oak-chair" as const, rotation: 0 as const, x:inside.x, z:inside.z};
+  expect(furniturePlacementError({...home,construction:house},chair)).toMatch(/建筑方块/);
+  expect(validateBuilding({...home,construction:house,furniture:[chair]}, home)).toMatch(/家具/);
+});
+
+test("unrelated edits preserve legacy empty library grids in main and other scenes", () => {
+  for (const scene of ["island", "garden"] as const) {
+    const world = { ...createWorld(), scene, construction: packCells(new Map()) };
+    const result = applyWorldOps(world, [{op:"rename", name:"旧档新名字"}]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw Error(result.code);
+    expect(result.snapshot.construction).toEqual(world.construction);
+    expect(validateBuilding(result.snapshot, world)).toBeNull();
+  }
 });

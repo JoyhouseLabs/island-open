@@ -134,3 +134,7 @@
     justify-content: center;
   }
 }
+
+.homestead-editing .welcome,
+.homestead-editing .resident-controls,
+.homestead-editing .bottom-center { display: none; }

@@ -114,10 +114,11 @@ export function useCreations(
   };
   const store = (id: string) => {
     if (blocked) return;
-    world.edit((w) => ({
+    const changed = world.edit((w) => ({
       ...w,
       creations: (w.creations ?? []).filter((f) => f.id !== id),
     }));
+    if (!changed) return;
     cancel();
     world.notify("造物已收起，设计仍在物品工坊里。可用撤销恢复这次摆放。");
   };
@@ -184,13 +185,14 @@ export function useCreations(
                 onClick={() => {
                   if (!preview || problem || blocked) return;
                   const f = preview;
-                  world.edit((w) => ({
+                  const changed = world.edit((w) => ({
                     ...w,
                     creations: [
                       ...(w.creations ?? []).filter((p) => p.id !== f.id),
                       f,
                     ],
                   }));
+                  if (!changed) return;
                   cancel();
                   world.notify("造物摆好啦，正在保存到家园。");
                 }}

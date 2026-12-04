@@ -10,7 +10,7 @@ import {
   entityBox,
 } from "./building.js";
 import {
-  worldSchema,
+  buildGridForScene, worldSchema,
   type WorldOp,
   type WorldSnapshot,
 } from "@island/contracts";
@@ -189,7 +189,7 @@ export function applyWorldOps(
   const cells = readCells(start.construction);
   let devices = [...(start.devices ?? [])],
     placements = [...(start.entityPlacements ?? [])];
-  let buildingTouched = !!start.construction;
+  let buildingTouched = false;
   let name = start.name;
   let environment = { ...start.environment };
   for (const op of ops) {
@@ -269,7 +269,7 @@ export function applyWorldOps(
       entities,
       ...(start.creations || creations.length ? {creations} : {}),
       ...(start.furniture || furniture.length ? { furniture } : {}),
-      ...(buildingTouched ? { construction: packCells(cells) } : {}),
+      ...(buildingTouched ? { construction: packCells(cells, buildGridForScene(start.scene)) } : {}),
       ...(start.devices || devices.length ? { devices } : {}),
       ...(start.entityPlacements || placements.length
         ? { entityPlacements: placements }
