@@ -1,7 +1,7 @@
 import { test, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import {
-  islandGrid, worldSchema,
+  islandGrid, libraryGrid, worldSchema,
   sameWorld,
   deviceSchema,
   visibleLength,
@@ -10,7 +10,7 @@ import {
   type DeviceInstance,
 } from "@island/contracts";
 import {
-  furniturePlacementError, groundHeight, walkSpecs, staticObstacles, createWorld, subScenes,
+  planBlockSelection, furniturePlacementError, groundHeight, walkSpecs, staticObstacles, createWorld, subScenes,
   applyWorldOps,
   diffWorld,
   canRebase,
@@ -307,5 +307,76 @@ test("unrelated edits preserve legacy empty library grids in main and other scen
     if (!result.ok) throw Error(result.code);
     expect(result.snapshot.construction).toEqual(world.construction);
     expect(validateBuilding(result.snapshot, world)).toBeNull();
+  }
+});
+
+test("reverse corners, dominant-axis walls, raised floors and atomic selection limits", () => {
+  const home = { ...createWorld(), entities: [] };
+  const cell = (x: number, z: number, y = 0) => ({ x, y, z });
+  for (const [world, grid] of [
+    [home, islandGrid],
+    [blank(), libraryGrid],
+  ] as const) {
+    const floor = planBlockSelection(
+      world,
+      grid,
+      { start: cell(15, 15), end: cell(0, 0) },
+      "floor",
+      1,
+      stone,
+    );
+    expect(floor.error).toBeNull();
+    expect(readCells(floor.snapshot!.construction).size).toBe(256);
+    const wall = planBlockSelection(
+      floor.snapshot!,
+      grid,
+      { start: cell(5, 7, 1), end: cell(3, 2, 1) },
+      "wall",
+      3,
+      stone,
+    );
+    expect(wall.min).toEqual(cell(5, 2, 1));
+    expect(wall.count).toBe(18);
+    expect(readCells(wall.snapshot!.construction).size).toBe(274);
+    const occupied = planBlockSelection(
+      wall.snapshot!,
+      grid,
+      { start: cell(2, 2, 1), end: cell(5, 7, 1) },
+      "floor",
+      1,
+      stone,
+    );
+    expect(occupied.snapshot).toBeNull();
+    expect(occupied.error).toMatch(/已有方块/);
+    expect(
+      planBlockSelection(
+        world,
+        grid,
+        { start: cell(0, 0), end: cell(16, 15) },
+        "floor",
+        1,
+        stone,
+      ).error,
+    ).toMatch(/256/);
+    expect(
+      planBlockSelection(
+        world,
+        grid,
+        { start: cell(2, 2, 14), end: cell(2, 4, 14) },
+        "wall",
+        3,
+        stone,
+      ).error,
+    ).toMatch(/高度/);
+    expect(
+      planBlockSelection(
+        world,
+        grid,
+        { start: cell(1, 1, 2), end: cell(4, 4, 2) },
+        "floor",
+        1,
+        stone,
+      ).snapshot,
+    ).toBeNull();
   }
 });

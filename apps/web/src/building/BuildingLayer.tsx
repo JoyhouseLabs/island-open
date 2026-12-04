@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef } from "react";
+import { BatchSelectionLayer } from "./BatchSelectionLayer";
 import { isDrag } from "../interaction/tap";
 import * as T from "three";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -179,7 +180,7 @@ const Chunk = memo(
     );
     const select = usePlacementPick(editor);
     const pick = (e: ThreeEvent<MouseEvent | PointerEvent>, hover = false) => {
-      if (!editor || (!hover && isDrag(e)) || !e.face) return;
+      if (!editor || editor.batch || (!hover && isDrag(e)) || !e.face) return;
       if (hover && (e.nativeEvent as PointerEvent).pointerType === "touch")
         return;
       if (hover && (e.nativeEvent.buttons || editor.mode === "remove")) return;
@@ -240,6 +241,7 @@ export default function BuildingLayer({
   onDevice?: (id: string) => void;
   onDevicePositions?: (points: DeviceScreenPoint[]) => void;
 }) {
+  const group = useRef<T.Group>(null);
   const grid = buildGridForScene(world.scene) ?? libraryGrid;
   const cx = grid.origin.x + grid.width / 2, cz = grid.origin.z + grid.depth / 2;
   const surface = grid.origin.y + (world.scene === "island" ? 0.15 : 0);
@@ -380,7 +382,7 @@ export default function BuildingLayer({
     e: ThreeEvent<MouseEvent | PointerEvent>,
     hover = false,
   ) => {
-    if (!editor || (!hover && isDrag(e))) return;
+    if (!editor || editor.batch || (!hover && isDrag(e))) return;
     if (
       hover &&
       ((e.nativeEvent as PointerEvent).pointerType === "touch" ||
@@ -434,9 +436,11 @@ export default function BuildingLayer({
       )
     : undefined;
   return (
-    <group>
+    <group ref={group}>
+      {editor?.batch && <BatchSelectionLayer batch={editor.batch} grid={grid} group={group} invalid={!!editor.previewError} />}
       {editor && (
         <mesh
+          name="build-pick-ground"
           position={world.scene === "library" ? [0, 0.065, 0] : [cx, surface + 0.065, cz]}
           rotation={[-Math.PI / 2, 0, 0]}
           onClick={(e) => groundPick(e)}

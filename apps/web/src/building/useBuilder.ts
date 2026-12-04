@@ -1,13 +1,18 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  buildGridForScene, deviceDefinitions,
+  buildGridForScene,
+  deviceDefinitions,
   type DeviceInstance,
   type WorldOp,
   type BlockValue,
+  type Cell,
   type Placement,
 } from "@island/contracts";
 import {
   applyWorldOps,
+  planBlockSelection,
+  type BatchShape,
+  type BlockSelection,
   readCells,
   cellKey,
   cellMin,
@@ -36,18 +41,71 @@ export function useBuilder(
     [rotation, setRotation] = useState<0 | 1 | 2 | 3>(0),
     [cutaway, setCutaway] = useState(false),
     [storedId, setStoredId] = useState("");
+  const [shape, setShape] = useState<"single" | BatchShape>("single");
+  const [selection, setSelection] = useState<BlockSelection | null>(null);
+  const [wallHeight, setWallHeight] = useState(1);
+  const batchActive = mode === "build" && shape !== "single";
   const grid = buildGridForScene(room.snapshot.scene);
   useEffect(() => {
     let active = true;
     setEnabled(false);
     void api<{ building: boolean; islandBuilding?: boolean }>("/capabilities")
       .then((c) => {
-        if (active) setEnabled(c.building && (room.snapshot.scene !== "island" || !!c.islandBuilding));
+        if (active)
+          setEnabled(
+            c.building &&
+              (room.snapshot.scene !== "island" || !!c.islandBuilding),
+          );
       })
       .catch(() => {});
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [room.snapshot.scene]);
-  useEffect(() => setTarget(null), [mode]);
+  useEffect(() => {
+    setSelection(null);
+    setShape("single");
+    setTarget(null);
+  }, [mode, room.record?.id, room.snapshot.scene]);
+  const batchPlan = useMemo(() => {
+    if (!batchActive || !selection || !grid) return null;
+    return planBlockSelection(
+      room.snapshot,
+      grid,
+      selection,
+      shape,
+      wallHeight,
+      { definitionId: material, definitionVersion: 1, rotation },
+    );
+  }, [
+    room.snapshot,
+    grid,
+    selection,
+    batchActive,
+    shape,
+    wallHeight,
+    material,
+    rotation,
+  ]);
+  const selectRange = (start: Cell, end: Cell) => {
+    setSelection((previous) =>
+      previous &&
+      cellKey(previous.start) === cellKey(start) &&
+      cellKey(previous.end) === cellKey(end)
+        ? previous
+        : { start, end },
+    );
+  };
+  const confirmRange = () => {
+    if (!batchPlan?.snapshot) return;
+    const next = batchPlan.snapshot;
+    const changed = room.edit((current) =>
+      current === room.snapshot ? next : current,
+    );
+    if (!changed) return;
+    room.notify(`已放置 ${batchPlan.count} 个方块，可一次撤销。`);
+    setSelection(null);
+  };
   const select = (picked: BuildTarget | null) => {
     // Pointer movement within one grid cell must not revalidate the whole world.
     setTarget((previous) =>
@@ -195,10 +253,19 @@ export function useBuilder(
     }
   };
   const preview = useMemo(
-    () => prepare(target),
-    [target, mode, room.snapshot, material, kind, rotation, storedId],
+    () => prepare(batchActive ? null : target),
+    [
+      target,
+      mode,
+      room.snapshot,
+      material,
+      kind,
+      rotation,
+      storedId,
+      batchActive,
+    ],
   );
-  const previewError = preview.error;
+  const previewError = batchActive ? (batchPlan?.error ?? null) : preview.error;
   const commit = (prepared = preview, picked = target) => {
     const preview = prepared;
     if (!preview.snapshot) {
@@ -227,10 +294,18 @@ export function useBuilder(
   const editor: BuildingEditor | undefined = mode
     ? {
         mode,
-        target,
+        batch: batchActive
+          ? {
+              selection,
+              select: selectRange,
+              cancel: () => setSelection(null),
+              bounds: batchPlan ?? undefined,
+            }
+          : undefined,
+        target: batchActive ? null : target,
         select,
         place: (picked) => {
-          if (mode === "remove") return;
+          if (mode === "remove" || batchActive) return;
           setTarget(picked);
           commit(prepare(picked), picked);
         },
@@ -254,7 +329,19 @@ export function useBuilder(
       }
     : undefined;
   return {
-    grid, enabled,
+    grid,
+    enabled,
+    shape,
+    wallHeight,
+    setWallHeight,
+    batchActive,
+    batchPlan,
+    changeShape(next: typeof shape) {
+      setSelection(null);
+      setTarget(null);
+      setShape(next);
+    },
+    canCommit: batchActive ? !!batchPlan?.snapshot : !!target && !previewError,
     editor,
     target,
     targetScreen,
@@ -269,6 +356,6 @@ export function useBuilder(
     storedId,
     setStoredId,
     previewError,
-    commit: () => commit(),
+    commit: batchActive ? confirmRange : () => commit(),
   };
 }

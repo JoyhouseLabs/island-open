@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BUILDING_CAPABILITIES,
   islandGrid,
+  buildingBudgets,
   worldSchema,
   saveWorldSchema,
   sameWorld,
@@ -16,6 +17,7 @@ import {
 import {
   applyWorldOps,
   canRebase,
+  operationTargets,
   createWorld,
   diffWorld,
   growWorld,
@@ -53,6 +55,10 @@ function buildSave(
   const operations = diffWorld(base, next);
   if (operations.length === 0) return null;
   const terrain = terrainScale(operations);
+  // Multiple confirmed gestures may accumulate in one debounced or offline save.
+  const needsBuildingCheckpoint = operations.length > buildingBudgets.layoutTargets &&
+    operations.some(op => op.op === "block.set") &&
+    operationTargets(operations).size > buildingBudgets.layoutTargets;
   const hasIslandGrid = base.construction?.gridId === islandGrid.id ||
     next.construction?.gridId === islandGrid.id;
   return {
@@ -63,7 +69,8 @@ function buildSave(
       ...BUILDING_CAPABILITIES, "furnitureV1", "creationsV1", "creationInteractionsV1",
       ...(hasIslandGrid ? ["islandBuildingV1" as const] : []),
     ],
-    operations,
+    operations: needsBuildingCheckpoint
+      ? [{ op: "replace", snapshot: next }] : operations,
     ...(terrain && leaseToken !== undefined ? { leaseToken } : {}),
   };
 }

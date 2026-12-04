@@ -66,7 +66,8 @@ function Slot({
 export default function BuildingControls({
   builder: b,
   room,
-  onToggleMode, onFinish,
+  onToggleMode,
+  onFinish,
 }: {
   onToggleMode?: () => void;
   onFinish?: () => void;
@@ -75,7 +76,10 @@ export default function BuildingControls({
 }) {
   const [compact, setCompact] = useState(true);
   const focus = (view?: "near" | "top") => {
-    const min = b.target && "cell" in b.target ? cellMin(b.target.cell, b.grid) : null;
+    const batchCell = b.editor?.batch?.selection?.end;
+    const targetCell =
+      batchCell ?? (b.target && "cell" in b.target ? b.target.cell : null);
+    const min = targetCell ? cellMin(targetCell, b.grid) : null;
     window.dispatchEvent(
       new CustomEvent("island-focus-building", {
         detail: {
@@ -121,13 +125,14 @@ export default function BuildingControls({
         e.preventDefault();
         focus("near");
       } else if (k === "escape") {
+        b.editor?.batch?.cancel();
         b.editor?.select(null);
       } else if (
         (k === "enter" || (b.editor?.mode === "remove" && k === "delete")) &&
         !el?.closest("button, a")
       ) {
         e.preventDefault();
-        if (b.target && !b.previewError) b.commit();
+        if (b.canCommit) b.commit();
       }
     };
     window.addEventListener("keydown", key);
@@ -191,7 +196,11 @@ export default function BuildingControls({
               : "布置小屋"}
         </strong>
         <div className="building-panel-actions">
-          {onToggleMode && <button onClick={onToggleMode}>{mode === "build" ? "拆除" : "搭方块"}</button>}
+          {onToggleMode && (
+            <button onClick={onToggleMode}>
+              {mode === "build" ? "拆除" : "搭方块"}
+            </button>
+          )}
           {onFinish && <button onClick={onFinish}>完成搭建</button>}
           <button type="button" onClick={() => setCompact(!compact)}>
             {compact ? "展开物件与说明" : "收起面板选位置"}
@@ -222,6 +231,43 @@ export default function BuildingControls({
             ))}
           </div>
         )}
+        {mode === "build" && (
+          <div className="building-shape">
+            <label>
+              搭法{" "}
+              <select
+                value={b.shape}
+                onChange={(e) =>
+                  b.changeShape(e.target.value as typeof b.shape)
+                }
+              >
+                <option value="single">单块</option>
+                <option value="wall">搭一排墙</option>
+                <option value="floor">铺地板</option>
+              </select>
+            </label>
+            {b.shape === "wall" && (
+              <label>
+                墙高{" "}
+                <select
+                  value={b.wallHeight}
+                  onChange={(e) => b.setWallHeight(Number(e.target.value))}
+                >
+                  {Array.from({ length: b.grid?.height ?? 16 }, (_, i) => (
+                    <option key={i} value={i + 1}>
+                      {i + 1} 格
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {b.batchPlan && (
+              <button type="button" onClick={b.editor.batch?.cancel}>
+                重选范围
+              </button>
+            )}
+          </div>
+        )}
         <div className="building-quick-actions">
           <button type="button" onClick={() => focus("near")} title="F">
             近看目标
@@ -249,7 +295,9 @@ export default function BuildingControls({
         <div className="building-settings" hidden={compact}>
           <p>
             {mode === "build"
-              ? "鼠标移动预览，单击放置；拖动调整视角。手机点选位置，再点“放置”。按 1 / 2 / 3 切换材料。"
+              ? b.batchActive
+                ? "在同一层选择两端，或按住拖出范围。墙沿较长的一边对齐。"
+                : "鼠标移动预览，单击放置；拖动调整视角。手机点选位置，再点“放置”。按 1 / 2 / 3 切换材料。"
               : mode === "remove"
                 ? "选中树花椅、方块或装置，再确认。收起装置会保留作品。"
                 : "选择物件后，鼠标指向预览、单击放置；手机点选位置再点“放置”。R 旋转，Z 撤销。"}
@@ -320,17 +368,21 @@ export default function BuildingControls({
             <strong>已选：{selectedName}</strong>
           )}
           <p role="status">
-            {b.previewError
-              ? `⚠ ${b.previewError}`
-              : b.target
-                ? mode === "remove"
-                  ? "✓ 物件已选，可以整理。"
-                  : "✓ 位置可用，可单击或点“放置”。"
-                : mode === "remove"
-                  ? "点击要整理的物件或方块，再确认整理。"
-                  : "鼠标指向预览、单击放置；手机点选位置后点“放置”。"}
+            {b.batchActive
+              ? b.batchPlan
+                ? `已选 ${b.batchPlan.count} 格。${b.previewError ?? "可拖动或点选调整终点，确认后一起放置。"}`
+                : "点起点和终点，或按住拖出范围。选好后确认搭建。"
+              : b.previewError
+                ? `⚠ ${b.previewError}`
+                : b.target
+                  ? mode === "remove"
+                    ? "✓ 物件已选，可以整理。"
+                    : "✓ 位置可用，可单击或点“放置”。"
+                  : mode === "remove"
+                    ? "点击要整理的物件或方块，再确认整理。"
+                    : "鼠标指向预览、单击放置；手机点选位置后点“放置”。"}
           </p>
-          {b.target && "cell" in b.target && (
+          {!b.batchActive && b.target && "cell" in b.target && (
             <small className="building-position">
               网格 {b.target.cell.x + 1}, {b.target.cell.z + 1} · 第{" "}
               {b.target.cell.y + 1} 层
@@ -338,10 +390,14 @@ export default function BuildingControls({
           )}
           <button
             className="primary-button"
-            disabled={!b.target || !!b.previewError}
+            disabled={!b.canCommit}
             onClick={b.commit}
           >
-            {mode === "remove" ? "确认整理" : "放置"}
+            {b.batchActive
+              ? "确认搭建"
+              : mode === "remove"
+                ? "确认整理"
+                : "放置"}
           </button>
         </div>
         <button

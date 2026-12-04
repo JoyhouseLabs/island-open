@@ -1,12 +1,20 @@
-import type { Cell, DeviceInstance, Placement } from "@island/contracts";
+import type { Cell, DeviceInstance } from "@island/contracts";
+import type { BlockSelection } from "@island/world-core";
 import type { GlyphId } from "./itemGlyphs";
 export type BuildMode = "build" | "remove" | "device";
 export type BuildTarget =
   | { cell: Cell; top: boolean; normal?: Cell }
   | { entityId: string }
   | { deviceId: string };
+export type BatchEditor = {
+  selection: BlockSelection | null;
+  select: (start: Cell, end: Cell) => void;
+  cancel: () => void;
+  bounds?: { min: Cell; max: Cell };
+};
 export type BuildingEditor = {
   mode: BuildMode;
+  batch?: BatchEditor;
   target: BuildTarget | null;
   select: (target: BuildTarget | null) => void;
   place: (target: BuildTarget) => void;
