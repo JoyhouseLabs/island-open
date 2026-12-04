@@ -1,3 +1,4 @@
+import { useInputLayer } from "../navigation/inputLayers";
 import { creationTemplate } from "./templates";
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
@@ -136,45 +137,7 @@ export function Workshop({
       setError("本地草稿暂时无法读取，请检查浏览器存储权限。");
     }
   }, []);
-  useEffect(() => {
-    const prior = document.activeElement as HTMLElement | null;
-    dialog.current?.focus();
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-      if (e.key === "Tab") {
-        const nodes = Array.from(
-          dialog.current?.querySelectorAll<HTMLElement>(
-            'button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]',
-          ) ?? [],
-        ).filter((n) => n.getClientRects().length);
-        const first = nodes[0],
-          last = nodes.at(-1);
-        if (
-          e.shiftKey &&
-          (document.activeElement === first ||
-            document.activeElement === dialog.current)
-        ) {
-          e.preventDefault();
-          last?.focus();
-        } else if (
-          !e.shiftKey &&
-          (document.activeElement === last ||
-            document.activeElement === dialog.current)
-        ) {
-          e.preventDefault();
-          first?.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", handler, true);
-    return () => {
-      window.removeEventListener("keydown", handler, true);
-      prior?.focus();
-    };
-  }, [onClose]);
+  useInputLayer("workshop", true, dialog, onClose);
   const persist = (d: CreationDraft | null) => {
     setResume(d);
     try {

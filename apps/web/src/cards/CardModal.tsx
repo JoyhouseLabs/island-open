@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useInputLayer } from "../navigation/inputLayers";
+import { useEffect, useRef, useState } from "react";
 import { Volume2, X } from "lucide-react";
 import type { KnowledgeCard } from "@island/contracts";
 import { cardForSubject, featuresStatus, useContentFeed } from "../contentStore";
@@ -61,17 +62,8 @@ export default function CardModal() {
     void featuresStatus().then((f) => setEnabled(f.cards));
   }, []);
 
-  useEffect(() => {
-    if (!subject) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        stopSpeaking();
-        closeCard();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [subject]);
+  const dialog = useRef<HTMLDivElement>(null);
+  useInputLayer("card", !!subject && enabled !== false, dialog, closeCard);
 
   useEffect(() => {
     // Leaving or switching cards always stops the voice.
@@ -101,6 +93,10 @@ export default function CardModal() {
       }}
     >
       <div
+        ref={dialog}
+        tabIndex={-1}
+        aria-modal="true"
+        onKeyDown={e => e.stopPropagation()}
         className="card-modal"
         role="dialog"
         aria-label={card ? `${card.title}的小卡片` : "知识卡片"}

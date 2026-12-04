@@ -362,7 +362,9 @@ export default function IslandPage() {
     beginDecorating();
     if (t !== "explore") world.notify("点击岛上的空地，放下你的小小心意。");
   };
+  const [activityAnchor, setActivityAnchor] = useState<HTMLDivElement | null>(null);
   useSceneActions({
+    activityAnchor,
     build: beginDecorating, buildReason: editReason,
     workshop: creations.show, placeCreation: creations.begin, canPlaceCreation: creations.canPlace,
     travel: async (path) => { if (world.status === "dirty" || world.status === "offline") await world.save(); void navigate(path); },
@@ -485,11 +487,7 @@ export default function IslandPage() {
           <br />
           慢慢靠岸。
         </h1>
-        <p>
-          一片花园，一座小山。
-          <br />
-          把心里的世界，种在这里。
-        </p>
+        <div ref={setActivityAnchor} />
         <div className="world-chip">
           <span className="small-leaf">
             <Leaf size={13} />

@@ -1,3 +1,4 @@
+import { useSceneActions } from "../navigation/store";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import {
@@ -83,6 +84,7 @@ export default function PlacePage() {
     };
   }, [walking, avatar, state.loading]);
 
+  useSceneActions({ loading: state.loading });
   const place = state.loading ? null : state.place;
   const ambience = usePlaceAmbience(place?.ambience.assetId, place?.ambience.volume ?? 0.5);
   if (!state.loading && !place)

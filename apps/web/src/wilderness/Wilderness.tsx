@@ -1,3 +1,4 @@
+import { topInputLayer, useInputLayer } from "../navigation/inputLayers";
 import { menus } from "../navigation/store";
 import {
   useEffect,
@@ -114,7 +115,7 @@ function Walker({
     lastOrigin.current = center;
   }, [center, camera, position, seed]);
   useFrame(({ clock }, delta) => {
-    if (menus.panel || animalDetails.selected || dialogue.open || dialogue.npc || study.card) {
+    if (topInputLayer() || menus.panel || animalDetails.selected || dialogue.open || dialogue.npc || study.card) {
       input.current.keys.clear();
       input.current.touch = "";
     }
@@ -255,6 +256,8 @@ export default function Wilderness({
     > | null>(null),
     [showJournal, setShowJournal] = useState(false);
   const [showMap, setShowMap] = useState(() => window.innerWidth >= 700);
+  const journalRef = useRef<HTMLDivElement>(null);
+  useInputLayer("journal", showJournal, journalRef, () => setShowJournal(false));
   const [journalPage, setJournalPage] = useState(0);
   const pageCount = Math.max(
       1,
@@ -285,6 +288,7 @@ export default function Wilderness({
     .slice(0, low ? 4 : 8);
   const inspect = useCallback(
     (e: WildEncounter) => {
+      setShowJournal(false);
       setSelected(e);
       if (Math.hypot(e.x - position.current.x, e.z - position.current.z) > 26)
         return;
@@ -550,7 +554,9 @@ export default function Wilderness({
           />
         )}
         {showJournal && (
-          <div className="wild-journal">
+          <div className="wild-journal" role="dialog" aria-label="探索手记" tabIndex={-1}
+            ref={journalRef} onKeyDown={e => e.stopPropagation()}>
+            <button onClick={() => setShowJournal(false)}>收起手记</button>
             <h2>探索手记</h2>
             <p>
               记住最近 {journal.state.explored.length} 个区域与{" "}

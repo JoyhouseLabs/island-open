@@ -367,3 +367,38 @@
 .game-menu-open .scene-editor {
   visibility: hidden;
 }
+
+.game-menu .nav-resume {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  gap: 3px;
+  margin: 0 0 18px;
+}
+.nav-resume strong { font-size: 18px; }
+.game-menu .nav-resume.nav-primary small { color: #e6f1dc; }
+.nav-travel-status {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  display: grid;
+  place-items: center;
+  background: #f7f7edd9;
+  color: #294d43;
+}
+.home-activity {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 7px 14px;
+  font: inherit;
+  color: #294d43;
+  background: #fffdf2ed;
+  border: 1px solid #d1ddc6;
+  border-radius: 13px;
+  cursor: pointer;
+}
+.home-activity small { font-size: 11px; }
+.home-activity strong { font-size: 14px; }

@@ -1,3 +1,4 @@
+import { useInputLayer } from "../navigation/inputLayers";
 import FurnitureThumbnail from "./FurnitureThumbnail";
 import CreditPanel from "./CreditPanel";
 import { useEffect, useRef, useState } from "react";
@@ -71,32 +72,10 @@ export function useFurnitureShop(world: World, stopWalking: () => void) {
       epoch.current++;
     };
   }, [key, world.record?.id]);
-  useEffect(() => {
-    if (!open) return;
-    const prior = document.activeElement as HTMLElement | null;
-    const trap = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
-      const nodes = Array.from(
-        dialog.current?.querySelectorAll<HTMLElement>(
-          "button:not(:disabled),a[href],select:not(:disabled),input:not(:disabled)",
-        ) ?? [],
-      );
-      const first = nodes[0],
-        last = nodes.at(-1);
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last?.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first?.focus();
-      }
-    };
-    window.addEventListener("keydown", trap);
-    return () => {
-      window.removeEventListener("keydown", trap);
-      prior?.focus();
-    };
-  }, [open]);
+  useInputLayer("shop", open, dialog, () => {
+    setOpen(false);
+    cancel();
+  });
   const refresh = async () => {
     if (!world.user) return;
     const stamp = epoch.current,
@@ -119,7 +98,7 @@ export function useFurnitureShop(world: World, stopWalking: () => void) {
     if (blocked) cancel();
   }, [blocked]);
   useEffect(() => {
-    if (!open && !active) return;
+    if (open || !active) return;
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
@@ -233,6 +212,8 @@ export function useFurnitureShop(world: World, stopWalking: () => void) {
         <div className="shop-shade" onClick={() => setOpen(false)}>
           <section
             ref={dialog}
+            tabIndex={-1}
+            onKeyDown={e => e.stopPropagation()}
             className="shop-panel"
             role="dialog"
             aria-modal="true"

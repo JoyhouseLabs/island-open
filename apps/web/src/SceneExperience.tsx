@@ -236,14 +236,15 @@ export default function SceneExperience({
       if (starlight.busy || starlight.pending || !await starlight.act({ op: "trial.pause" })) { room.notify("请先确认试炼操作，再离开。"); return; }
     }
     setLeaving(true);
-    if (
-      room.ready &&
-      room.user &&
-      (room.status === "dirty" || room.status === "offline")
-    )
-      await room.save();
-    if (destination) void navigate(destination);
-    else onExit();
+    try {
+      if (room.ready && room.user && (room.status === "dirty" || room.status === "offline"))
+        await room.save();
+      if (destination) await navigate(destination);
+      else onExit();
+    } finally {
+      // A query-only trip (such as opening the lamp workshop) keeps this room mounted.
+      setLeaving(false);
+    }
   };
   const seasonNames: Record<Season, string> = {
     spring: "春",
@@ -259,6 +260,7 @@ export default function SceneExperience({
     }));
   };
   useSceneActions({
+    loading: leaving || (!room.ready && !room.loadError),
     travel: exit, build: startEditing,
     workshop: scene === "library" && room.ready ? () => setWorkshop(true) : undefined,
     buildReason: editReason || (starlight.activeTrial ? "请先结束试炼，再自由布置" : starlight.preview ? "请先完成或取消当前预览" : ""),

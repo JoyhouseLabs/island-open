@@ -5,6 +5,8 @@ export type BagTab = "materials" | "furniture" | "blueprints" | "creations" | "c
 export type MenuPanel =
   "map" | "bag" | "build" | "partners" | "more" | "growth" | null;
 export type SceneActions = {
+  activityAnchor?: HTMLElement | null;
+  loading?: boolean;
   travel?: (path: string) => void | Promise<void>;
   /** Brings the view, and the walking avatar, to a place on the current scene,
    *  the avatar turned towards what there is to see. */
@@ -68,7 +70,7 @@ export function useSceneActions(actions: SceneActions) {
   ref.current = actions;
   useLayoutEffect(() => {
     emit();
-  }, [actions.blocked, actions.buildReason, actions.canPlaceCreation]);
+  }, [actions.activityAnchor, actions.loading, actions.blocked, actions.buildReason, actions.canPlaceCreation]);
   useLayoutEffect(() => {
     const get = () => ref.current;
     menus.actions = get;

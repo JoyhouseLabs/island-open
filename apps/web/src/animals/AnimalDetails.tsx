@@ -1,3 +1,4 @@
+import { useInputLayer } from "../navigation/inputLayers";
 import { ResidentMemoryContent, useResidentMind } from "./mind";
 import { ResidentChain } from "./ResidentChain";
 import { ResidentCollaboration } from "./ResidentCollaboration";
@@ -143,12 +144,14 @@ function Details({ animal }: { animal: AnimalSelection }) {
   const [status, setStatus] = useState<IntelligenceStatus | null>(null);
   const [live, setLive] = useState(() => agentById(animal.id));
   const [feedback, setFeedback] = useState("");
+  const panelRef = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const open = useDialogue(),
     npc = useNpcChat(),
     playerChat = usePlayerChat();
   const talking = !!open || !!npc || !!playerChat;
   const study = useStudy();
+  useInputLayer("profile", !talking, panelRef, animalDetails.close);
   useEffect(() => {
     let alive = true;
     void Promise.all([intelligenceStatus(), featuresStatus()]).then(
@@ -158,15 +161,9 @@ function Details({ animal }: { animal: AnimalSelection }) {
     );
     const timer = window.setInterval(() => setLive(agentById(animal.id)), 500);
     closeButton.current?.focus();
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !dialogue.open && !dialogue.npc)
-        animalDetails.close();
-    };
-    window.addEventListener("keydown", key);
     return () => {
       alive = false;
       clearInterval(timer);
-      window.removeEventListener("keydown", key);
     };
   }, [animal.id]);
   const profile = speciesProfiles[animal.species];
@@ -195,10 +192,9 @@ function Details({ animal }: { animal: AnimalSelection }) {
       className="animal-details"
       role="dialog"
       aria-label={`${animal.name}的伙伴档案`}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !talking) animalDetails.close();
-        e.stopPropagation();
-      }}
+      ref={panelRef}
+      tabIndex={-1}
+      onKeyDown={e => e.stopPropagation()}
     >
       <header className="animal-details-heading">
         <div>

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   Compass,
@@ -44,6 +44,14 @@ const ideas = [
     path: paths.mountain,
   },
   {
+    id: "explore",
+    scene: "wilderness",
+    name: "寻找恐龙足迹",
+    icon: Compass,
+    detail: "从营地出发，用探索手记记下发现。",
+    path: paths.wilderness,
+  },
+  {
     id: "bird",
     scene: "island",
     name: "找闪电鸟",
@@ -54,9 +62,29 @@ const ideas = [
 ] as const;
 export type MapIdea = (typeof ideas)[number];
 
-export function useIslandGuide(scope: string | null, signedIn: boolean) {
+function readActivity(scope: string | null) {
+  try { return scope ? localStorage.getItem(`island-last-activity:${scope}`) : null; }
+  catch { return null; }
+}
+
+export function useIslandGuide(scope: string | null, signedIn: boolean, currentPath: string) {
   const storageKey = scope && `island-map-goal:${scope}`;
   const [goal, setGoal] = useState<{ scope: string; id: string } | null>(null);
+  const [recent, setRecent] = useState<{ scope: string; id: string } | null>(null);
+  const remember = useCallback((id: MapIdea["id"]) => {
+    if (!scope) return;
+    setRecent({ scope, id });
+    try { localStorage.setItem(`island-last-activity:${scope}`, id); }
+    catch { /* Available for this visit. */ }
+  }, [scope]);
+  useEffect(() => {
+    const arrived = ideas.find(idea => idea.id !== "bird" && idea.path === currentPath);
+    if (arrived) remember(arrived.id);
+    else if (scope) {
+      const id = readActivity(scope);
+      if (id) setRecent({ scope, id });
+    }
+  }, [scope, currentPath, remember]);
   const [flags, setFlags] = useState<FeatureFlags | null>(null);
   useEffect(() => {
     if (!scope) return;
@@ -100,7 +128,8 @@ export function useIslandGuide(scope: string | null, signedIn: boolean) {
   const selected = available.find(
     ({ id }) => goal?.scope === scope && goal?.id === id,
   );
-  return { available, selected, choose };
+  const lastId = recent && recent.scope === scope ? recent.id : null;
+  return { available, selected, choose, last: available.find(idea => idea.id === lastId), remember };
 }
 
 export function IslandGuide({
@@ -131,7 +160,7 @@ export function IslandGuide({
                     ? "林间书屋"
                     : place === "mountain"
                       ? "听风山"
-                      : "主岛"}{" "}
+                      : place === "wilderness" ? "外围探索" : "主岛"}{" "}
                   · {detail}
                 </small>
               </span>

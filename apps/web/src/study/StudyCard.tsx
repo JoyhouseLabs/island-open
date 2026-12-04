@@ -1,3 +1,4 @@
+import { useInputLayer } from "../navigation/inputLayers";
 import { useEffect, useRef, useState } from "react";
 import { Volume2, X } from "lucide-react";
 import { isSpeaking, speak, stopSpeaking } from "../tutor/speech";
@@ -75,6 +76,11 @@ export default function StudyCard() {
     growth.refresh();
   }, [card]);
 
+  const leave = () => {
+    stopSpeaking();
+    study.close();
+  };
+  useInputLayer("question", !!card, cardRef, leave);
   if (!card) return null;
   const q = card.offer.question;
   // Narrowed once: from here a question on screen is either being asked or
@@ -86,11 +92,6 @@ export default function StudyCard() {
   // "继续学习" — the answer stays on screen until the question takes its place.
   const stop = store.stopped;
   const nothingLeft = stop?.reason === "empty";
-
-  const leave = () => {
-    stopSpeaking();
-    study.close();
-  };
 
   const read = () => {
     if (isSpeaking()) {
@@ -123,17 +124,7 @@ export default function StudyCard() {
         onPointerUp={() => {
           if (!cardRef.current?.contains(document.activeElement)) cardRef.current?.focus();
         }}
-        // Keys pressed inside the card stay inside it: the island's own
-        // shortcuts must not fire under a question. So Escape is taken
-        // here, where it arrives, and not on the window, where it would
-        // never get to once the bubbling has been stopped.
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Escape") {
-            e.preventDefault();
-            leave();
-          }
-        }}
+        onKeyDown={e => e.stopPropagation()}
       >
         <header className="study-head">
           <p className="study-who">

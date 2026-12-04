@@ -1,3 +1,4 @@
+import { useInputLayer } from "./navigation/inputLayers";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -278,11 +279,8 @@ export default function Bookshelf({
 
   const videos = data.videos[chapterId] ?? [];
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", esc);
-    return () => document.removeEventListener("keydown", esc);
-  }, [onClose]);
+  const shelf = useRef<HTMLDivElement>(null);
+  useInputLayer("bookshelf", true, shelf, onClose);
   useEffect(
     () => () => {
       chainStop.current = true;
@@ -300,6 +298,9 @@ export default function Bookshelf({
         className={`bookshelf ${showChat ? "with-tutor" : ""}`}
         role="dialog"
         aria-modal="true"
+        ref={shelf}
+        tabIndex={-1}
+        onKeyDown={e => e.stopPropagation()}
         aria-label="林间书屋的书架"
       >
         <button className="modal-close" aria-label="合上书架" onClick={onClose}>

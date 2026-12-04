@@ -57,7 +57,7 @@ function SavedExploration({
       void journal.flush();
     };
   }, [journal]);
-  useSceneActions({ travel: async (path) => { await journal.flush(); void navigate(path); } });
+  useSceneActions({ loading: !journal.ready, travel: async (path) => { await journal.flush(); void navigate(path); } });
   if (!journal.ready)
     return (
       <div className="scene-loading" role="status">

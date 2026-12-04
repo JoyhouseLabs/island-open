@@ -5,7 +5,7 @@ import { installWebGLLossGuard } from "./webgl-loss-guard";
 import "./styles.css";
 installWebGLLossGuard();
 createRoot(document.getElementById("root")!).render(
-  <BrowserRouter>
+  <BrowserRouter useTransitions={false}>
     <App />
   </BrowserRouter>,
 );

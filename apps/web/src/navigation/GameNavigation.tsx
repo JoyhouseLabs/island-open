@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
   Backpack as BagIcon,
@@ -18,8 +19,10 @@ import { allAgents } from "../animals/registry";
 import { useGrowth } from "../progress/store";
 import { playerAction } from "../player/actions";
 import { learningTravel, rememberReturn } from "../learning/travel";
+import { paths } from "../routes";
+import { topInputLayer, useInputLayer } from "./inputLayers";
 import Backpack, { type BagContext } from "./Backpack";
-import { menus, useMenuPanel, type MenuPanel } from "./store";
+import { menus, useMenuPanel } from "./store";
 import { IslandGuide, useIslandGuide, type MapIdea } from "./IslandGuide";
 import "./navigation.css";
 
@@ -43,17 +46,28 @@ export default function GameNavigation({
     location = useLocation(),
     navigate = useNavigate();
   const ref = useRef<HTMLElement>(null);
+  const [mapView, setMapView] = useState<"places" | "activities">("places");
+  const [departing, setDeparting] = useState(false);
   const [notice, setNotice] = useState("");
   const [agents, setAgents] = useState(allAgents);
   const { state, tasks, progress } = useGrowth();
   const c = context;
   const team = useCaughtTeam();
-  const guide = useIslandGuide(c.visiting || c.compact ? null : `${c.userId ?? "local"}:${c.homeId ?? c.seed ?? "home"}`, !!c.userId);
+  const guide = useIslandGuide(c.visiting || c.scene === "learning" ? null : `${c.userId ?? "local"}:${c.homeId ?? c.seed ?? "home"}`, !!c.userId, location.pathname + location.search);
   const feed = useContentFeed();
   const places = extraPlaces.length ? extraPlaces : (feed?.places ?? []);
   const actions = menus.actions?.();
-  useEffect(() => {
+  const waiting = departing || !!actions?.loading;
+  const growthFromMore = useRef(false);
+  const openGrowth = (fromMore: boolean) => {
+    growthFromMore.current = fromMore;
+    menus.open("growth");
+  };
+  useInputLayer("menu", !!panel, ref, () => menus.open(panel === "growth" && growthFromMore.current ? "more" : null));
+  const nextGoal = tasks.find(task => !state.done[task.id]);
+  useLayoutEffect(() => {
     menus.open(null);
+    setMapView("places");
     setNotice("");
   }, [location.pathname, c.userId]);
   useEffect(() => {
@@ -64,64 +78,19 @@ export default function GameNavigation({
     document.body.classList.toggle("game-menu-open", !!panel);
     if (!panel) return;
     setAgents(allAgents());
-    const previous = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
     const timer = window.setInterval(() => setAgents(allAgents()), 750);
     return () => {
       clearInterval(timer);
       document.body.classList.remove("game-menu-open");
-      previous?.isConnected && previous.focus();
     };
   }, [panel]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (
-        !menus.panel &&
-        (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.repeat)
-      )
-        return;
-      const editable = (e.target as HTMLElement)?.closest(
-        "input,textarea,select,[contenteditable=true]",
-      );
-      if (menus.panel) {
-        // Capture ahead of scene listeners: Escape closes one layer; held keys never reach the scene.
-        e.stopImmediatePropagation();
-        if (
-          !e.isComposing &&
-          !e.repeat &&
-          !e.ctrlKey &&
-          !e.metaKey &&
-          !e.altKey &&
-          (e.key === "Escape" || (!editable && e.key.toLowerCase() === "b"))
-        ) {
-          e.preventDefault();
-          menus.open(null);
-        }
-        if (e.key === "Tab") {
-          const list = [
-            ...(ref.current?.querySelectorAll<HTMLElement>(
-              'button:not(:disabled),input,select,a[href],[tabindex="0"]',
-            ) ?? []),
-          ].filter((el) => el.getClientRects().length);
-          const first = list[0],
-            last = list.at(-1);
-          if (
-            e.shiftKey &&
-            (document.activeElement === first ||
-              document.activeElement === ref.current)
-          ) {
-            e.preventDefault();
-            last?.focus();
-          } else if (!e.shiftKey && document.activeElement === last) {
-            e.preventDefault();
-            first?.focus();
-          }
-        }
-      } else if (
-        !editable &&
-        e.key.toLowerCase() === "b" &&
-        !document.querySelector('.shop-shade,[aria-modal="true"]')
-      ) {
+      if (waiting || topInputLayer() || menus.panel || e.isComposing || e.ctrlKey ||
+          e.metaKey || e.altKey || e.repeat) return;
+      if (e.key.toLowerCase() === "b" &&
+          !(e.target as HTMLElement)?.closest("input,textarea,select,[contenteditable=true]") &&
+          !document.querySelector('.shop-shade,[aria-modal="true"]')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         menus.open("bag");
@@ -129,16 +98,26 @@ export default function GameNavigation({
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, []);
-  const go = (path: string) => {
+  }, [waiting]);
+  const go = async (path: string) => {
+    if (waiting) return;
     const active = menus.actions?.();
     if (active?.blocked) {
       setNotice(active.blocked);
       return;
     }
     menus.open(null);
-    if (active?.travel) void active.travel(path);
-    else void navigate(path);
+    if (path === location.pathname + location.search) return;
+    setDeparting(true);
+    try {
+      if (active?.travel) await active.travel(path);
+      else await navigate(path);
+    } catch {
+      menus.open("map");
+      setNotice("这次没能出发，请再试一次。");
+    } finally {
+      setDeparting(false);
+    }
   };
   const run = (fn?: () => void) => {
     if (!fn) return;
@@ -150,6 +129,10 @@ export default function GameNavigation({
     fn();
   };
   const launch = (idea: MapIdea) => {
+    if (actions?.blocked || waiting) {
+      setNotice(actions?.blocked ?? "正在切换场景…");
+      return;
+    }
     const visit = menus.actions?.().visit;
     if (idea.id === "bird" && c.scene === "island") {
       if (!visit) {
@@ -157,6 +140,7 @@ export default function GameNavigation({
         return;
       }
       const { x, z } = wildBirdHomes.zapdos;
+      guide.remember(idea.id);
       run(() => visit(x + 4, z + 4, x, z));
       return;
     }
@@ -168,8 +152,12 @@ export default function GameNavigation({
       const parsed = learningReturnSchema.safeParse(context);
       rememberReturn(parsed.success ? parsed.data : { ...context, position: null }, c.userId);
     }
-    go(idea.path);
+    guide.remember(idea.id);
+    void go(idea.path);
   };
+  const marker = (scene: string) => scene === guide.selected?.scene && (
+    <small className="island-guide-marker"><MapPin size={14} aria-hidden="true" /> 已标记</small>
+  );
   const openWorkshop = () => {
     if (actions?.workshop) run(actions.workshop);
     else go("/library?workshop=lamp");
@@ -181,8 +169,16 @@ export default function GameNavigation({
     (c.scene === "wilderness" ? "外围探索" : "当前场景");
   return (
     <>
+      {actions?.activityAnchor && !panel && (guide.last || nextGoal) && createPortal(
+        <button className="home-activity" disabled={waiting}
+          onClick={() => guide.last ? launch(guide.last) : openGrowth(false)}>
+          <small>{guide.last ? "继续上次活动" : "下一项小目标"}</small>
+          <strong>{guide.last?.name ?? nextGoal?.title}</strong>
+        </button>, actions.activityAnchor)}
+      {departing && <div className="nav-travel-status" role="status">正在前往目的地…</div>}
       {c.compact ? (
         <button
+          disabled={waiting}
           className="compact-backpack"
           onClick={() => menus.toggle("bag")}
           aria-expanded={panel === "bag"}
@@ -195,10 +191,12 @@ export default function GameNavigation({
           {entries.map(([id, label, Icon]) => (
             <button
               key={id}
+              disabled={waiting}
               aria-expanded={panel === id}
               className={`${panel === id ? "selected" : ""}${id === "map" && guide.selected ? " has-map-target" : ""}`}
               onClick={() => {
                 setNotice("");
+                if (id === "map") setMapView("places");
                 menus.toggle(id);
               }}
             >
@@ -218,6 +216,7 @@ export default function GameNavigation({
           <section
             className="game-menu"
             ref={ref}
+            onKeyDown={e => e.stopPropagation()}
             tabIndex={-1}
             role="dialog"
             aria-modal="true"
@@ -254,14 +253,18 @@ export default function GameNavigation({
             )}
             {panel === "map" && (
               <>
-                <p className="nav-note">
-                  {c.visiting
-                    ? "参观路线保留当前分享权限。背包始终是自己的。"
-                    : "从活动出发，也可以直接去一个地方。"}
-                </p>
-                {!c.visiting && <IslandGuide {...guide} launch={launch} scene={c.scene} />}
-                <h3>岛上的地方</h3>
+                {c.visiting ? <p className="nav-note">你正在参观朋友的家园。</p> : (
+                  <div className="nav-tabs" role="group" aria-label="地图内容">
+                    <button aria-pressed={mapView === "places"} onClick={() => setMapView("places")}>去哪里</button>
+                    <button aria-pressed={mapView === "activities"} onClick={() => setMapView("activities")}>做什么</button>
+                  </div>
+                )}
+                {!c.visiting && mapView === "activities" ? <IslandGuide {...guide} launch={launch} scene={c.scene} /> : (
                 <div className="nav-grid">
+                  {!c.visiting && <button onClick={() => go(paths.wilderness)} aria-current={c.scene === "wilderness" ? "location" : undefined}>
+                    外围探索<small>{c.scene === "wilderness" ? "现在在这里" : "从营地出发，寻找恐龙足迹"}</small>
+                    {marker("wilderness")}
+                  </button>}
                   {sceneRegistry.map((s) => (
                     <button
                       key={s.id}
@@ -276,9 +279,7 @@ export default function GameNavigation({
                     >
                       {s.name}
                       {s.id === c.scene && <small>现在在这里</small>}
-                      {s.id === guide.selected?.scene && (
-                        <small className="island-guide-marker"><MapPin size={14} aria-hidden="true" /> 已标记</small>
-                      )}
+                      {marker(s.id)}
                     </button>
                   ))}
                   {!c.visiting &&
@@ -288,6 +289,7 @@ export default function GameNavigation({
                       </button>
                     ))}
                 </div>
+                )}
                 {c.visiting && (
                   <button onClick={() => go("/island")}>返回自己的家园</button>
                 )}
@@ -393,8 +395,19 @@ export default function GameNavigation({
             )}
             {panel === "more" && (
               <>
+                {!c.visiting && (guide.last ? (
+                  <button className="nav-resume nav-primary" onClick={() => guide.last && launch(guide.last)}>
+                    <small>继续上次活动</small><strong>{guide.last.name}</strong>
+                  </button>
+                ) : nextGoal && (
+                  <button className="nav-resume" onClick={() => openGrowth(true)}>
+                    <small>下一项小目标 · {progress(nextGoal.id)} / {nextGoal.goal.count}</small>
+                    <strong>{nextGoal.title}</strong>{nextGoal.story}
+                  </button>
+                ))}
+                <h3>活动与成长</h3>
                 <div className="nav-grid">
-                  <button onClick={() => menus.open("growth")}>
+                  <button onClick={() => openGrowth(true)}>
                     成长与小目标
                   </button>
                   {actions?.shop ? (
@@ -412,6 +425,9 @@ export default function GameNavigation({
                   {!c.visiting && <button onClick={openWorkshop}>物品工坊</button>}
                   <button onClick={() => go("/books")}>书籍与共读</button>
                   <button onClick={() => go("/learn")}>学习中心</button>
+                </div>
+                {(actions?.settings || actions?.sound || actions?.dress || actions?.save || actions?.about) && <h3>家园设置</h3>}
+                <div className="nav-grid">
                   {actions?.settings && (
                     <button onClick={() => run(actions.settings)}>
                       环境与时间
@@ -471,6 +487,7 @@ export default function GameNavigation({
                       {state.done[t.id] ? "✓ " : ""}
                       {t.title}
                     </h3>
+                    <p>{t.story}</p>
                     <p>
                       {progress(t.id)} / {t.goal.count}
                     </p>
