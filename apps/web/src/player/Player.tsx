@@ -804,7 +804,7 @@ export function PlayerRig({
         z: pos.current.z - frameStart.z,
       },
       cells,
-      boxes, grid,
+      boxes, grid, grounded.current && !bird && !sitting.current,
     );
     if (motion.blocked.y) {
       if (pos.current.y < frameStart.y) grounded.current = true;

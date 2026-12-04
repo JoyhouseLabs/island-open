@@ -41,21 +41,38 @@ export function useBuilder(
     [rotation, setRotation] = useState<0 | 1 | 2 | 3>(0),
     [cutaway, setCutaway] = useState(false),
     [storedId, setStoredId] = useState("");
-  const [shape, setShape] = useState<"single" | BatchShape>("single");
+  type ToolShape = "single" | BatchShape | NonNullable<BlockValue["form"]>;
+  const [shape, setShape] = useState<ToolShape>("single");
+  const [formsEnabled, setFormsEnabled] = useState(false);
+  const [facing, setFacing] = useState<BlockValue["rotation"]>(0);
+  const form = shape === "slab" || shape === "stairs" ? shape : undefined;
+  const block: BlockValue = {
+    definitionId: material,
+    definitionVersion: 1,
+    rotation: form === "stairs" ? facing : 0,
+    ...(form ? { form } : {}),
+  };
   const [selection, setSelection] = useState<BlockSelection | null>(null);
   const [wallHeight, setWallHeight] = useState(1);
-  const batchActive = mode === "build" && shape !== "single";
+  const batchActive =
+    mode === "build" && (shape === "wall" || shape === "floor");
   const grid = buildGridForScene(room.snapshot.scene);
   useEffect(() => {
     let active = true;
     setEnabled(false);
-    void api<{ building: boolean; islandBuilding?: boolean }>("/capabilities")
+    void api<{
+      building: boolean;
+      islandBuilding?: boolean;
+      protocols?: string[];
+    }>("/capabilities")
       .then((c) => {
-        if (active)
+        if (active) {
+          setFormsEnabled(c.protocols?.includes("blockFormsV1") ?? false);
           setEnabled(
             c.building &&
               (room.snapshot.scene !== "island" || !!c.islandBuilding),
           );
+        }
       })
       .catch(() => {});
     return () => {
@@ -138,6 +155,21 @@ export function useBuilder(
       );
     const cells = readCells(room.snapshot.construction),
       value = cells.get(cellKey(target.cell)) ?? null;
+    if (
+      mode === "build" &&
+      target.fillSlab &&
+      value?.form === "slab" &&
+      block.form === "slab" &&
+      value.definitionId === material
+    )
+      return [
+        {
+          op: "block.set",
+          cell: target.cell,
+          expected: value,
+          value: { definitionId: material, definitionVersion: 1, rotation: 0 },
+        },
+      ];
     if (mode === "build" && value)
       throw Error("这里已有方块，请指向它的表面继续搭建。");
     if (mode === "remove" && !value)
@@ -148,15 +180,12 @@ export function useBuilder(
           op: "block.set",
           cell: target.cell,
           expected: value,
-          value:
-            mode === "remove"
-              ? null
-              : { definitionId: material, definitionVersion: 1, rotation },
+          value: mode === "remove" ? null : block,
         },
       ];
     if (!target.top) throw Error("请选地面或方块的水平顶面。");
     const min = cellMin(target.cell, grid),
-      y = value ? min.y + 1 : 0;
+      y = value ? (target.surfaceY ?? min.y + 1) : 0;
     const support = value
       ? { type: "blockTop" as const, ...target.cell }
       : { type: "ground" as const };
@@ -263,6 +292,8 @@ export function useBuilder(
       rotation,
       storedId,
       batchActive,
+      shape,
+      facing,
     ],
   );
   const previewError = batchActive ? (batchPlan?.error ?? null) : preview.error;
@@ -282,6 +313,8 @@ export function useBuilder(
       const n = picked.normal ?? { x: 0, y: 1, z: 0 };
       setTarget({
         ...picked,
+        fillSlab: false,
+        surfaceY: undefined,
         cell: {
           x: picked.cell.x + n.x,
           y: picked.cell.y + n.y,
@@ -294,6 +327,7 @@ export function useBuilder(
   const editor: BuildingEditor | undefined = mode
     ? {
         mode,
+        block,
         batch: batchActive
           ? {
               selection,
@@ -332,6 +366,9 @@ export function useBuilder(
     grid,
     enabled,
     shape,
+    formsEnabled,
+    facing,
+    setFacing,
     wallHeight,
     setWallHeight,
     batchActive,

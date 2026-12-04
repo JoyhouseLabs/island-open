@@ -167,8 +167,20 @@ export default function BuildingControls({
   const explanation = (
     <section className="item-explanation" aria-label="所选物件说明">
       <strong>{selectedName}</strong>
-      <p>{descriptions[held]}</p>
-      {!compact && <ItemPreview kind={held} rotation={b.rotation} />}
+      <p>
+        {mode === "build" && b.shape === "slab"
+          ? "半格高，可直接走上去。点它的顶面再放同材质半砖，就能合成整块。"
+          : mode === "build" && b.shape === "stairs"
+            ? "每级半格。从低的一侧走上去，旋转可换上升方向。"
+            : descriptions[held]}
+      </p>
+      {!compact && (
+        <ItemPreview
+          kind={held}
+          rotation={mode === "build" ? 0 : b.rotation}
+          block={mode === "build" ? b.editor.block : undefined}
+        />
+      )}
     </section>
   );
   return (
@@ -242,10 +254,22 @@ export default function BuildingControls({
                 }
               >
                 <option value="single">单块</option>
+                {b.formsEnabled && <option value="slab">半砖</option>}
+                {b.formsEnabled && <option value="stairs">楼梯</option>}
                 <option value="wall">搭一排墙</option>
                 <option value="floor">铺地板</option>
               </select>
             </label>
+            {b.shape === "stairs" && (
+              <button
+                type="button"
+                onClick={() =>
+                  b.setFacing(((b.facing + 1) % 4) as typeof b.facing)
+                }
+              >
+                旋转楼梯 · 向{["南", "东", "北", "西"][b.facing]}上升
+              </button>
+            )}
             {b.shape === "wall" && (
               <label>
                 墙高{" "}

@@ -70,6 +70,7 @@ export type Cell = z.infer<typeof cellSchema>;
 export const blockValueSchema = z
   .object({
     definitionId: z.enum(["island:stone", "island:wood", "island:glass"]),
+    form: z.enum(["slab", "stairs"]).optional(),
     definitionVersion: z.literal(1),
     rotation: rotation.default(0),
   })
@@ -79,7 +80,7 @@ export const constructionSchema = z
   .object({
     dataVersion: z.literal(1),
     gridId: z.enum([libraryGrid.id, islandGrid.id]),
-    blockPalette: z.array(blockValueSchema).max(12),
+    blockPalette: z.array(blockValueSchema).max(36),
     chunks: z
       .array(
         z
@@ -92,7 +93,7 @@ export const constructionSchema = z
                 z
                   .object({
                     index: z.number().int().min(0).max(4095),
-                    palette: z.number().int().min(0).max(11),
+                    palette: z.number().int().min(0).max(35),
                   })
                   .strict(),
               )
@@ -122,6 +123,9 @@ export const constructionSchema = z
       ctx.addIssue({ code: "custom", message: "建筑格子超限" });
   });
 export type ConstructionSnapshot = z.infer<typeof constructionSchema>;
+export const hasBlockForms = (layout?: ConstructionSnapshot) =>
+  !!layout && (layout.blockPalette.length > 12 || layout.blockPalette.some(block => block.form !== undefined));
+
 export const blockSupportSchema = cellSchema
   .extend({ type: z.literal("blockTop") })
   .strict();
@@ -207,7 +211,7 @@ export type Placement = z.infer<typeof placementSchema>;
 export const entityPlacementSchema = z
   .object({
     entityId: z.string().min(1).max(100),
-    y: z.number().finite().min(1).max(16),
+    y: z.number().finite().min(0.5).max(16),
     support: blockSupportSchema,
   })
   .strict();

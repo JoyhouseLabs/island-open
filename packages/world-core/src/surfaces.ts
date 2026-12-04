@@ -1,5 +1,6 @@
 import type {
   BlueprintId,
+  BlockValue,
   FurnitureDefinition,
   IslandEntity,
   PlaceProp,
@@ -110,3 +111,30 @@ export const playSurfaces: Record<BlueprintId, SurfaceProfile> = {
   basket: { pass: "solid", r: 0.55 },
   mat: { pass: "through" },
 };
+
+/** Local, axis-aligned solid parts of a one-cell block. Rotation zero rises toward +Z. */
+const unitPart = (x:number,y:number,z:number, X:number,Y:number,Z:number) =>
+  ({min:{x,y,z},max:{x:X,y:Y,z:Z}});
+const lowerSlab = unitPart(0,0,0,1,0.5,1);
+const blockSurfaces = {
+  cube: [[unitPart(0,0,0,1,1,1)]],
+  slab: [[lowerSlab]],
+  stairs: [
+    [lowerSlab,unitPart(0,0.5,0.5,1,1,1)],
+    [lowerSlab,unitPart(0.5,0.5,0,1,1,1)],
+    [lowerSlab,unitPart(0,0.5,0,1,1,0.5)],
+    [lowerSlab,unitPart(0,0.5,0,0.5,1,1)],
+  ],
+} satisfies Record<NonNullable<BlockValue["form"]> | "cube", ReturnType<typeof unitPart>[][]>;
+export function blockParts(block: BlockValue) {
+  return blockSurfaces[block.form ?? "cube"][block.form === "stairs" ? block.rotation : 0]!;
+}
+/** Surface height at the centre of a horizontal half-cell quadrant. */
+export function blockTop(block: BlockValue, x:number, z:number) {
+  const parts = blockParts(block);
+  for (let i = parts.length-1; i >= 0; i--) {
+    const part = parts[i]!;
+    if (x >= part.min.x && x < part.max.x && z >= part.min.z && z < part.max.z) return part.max.y;
+  }
+  return 0;
+}

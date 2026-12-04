@@ -22,7 +22,7 @@ import {
   hitCell,
   readCells,
   packCells,
-  validateBuilding,
+  validateBuilding, blockParts, supportsFootprint,
   bodyBlocked,
   moveBody,
   cellMin,
@@ -379,4 +379,105 @@ test("reverse corners, dominant-axis walls, raised floors and atomic selection l
       ).snapshot,
     ).toBeNull();
   }
+});
+
+test("the four stair directions share their mesh, walkable treads and head clearance", () => {
+  const zero = libraryGrid.origin;
+  const centre = { x: zero.x + 4.5, y: 0, z: zero.z + 4.5 };
+  const slab = { ...stone, form: "slab" as const };
+  for (const rotation of [0, 1, 2, 3] as const) {
+    const stairs = { ...stone, form: "stairs" as const, rotation };
+    const dx = [0, 1, 0, -1][rotation]!,
+      dz = [1, 0, -1, 0][rotation]!;
+    const cells = new Map([["4,0,4", stairs]]);
+    const start = { x: centre.x - dx * 1.1, y: 0, z: centre.z - dz * 1.1 };
+    const walk = (
+      from: typeof start,
+      d: number,
+      obstacles: Parameters<typeof moveBody>[3] = [],
+    ) =>
+      moveBody(
+        from,
+        { x: dx * d, y: 0, z: dz * d },
+        cells,
+        obstacles,
+        libraryGrid,
+        true,
+      );
+    const lower = walk(start, 0.6).position;
+    expect(lower.y).toBeCloseTo(0.5);
+    const upper = walk(lower, 0.8).position;
+    expect(upper.y).toBeCloseTo(1);
+    const highApproach = {
+      x: centre.x + dx * 1.1,
+      y: 0,
+      z: centre.z + dz * 1.1,
+    };
+    expect(walk(highApproach, -0.8).position.y).toBe(0);
+    const ceiling = {
+      min: { x: centre.x - 2, y: 2.15, z: centre.z - 2 },
+      max: { x: centre.x + 2, y: 3, z: centre.z + 2 },
+    };
+    expect(walk(start, 0.8, [ceiling]).position.y).toBe(0);
+    expect(blockParts(stairs)).toHaveLength(2);
+  }
+  const blocks = new Map([["4,0,4", slab]]);
+  const bounds = {
+    min: { x: centre.x - 0.3, y: 0.5, z: centre.z - 0.3 },
+    max: { x: centre.x + 0.3, y: 1.2, z: centre.z + 0.3 },
+  };
+  expect(supportsFootprint(blocks, bounds, 0)).toBe(true);
+  expect(
+    supportsFootprint(
+      new Map([["4,0,4", { ...stone, form: "stairs" }]]),
+      bounds,
+      0,
+    ),
+  ).toBe(false);
+  expect(
+    validateBuilding(
+      {
+        ...blank(),
+        construction: packCells(
+          new Map([
+            ["4,0,4", slab],
+            ["4,1,4", stone],
+          ]),
+        ),
+      },
+      blank(),
+    ),
+  ).toMatch(/连接/);
+  expect(
+    readCells(
+      packCells(
+        new Map([
+          ["4,0,4", slab],
+          ["5,0,4", stone],
+        ]),
+      ),
+    ).get("4,0,4"),
+  ).toEqual(slab);
+  const flower = {
+    id: randomUUID(),
+    kind: "flower" as const,
+    x: centre.x,
+    z: centre.z,
+    seed: 1,
+    growth: 1,
+  };
+  const supported = {
+    ...blank(),
+    construction: packCells(blocks),
+    entities: [flower],
+    entityPlacements: [
+      {
+        entityId: flower.id,
+        y: 0.5,
+        support: { type: "blockTop" as const, x: 4, y: 0, z: 4 },
+      },
+    ],
+  };
+  expect(worldSchema.safeParse(supported).success).toBe(true);
+  expect(validateBuilding(supported)).toBeNull();
 });

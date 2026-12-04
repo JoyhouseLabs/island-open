@@ -1,3 +1,4 @@
+import { blockGeometries } from "./blockGeometry";
 import { memo, useEffect, useMemo, useRef } from "react";
 import { BatchSelectionLayer } from "./BatchSelectionLayer";
 import { isDrag } from "../interaction/tap";
@@ -13,7 +14,7 @@ import {
   type BlockValue,
 } from "@island/contracts";
 import {
-  groundHeight, readCells,
+  groundHeight, readCells, blockParts,
   cellKey,
   parseCell,
   cellMin,
@@ -40,126 +41,6 @@ function usePlacementPick(editor?: BuildingEditor) {
       editor.place(target);
   };
 }
-const faceData = [
-  {
-    n: [1, 0, 0],
-    v: [
-      [1, 0, 0],
-      [1, 1, 0],
-      [1, 1, 1],
-      [1, 0, 1],
-    ],
-  },
-  {
-    n: [-1, 0, 0],
-    v: [
-      [0, 0, 1],
-      [0, 1, 1],
-      [0, 1, 0],
-      [0, 0, 0],
-    ],
-  },
-  {
-    n: [0, 1, 0],
-    v: [
-      [0, 1, 1],
-      [1, 1, 1],
-      [1, 1, 0],
-      [0, 1, 0],
-    ],
-  },
-  {
-    n: [0, -1, 0],
-    v: [
-      [0, 0, 0],
-      [1, 0, 0],
-      [1, 0, 1],
-      [0, 0, 1],
-    ],
-  },
-  {
-    n: [0, 0, 1],
-    v: [
-      [1, 0, 1],
-      [1, 1, 1],
-      [0, 1, 1],
-      [0, 0, 1],
-    ],
-  },
-  {
-    n: [0, 0, -1],
-    v: [
-      [0, 0, 0],
-      [0, 1, 0],
-      [1, 1, 0],
-      [1, 0, 0],
-    ],
-  },
-];
-function geometries(
-  grid: BuildGrid,
-  entries: [string, BlockValue][],
-  all: Map<string, BlockValue>,
-) {
-  const groups = new Map<
-    string,
-    { pos: number[]; uv: number[]; color: number[] }
-  >();
-  const corner: [number, number][] = [
-    [0, 0],
-    [0, 1],
-    [1, 1],
-    [1, 0],
-  ];
-  for (const [k, v] of entries) {
-    const c = parseCell(k),
-      min = cellMin(c, grid);
-    for (const f of faceData) {
-      const [dx, dy, dz] = f.n,
-        neighbor = all.get(
-          cellKey({ x: c.x + dx!, y: c.y + dy!, z: c.z + dz! }),
-        );
-      if (
-        neighbor &&
-        neighbor.definitionId !== "island:glass" &&
-        v.definitionId !== "island:glass"
-      )
-        continue;
-      if (
-        neighbor?.definitionId === v.definitionId &&
-        v.definitionId === "island:glass"
-      )
-        continue;
-      const key = `${v.definitionId}:${c.y >= 4 ? "high" : "low"}`;
-      let data = groups.get(key);
-      if (!data) {
-        data = { pos: [], uv: [], color: [] };
-        groups.set(key, data);
-      }
-      for (const index of [0, 1, 2, 0, 2, 3]) {
-        const p = f.v[index]!;
-        const t = corner[index]!;
-        data.pos.push(min.x + p[0]!, min.y + p[1]!, min.z + p[2]!);
-        data.uv.push(t[0], t[1]);
-        // Subtle face contrast keeps volumes legible in the island's soft light.
-        const shade =
-          f.n[1] === 1 ? 1 : f.n[1] === -1 ? 0.65 : f.n[0] ? 0.86 : 0.94;
-        data.color.push(shade, shade, shade);
-      }
-    }
-  }
-  return [...groups].map(([key, data]) => {
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute(
-      "position",
-      new T.Float32BufferAttribute(data.pos, 3),
-    );
-    geometry.setAttribute("uv", new T.Float32BufferAttribute(data.uv, 2));
-    geometry.setAttribute("color", new T.Float32BufferAttribute(data.color, 3));
-    geometry.computeVertexNormals();
-    return { key, geometry };
-  });
-}
 const Chunk = memo(
   function Chunk({
     grid, entries,
@@ -173,7 +54,7 @@ const Chunk = memo(
     signature: string;
     editor?: BuildingEditor;
   }) {
-    const meshes = useMemo(() => geometries(grid, entries, all), [grid, signature]);
+    const meshes = useMemo(() => blockGeometries(grid, entries, all), [grid, signature]);
     useEffect(
       () => () => meshes.forEach((m) => m.geometry.dispose()),
       [meshes],
@@ -185,12 +66,15 @@ const Chunk = memo(
         return;
       if (hover && (e.nativeEvent.buttons || editor.mode === "remove")) return;
       e.stopPropagation();
+      const normal = e.face.normal;
+      const cell = hitCell(e.point,normal,false,grid);
+      const prior = all.get(cellKey(cell));
+      const fillSlab = editor.mode === "build" && normal.y > 0.5 && editor.block.form === "slab" &&
+        prior?.form === "slab" && editor.block.definitionId === prior.definitionId;
       const target: BuildTarget = {
-        cell: hitCell(
-          e.point,
-          { x: e.face.normal.x, y: e.face.normal.y, z: e.face.normal.z },
-          editor.mode === "build", grid,
-        ),
+        cell: editor.mode === "build" && !fillSlab ? hitCell(e.point,normal,true,grid) : cell,
+        ...(fillSlab ? {fillSlab:true} : {}),
+        ...(normal.y > 0.5 ? {surfaceY: Math.round((e.point.y-grid.origin.y)*2)/2 + grid.origin.y} : {}),
         top: e.face.normal.y > 0.5,
         normal: { x: e.face.normal.x, y: e.face.normal.y, z: e.face.normal.z },
       };
@@ -376,7 +260,7 @@ export default function BuildingLayer({
   const preview = target && "cell" in target ? cellMin(target.cell, grid) : null;
   const previewY =
     preview && target && "cell" in target && cells.has(cellKey(target.cell))
-      ? preview.y + 1
+      ? target.surfaceY ?? preview.y + 1
       : 0;
   const groundPick = (
     e: ThreeEvent<MouseEvent | PointerEvent>,
@@ -487,27 +371,13 @@ export default function BuildingLayer({
           editor={editor}
         />
       ))}
-      {preview && editor && editor.mode === "build" && (
-        <mesh
-          position={[preview.x + 0.5, preview.y + 0.5, preview.z + 0.5]}
-          raycast={() => null}
-        >
-          <boxGeometry args={[0.98, 0.98, 0.98]} />
-          <meshStandardMaterial
-            map={blockMap(
-              editor.held === "wood"
-                ? "wood"
-                : editor.held === "glass"
-                  ? "glass"
-                  : "stone",
-            )}
-            transparent
-            opacity={0.45}
-            color={editor.previewError ? "#e77c70" : "#b8efd2"}
-            depthWrite={false}
-          />
+      {preview && editor?.mode === "build" && blockParts(editor.block).map(({min,max},i) => (
+        <mesh key={i} position={[preview.x+(min.x+max.x)/2, preview.y+(min.y+max.y)/2+(target && "cell" in target && target.fillSlab ? 0.5 : 0), preview.z+(min.z+max.z)/2]} raycast={() => null}>
+          <boxGeometry args={[max.x-min.x-0.01,max.y-min.y-0.01,max.z-min.z-0.01]} />
+          <meshStandardMaterial map={blockMap(editor.held === "wood" ? "wood" : editor.held === "glass" ? "glass" : "stone")}
+            transparent opacity={0.45} color={editor.previewError ? "#e77c70" : "#b8efd2"} depthWrite={false} />
         </mesh>
-      )}
+      ))}
       {preview && editor && editor.mode === "device" && (
         <group
           position={[preview.x + 0.5, previewY, preview.z + 0.5]}

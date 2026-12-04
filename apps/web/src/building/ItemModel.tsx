@@ -1,14 +1,31 @@
+import { useEffect, useMemo } from "react";
+import { libraryGrid } from "@island/contracts";
+import { blockGeometries } from "./blockGeometry";
+import type { BlockValue } from "@island/contracts";
 import type { GlyphId } from "./itemGlyphs";
 import { blockMap } from "./blockTextures";
 import { Plants } from "../Plants";
 
+function PreviewBlockGeometry({ block }: { block: BlockValue }) {
+  const geometry = useMemo(() => {
+    const cells = new Map([["0,0,0", block]]);
+    const { geometry } = blockGeometries(libraryGrid, [...cells], cells)[0]!;
+    const { x, y, z } = libraryGrid.origin;
+    return geometry.translate(-x - 0.5, -y, -z - 0.5);
+  }, [block]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <primitive object={geometry} attach="geometry" />;
+}
+
 /** Shared by the inspection view, placement ghost and saved scene objects. */
 export function ItemModel({
   kind,
+  block,
   ghost = false,
   occupied = false,
 }: {
   kind: GlyphId;
+  block?: BlockValue;
   ghost?: boolean;
   occupied?: boolean;
 }) {
@@ -32,12 +49,16 @@ export function ItemModel({
   );
   if (kind === "stone" || kind === "wood" || kind === "glass")
     return (
-      <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1, 1, 1]} />
+      <mesh position={[0, block?.form ? 0 : 0.5, 0]} castShadow receiveShadow>
+        {block?.form ? (
+          <PreviewBlockGeometry block={block} />
+        ) : (
+          <boxGeometry args={[1, 1, 1]} />
+        )}
         <meshStandardMaterial
           map={blockMap(kind)}
           transparent={ghost || kind === "glass"}
-          opacity={kind === "glass" ? 0.55 : ghost ? 0.55 : 1}
+          opacity={ghost || kind === "glass" ? 0.55 : 1}
           depthWrite={!ghost && kind !== "glass"}
         />
       </mesh>

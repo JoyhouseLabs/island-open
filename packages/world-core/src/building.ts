@@ -11,7 +11,7 @@ import {
 } from "@island/contracts";
 import { groundHeight } from "./index.js";
 import { furnitureSize } from "./shop.js";
-import { benchGeometry } from "./surfaces.js";
+import { benchGeometry, blockParts, blockTop } from "./surfaces.js";
 import { libraryFeatures } from "./scenes.js";
 export const cellKey = (c: Cell) => `${c.x},${c.y},${c.z}`;
 export const parseCell = (k: string): Cell => {
@@ -25,7 +25,7 @@ export const sameValue = (
   (!a && !b) ||
   (!!a &&
     !!b &&
-    a.definitionId === b.definitionId &&
+    a.definitionId === b.definitionId && a.form === b.form &&
     a.definitionVersion === b.definitionVersion &&
     (a.rotation ?? 0) === (b.rotation ?? 0));
 export function chunkCell(c: Cell) {
@@ -57,13 +57,13 @@ export function packCells(m: Map<string, BlockValue>, grid: BuildGrid = libraryG
   const palette = [
     ...new Map(
       [...m.values()].map((v) => [
-        JSON.stringify([v.definitionId, v.definitionVersion, v.rotation ?? 0]),
+        JSON.stringify([v.definitionId, v.definitionVersion, v.rotation ?? 0, v.form]),
         { ...v, rotation: v.rotation ?? 0 },
       ]),
     ).values(),
   ].sort(
     (a, b) =>
-      a.definitionId.localeCompare(b.definitionId) || a.rotation - b.rotation,
+      a.definitionId.localeCompare(b.definitionId) || a.rotation - b.rotation || (a.form ?? "").localeCompare(b.form ?? ""),
   );
   const chunks = new Map<
     string,
@@ -107,12 +107,24 @@ export const pointCell = (p: Cell, grid: BuildGrid = libraryGrid) => ({
   z: Math.floor(p.z - grid.origin.z),
 });
 /** Bias off an exact face, including negative coordinates and boundary edges. */
-export const hitCell = (point: Cell, normal: Cell, adjacent: boolean, grid: BuildGrid = libraryGrid) =>
-  pointCell({
-    x: point.x + normal.x * (adjacent ? 1e-5 : -1e-5),
-    y: point.y + normal.y * (adjacent ? 1e-5 : -1e-5),
-    z: point.z + normal.z * (adjacent ? 1e-5 : -1e-5),
-  }, grid);
+export function hitCell(
+  point: Cell,
+  normal: Cell,
+  adjacent: boolean,
+  grid: BuildGrid = libraryGrid,
+) {
+  const owner = pointCell(
+    {
+      x: point.x - normal.x * 1e-5,
+      y: point.y - normal.y * 1e-5,
+      z: point.z - normal.z * 1e-5,
+    },
+    grid,
+  );
+  return adjacent
+    ? { x: owner.x + normal.x, y: owner.y + normal.y, z: owner.z + normal.z }
+    : owner;
+}
 export const inGrid = (c: Cell, grid: BuildGrid = libraryGrid) =>
   c.x >= 0 &&
   c.x < grid.width &&
@@ -140,6 +152,45 @@ export const cellBox = (c: Cell, grid: BuildGrid = libraryGrid): Box => {
   const min = cellMin(c, grid);
   return { min, max: { x: min.x + 1, y: min.y + 1, z: min.z + 1 } };
 };
+export { blockParts, blockTop } from "./surfaces.js";
+function solidParts(cell: Cell, block: BlockValue, grid: BuildGrid): Box[] {
+  if (!block.form) return [cellBox(cell, grid)];
+  const origin = cellMin(cell, grid);
+  return blockParts(block).map(({ min, max }) => ({
+    min: { x: origin.x + min.x, y: origin.y + min.y, z: origin.z + min.z },
+    max: { x: origin.x + max.x, y: origin.y + max.y, z: origin.z + max.z },
+  }));
+}
+
+/** All quadrants covered by a footprint must meet its base at the same height. */
+export function supportsFootprint(
+  cells: Map<string, BlockValue>,
+  box: Box,
+  layer: number,
+  grid: BuildGrid = libraryGrid,
+) {
+  for (const cell of supportCells(box, layer, grid)) {
+    const block = cells.get(cellKey(cell));
+    if (!block) return false;
+    const origin = cellMin(cell, grid);
+    for (const x of [0, 0.5])
+      for (const z of [0, 0.5]) {
+        if (
+          origin.x + x + 0.5 <= box.min.x + 1e-5 ||
+          origin.x + x >= box.max.x - 1e-5 ||
+          origin.z + z + 0.5 <= box.min.z + 1e-5 ||
+          origin.z + z >= box.max.z - 1e-5
+        )
+          continue;
+        if (
+          Math.abs(origin.y + blockTop(block, x + 0.25, z + 0.25) - box.min.y) >
+          1e-5
+        )
+          return false;
+      }
+  }
+  return true;
+}
 export function deviceBox(d: DeviceInstance, front = false): Box | null {
   const p = d.placement;
   if (p.state === "stored") return null;
@@ -307,14 +358,18 @@ export function validateBuilding(
         connected.add(key);
         todo.push(key);
       }
-    for (let i = 0; i < todo.length; i++)
-      for (const n of neighbors(parseCell(todo[i]!))) {
+    for (let i = 0; i < todo.length; i++) {
+      const from = parseCell(todo[i]!);
+      for (const n of neighbors(from)) {
+        if (n.y > from.y && cells.get(todo[i]!)?.form === "slab") continue;
+        if (n.y < from.y && cells.get(cellKey(n))?.form === "slab") continue;
         const k = cellKey(n);
         if (cells.has(k) && !connected.has(k)) {
           connected.add(k);
           todo.push(k);
         }
       }
+    }
     if (
       previous &&
       [...cells.keys()].some((k) => !old.has(k) && !connected.has(k))
@@ -343,7 +398,7 @@ export function validateBuilding(
     if (furnishings.some(f => footprintOverlaps(box, f)))
       return "这里已有家具或作品，请先移开。";
     if (!island && protectedLibrary(box)) return "这里是书屋的保护空间。";
-    if (entityBoxes.some((e) => overlaps(box, e)))
+    if (entityBoxes.some((e) => overlaps(box, e)) && solidParts(c,v,grid).some(part => entityBoxes.some(e => overlaps(part,e))))
       return "先用整理工具移开这里的树、花或椅子。";
   }
   for (const p of placements) {
@@ -351,11 +406,10 @@ export function validateBuilding(
     if (!e || e.kind === "tree") return "支撑记录必须指向椅子或花盆。";
     const box = entityBox(e, p.y);
     if (
-      p.y !== cellMin(p.support).y + 1 ||
+      !supportsFootprint(cells, box, p.support.y) ||
       !supportCells(box, p.support.y).some(
         (c) => cellKey(c) === cellKey(p.support),
-      ) ||
-      supportCells(box, p.support.y).some((c) => !cells.has(cellKey(c)))
+      )
     )
       return "先移开上面的物件，再拆除它的支撑方块。";
     if (e.kind === "bench") {
@@ -396,11 +450,10 @@ export function validateBuilding(
     } else {
       const support = p.support;
       if (
-        p.y !== cellMin(support).y + 1 ||
+        !supportsFootprint(cells, box, support.y) ||
         !supportCells(box, support.y).some(
           (c) => cellKey(c) === cellKey(support),
-        ) ||
-        supportCells(box, support.y).some((c) => !cells.has(cellKey(c)))
+        )
       )
         return "装置底部需要完整支撑。";
     }
@@ -436,7 +489,7 @@ export function validateBuilding(
 }
 /** Derived state runs once after the entire transaction, so moving a device and
  * removing its old support in the same request is valid. */
-export function settleDevices(w: WorldSnapshot): WorldSnapshot {
+export function settleDevices(w: WorldSnapshot, before?: WorldSnapshot): WorldSnapshot {
   const cells = readCells(w.construction);
   return {
     ...w,
@@ -444,12 +497,13 @@ export function settleDevices(w: WorldSnapshot): WorldSnapshot {
       ? {
           devices: w.devices.map((d) => {
             const p = d.placement;
+            // Only previously supported devices get stored after losing their base.
+            // An invalid new placement must reach validation so its caller sees the error.
+            if (before && JSON.stringify(before.devices?.find(item => item.id === d.id)?.placement) !== JSON.stringify(p)) return d;
             if (
               p.state === "placed" &&
               p.support.type === "blockTop" &&
-              supportCells(deviceBox(d)!, p.support.y).some(
-                (c) => !cells.has(cellKey(c)),
-              )
+              !supportsFootprint(cells, deviceBox(d)!, p.support.y)
             )
               return { ...d, placement: { state: "stored" as const } };
             return d;
@@ -469,7 +523,8 @@ export function voxelBoxes(cells: Map<string, BlockValue>, box: Box, grid: Build
     for (let y = min.y; y <= max.y; y++)
       for (let z = min.z; z <= max.z; z++) {
         const c = { x, y, z };
-        if (cells.has(cellKey(c))) out.push(cellBox(c, grid));
+        const block = cells.get(cellKey(c));
+        if (block) out.push(...solidParts(c,block,grid));
       }
   return out;
 }
@@ -498,6 +553,19 @@ export function bodyBlocked(
     .concat(extra)
     .some((b) => overlaps(box, b));
 }
+/** Find a walkable half-step, checking the swept head clearance before lifting the feet. */
+function stepHeight(p:Cell, next:Cell, cells:Map<string,BlockValue>, extra:Box[], grid:BuildGrid) {
+  const body = bodyBox(next);
+  const hits = voxelBoxes(cells,body,grid).filter(part => overlaps(body,part));
+  if (!hits.length) return null;
+  const top = Math.max(...hits.map(part => part.max.y));
+  if (top <= p.y || top > p.y+0.50001) return null;
+  const headSweep = bodyBox(p);
+  headSweep.max.y += top-p.y;
+  if (voxelBoxes(cells,headSweep,grid).concat(extra).some(b=>overlaps(headSweep,b))) return null;
+  if (bodyBlocked({...next,y:top},cells,extra,grid)) return null;
+  return top;
+}
 /** Substeps plus axis separation prevent tunnelling and give diagonal sliding. */
 export function moveBody(
   start: Cell,
@@ -505,6 +573,7 @@ export function moveBody(
   cells: Map<string, BlockValue>,
   extra: Box[] = [],
   grid: BuildGrid = libraryGrid,
+  walking = false,
 ) {
   const p = { ...start };
   const n = Math.max(
@@ -518,8 +587,13 @@ export function moveBody(
   for (let i = 0; i < n; i++)
     for (const axis of ["x", "z", "y"] as const) {
       const next = { ...p, [axis]: p[axis] + delta[axis] / n };
-      if (bodyBlocked(next, cells, extra, grid)) blocked[axis] = true;
-      else p[axis] = next[axis];
+      if (!bodyBlocked(next, cells, extra, grid)) {
+        p[axis] = next[axis];
+        continue;
+      }
+      const top = walking && axis !== "y" ? stepHeight(p,next,cells,extra,grid) : null;
+      if (top === null) blocked[axis] = true;
+      else { p.y = top; p[axis] = next[axis]; }
     }
   return { position: p, blocked };
 }

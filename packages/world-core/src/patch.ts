@@ -274,7 +274,7 @@ export function applyWorldOps(
       ...(start.entityPlacements || placements.length
         ? { entityPlacements: placements }
         : {}),
-    }),
+    }, start),
   );
   if (!parsed.success) return { ok: false, code: "INVALID" };
   return { ok: true, snapshot: parsed.data };
