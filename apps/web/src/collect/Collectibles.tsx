@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as T from "three";
 import {
   forageCatalog,
@@ -12,6 +12,7 @@ import { openCard } from "../cards/store";
 import { specFor } from "../places/specs";
 import { emitGrowth, growth } from "../progress/store";
 import { pickupChime } from "./chime";
+import { DOUBLE_CLICK_MS, isSecondClick } from "./doubleClick";
 
 /** How long a picked spot stays empty before it refills (per session). */
 const RESPAWN_MS = 180_000;
@@ -193,8 +194,8 @@ function ForageMesh({ kind }: { kind: ForageKind }) {
 
 /**
  * The scene's forage: deterministic per world seed, auto-picked by walking
- * close, refilling after a while. Counts and first-find stars go to the
- * growth journal, which the backpack panel reads.
+ * close to it or by double-clicking it, refilling after a while. Counts and
+ * first-find stars go to the growth journal, which the backpack panel reads.
  */
 export default function Collectibles({
   scene,
@@ -232,6 +233,20 @@ export default function Collectibles({
   >([]);
   const groups = useRef(new Map<string, T.Group>());
   const lastCheck = useRef(0);
+  const clock = useThree((s) => s.clock);
+  /** The click that is still waiting to see whether a second one follows. */
+  const pendingClick = useRef<{ id: string; at: number; timer: number } | null>(
+    null,
+  );
+
+  useEffect(
+    () => () => {
+      // No card may open over the next scene once this one has gone.
+      if (pendingClick.current)
+        window.clearTimeout(pendingClick.current.timer);
+    },
+    [],
+  );
 
   useEffect(() => {
     // Refills are checked lazily on render ticks, not by a timer.
@@ -249,7 +264,31 @@ export default function Collectibles({
     return () => window.clearInterval(id);
   }, []);
 
-  useFrame(({ clock }) => {
+  /**
+   * Picks one thing up where it lies: the count, a star on the first find,
+   * the chime and the sparks.
+   */
+  const pick = (spot: ForageSpot) => {
+    growth.collect(spot.kind, names[spot.kind] ?? spot.kind);
+    emitGrowth({ type: "collect.picked", detail: spot.kind });
+    pickupChime(spot.kind);
+    const burst = {
+      id: spot.id,
+      x: spot.x,
+      z: spot.z,
+      y: spec.height(spot.x, spot.z) + 0.3,
+      color: colors[spot.kind] ?? "#efe3cf",
+      born: clock.elapsedTime,
+    };
+    setBursts((prev) => [...prev, burst]);
+    window.setTimeout(
+      () => setBursts((prev) => prev.filter((b) => b.id !== burst.id)),
+      BURST_MS,
+    );
+    setTaken((prev) => ({ ...prev, [spot.id]: Date.now() }));
+  };
+
+  useFrame(() => {
     const t = clock.elapsedTime;
     let i = 0;
     for (const spot of spots) {
@@ -265,27 +304,10 @@ export default function Collectibles({
     lastCheck.current = t;
     const player = playerAgent();
     if (!player) return;
-    const now = Date.now();
     for (const spot of spots) {
       if (taken[spot.id]) continue;
       if (Math.hypot(player.x - spot.x, player.z - spot.z) < PICK_RADIUS) {
-        growth.collect(spot.kind, names[spot.kind] ?? spot.kind);
-        emitGrowth({ type: "collect.picked", detail: spot.kind });
-        pickupChime(spot.kind);
-        const burst = {
-          id: spot.id,
-          x: spot.x,
-          z: spot.z,
-          y: spec.height(spot.x, spot.z) + 0.3,
-          color: colors[spot.kind] ?? "#efe3cf",
-          born: clock.elapsedTime,
-        };
-        setBursts((prev) => [...prev, burst]);
-        window.setTimeout(
-          () => setBursts((prev) => prev.filter((b) => b.id !== burst.id)),
-          BURST_MS,
-        );
-        setTaken((prev) => ({ ...prev, [spot.id]: now }));
+        pick(spot);
         break;
       }
     }
@@ -299,10 +321,30 @@ export default function Collectibles({
           <group
             key={spot.id}
             onClick={(e) => {
-              // A camera drag also ends in a click; only real taps open cards.
+              // A camera drag also ends in a click; only real taps count.
               if (e.delta > 5) return;
               e.stopPropagation();
-              openCard(`forage:${spot.kind}`);
+              const now = performance.now();
+              const earlier = pendingClick.current;
+              if (earlier && isSecondClick(earlier, spot.id, now)) {
+                // Double-clicked: picked up where it lies, and no card opens.
+                window.clearTimeout(earlier.timer);
+                pendingClick.current = null;
+                pick(spot);
+                return;
+              }
+              // One click opens the card — after waiting to see whether a
+              // second one follows, because the card covers the scene and
+              // would take that click itself.
+              if (earlier) window.clearTimeout(earlier.timer);
+              pendingClick.current = {
+                id: spot.id,
+                at: now,
+                timer: window.setTimeout(() => {
+                  pendingClick.current = null;
+                  openCard(`forage:${spot.kind}`);
+                }, DOUBLE_CLICK_MS),
+              };
             }}
             ref={(g) => {
               if (g) groups.current.set(spot.id, g);
