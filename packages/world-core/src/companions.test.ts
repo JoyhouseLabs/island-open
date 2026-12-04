@@ -3,6 +3,7 @@ import type { Point } from "./index.js";
 import { BIRD_RULES } from "@island/contracts";
 import {
   COMPANION,
+  ridingSpace,
   companionBeside,
   companionCaughtOut,
   companionPerch,
@@ -301,4 +302,13 @@ describe("companions: pace", () => {
     expect(trot * COMPANION.dash).toBeGreaterThan(sprint * 1.5);
     expect(COMPANION.dash).toBeLessThan(3);
   });
+});
+
+test("a flyer needs wing room and both riders always have walkable landing ground", () => {
+  const trail = (x: number, z: number) => Math.abs(x) < 1 && z >= 0;
+  expect(ridingSpace("glide", 0, 5, trail)).toBe(false);
+  expect(ridingSpace("dash", 0, 5, trail)).toBe(true);
+  expect(ridingSpace("dash", 0, 0, trail)).toBe(false);
+  expect(ridingSpace("glide", 8, 5, () => true)).toBe(true);
+  expect(ridingSpace("glide", 0, 0, (x, z) => x !== 0 || z !== 0)).toBe(false);
 });

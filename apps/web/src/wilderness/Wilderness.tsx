@@ -1,3 +1,5 @@
+import { mountStyle, useMountRig } from "../player/birdMount";
+import { RidingAvatar } from "../player/RidingAvatar";
 import { topInputLayer, useInputLayer } from "../navigation/inputLayers";
 import { menus } from "../navigation/store";
 import {
@@ -19,7 +21,7 @@ import {
   chunkAt,
   type ChunkCoord,
   chunkKey,
-  COMPANION,
+  COMPANION, ridingSpace, ridingStyles,
   wildBiome,
   wildBlocked,
   type WildEncounter,
@@ -93,6 +95,8 @@ function Walker({
       return true;
     },
   }), [seed, stream]);
+  const bird = useMountRig("wilderness", true, style => ridingSpace(style, position.current.x, position.current.z, terrain.walkable));
+  const ride = bird && ridingStyles[mountStyle(bird)];
   useEffect(() => () => {
     dropAgent("player");
     playerRide.boostUntil = -1;
@@ -138,15 +142,16 @@ function Walker({
       const angle = target
         ? Math.atan2(camera.position.x - target.x, camera.position.z - target.z)
         : 0;
-      const speed =
+      const speed = dt * (ride ? WILDERNESS_WALK_SPEED * ride.speed :
         (input.current.sprint || held("ShiftLeft") || held("ShiftRight")
           ? 15
-          : WILDERNESS_WALK_SPEED) * (clock.elapsedTime < playerRide.boostUntil ? COMPANION.greetingSpeed : 1) * dt;
+          : WILDERNESS_WALK_SPEED) * (clock.elapsedTime < playerRide.boostUntil ? COMPANION.greetingSpeed : 1));
       const vx =
           ((dx * Math.cos(angle) + dz * Math.sin(angle)) / length) * speed,
         vz = ((dz * Math.cos(angle) - dx * Math.sin(angle)) / length) * speed;
-      if (terrain.walkable(p.x + vx, p.z)) p.x += vx;
-      if (terrain.walkable(p.x, p.z + vz)) p.z += vz;
+      const passable = bird ? (x: number, z: number) => ridingSpace(mountStyle(bird), x, z, terrain.walkable) : terrain.walkable;
+      if (passable(p.x + vx, p.z)) p.x += vx;
+      if (passable(p.x, p.z + vz)) p.z += vz;
       if (body.current) body.current.rotation.y = Math.atan2(vx, vz);
     }
     const y = wildHeight(seed, p.x, p.z),
@@ -159,7 +164,7 @@ function Walker({
     camera.position.x += p.x - oldX;
     camera.position.z += p.z - oldZ;
     camera.position.y += y - oldY;
-    controls.current?.target.set(x, y + 1.4, z);
+    controls.current?.target.set(x, y + 1.4 + (ride ? ride.lift + ride.seat : 0), z);
     controls.current?.update();
     timer.current += dt;
     const c = chunkAt(p.x, p.z);
@@ -171,7 +176,7 @@ function Walker({
   return (
     <>
       <group ref={body}>
-        <AvatarMesh config={avatar} anim={anim} />
+        {bird ? <RidingAvatar bird={bird} avatar={avatar} anim={anim} /> : <AvatarMesh config={avatar} anim={anim} />}
       </group>
       <group position={[-center.x * CHUNK_SIZE, 0, -center.z * CHUNK_SIZE]}>
         <CarriedCompanions scene="wilderness" entities={EMPTY_ENTITIES} terrain={terrain} speed={WILDERNESS_WALK_SPEED} />

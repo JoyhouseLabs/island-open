@@ -1,3 +1,4 @@
+import { dismount, mountBird, mountStyle, useRideAvailable, useRidingBird } from "../player/birdMount";
 import { useInputLayer } from "../navigation/inputLayers";
 import { ResidentMemoryContent, useResidentMind } from "./mind";
 import { ResidentChain } from "./ResidentChain";
@@ -151,6 +152,17 @@ function Details({ animal }: { animal: AnimalSelection }) {
     playerChat = usePlayerChat();
   const talking = !!open || !!npc || !!playerChat;
   const study = useStudy();
+  const mount = useRidingBird();
+  const canRide = useRideAvailable();
+  const team = useBirdSession();
+  const bird = animal.companion && isWildCatch(animal.companion) ? animal.companion : null;
+  const canMountBird = bird && team?.ready && team.state.caught.includes(bird);
+  let previewHint = "拖动预览，可以看看伙伴的另一面。";
+  if (canMountBird) {
+    previewHint = canRide
+      ? (mountStyle(bird) === "glide" ? "骑上闪电鸟，可以沿开阔地面低飞。" : "骑上格斗闪电鸟，可以沿地面疾跑。")
+      : "到室外开启化身行走，等场景就绪后就可以骑上伙伴。";
+  }
   useInputLayer("profile", !talking, panelRef, animalDetails.close);
   useEffect(() => {
     let alive = true;
@@ -258,11 +270,21 @@ function Details({ animal }: { animal: AnimalSelection }) {
             学一学
           </button>
         )}
+        {canMountBird && (
+          <button disabled={!canRide || talking || team.busy || !!team.pending} onClick={() => {
+            if (mount === bird) dismount();
+            else {
+              const reason = mountBird(bird);
+              if (reason) { setFeedback(reason); return; }
+            }
+            animalDetails.close();
+          }}>{mount === bird ? "下来" : "骑上"}</button>
+        )}
         {animal.companion && <CompanionToggle animal={animal} />}
         {animal.companion && <ReleaseButton animal={animal} />}
       </div>
       <p className="animal-feedback" role="status">
-        {feedback || "拖动预览，可以看看伙伴的另一面。"}
+        {feedback || previewHint}
       </p>
       <nav className="animal-tabs" aria-label="伙伴档案栏目">
         {(

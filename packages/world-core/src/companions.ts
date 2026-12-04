@@ -240,3 +240,16 @@ export function companionBeside(
 export function companionPerch(perch: Point): Point {
   return companionSpot(perch, perch, 0);
 }
+
+// The rider stays over ground where they can step off immediately. A gliding
+// bird also needs clear ground on both sides for its unfolded wings.
+export const ridingStyles = {
+  glide: { lift: 1.8, seat: 1.37, speed: 1.55, clearance: 2 },
+  dash: { lift: 0, seat: 1.17, speed: 2, clearance: 0.55 },
+} as const;
+export type RidingStyle = keyof typeof ridingStyles;
+
+export function ridingSpace(style: RidingStyle, x: number, z: number, clear: (x: number, z: number) => boolean) {
+  const r = ridingStyles[style].clearance;
+  return clear(x, z) && clear(x + r, z) && clear(x - r, z) && clear(x, z + r) && clear(x, z - r);
+}

@@ -60,7 +60,7 @@ export function nearestAgent(
 ): (AgentInfo & { id: string; distance: number }) | null {
   let best: (AgentInfo & { id: string; distance: number }) | null = null;
   for (const [id, info] of registry) {
-    if (id === exclude || info.kind === "player") continue;
+    if (id === exclude || info.kind === "player" || info.action === "mounted") continue;
     const distance = Math.hypot(info.x - x, info.z - z);
     if (distance < radius && (!best || distance < best.distance))
       best = { ...info, id, distance };

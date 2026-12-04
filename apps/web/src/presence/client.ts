@@ -1,10 +1,15 @@
+import { wildBirdAgent } from "../birds/store";
 import { useSyncExternalStore } from "react";
 import {
+  wildBirdIds, wildBirdSpecies, type WildBird,
   presenceServerSchema,
   type AgentWire,
   type AvatarWire,
   type PresenceServerMessage,
 } from "@island/contracts";
+
+/** The scene can accumulate turns while interpolating. The wire accepts [-π, π]. */
+export const wireYaw = (yaw: number) => Math.atan2(Math.sin(yaw), Math.cos(yaw));
 
 /** Everything the renderer needs for one remote player each frame. */
 export interface RemotePlayer {
@@ -50,6 +55,7 @@ interface Snapshot {
   bubbles: Bubble[];
   /** Latest "the world you are looking at changed" notice. */
   worldEvent: WorldEvent | null;
+  hostMount: WildBird | null;
 }
 
 interface ConnectOptions {
@@ -81,6 +87,7 @@ class PresenceClient {
   /** Host-simulated NPC poses; read per frame by the visitor's renderer. */
   private readonly agents = new Map<string, AgentWire>();
   agentsAt = 0;
+  private mountExpiry: ReturnType<typeof setTimeout> | undefined;
   private hostConnId: string | null = null;
   private readonly listeners = new Set<() => void>();
   readonly selfPose: Pose = { x: 0, z: 0, yaw: 0, moving: false };
@@ -91,6 +98,7 @@ class PresenceClient {
     players: [],
     bubbles: [],
     worldEvent: null,
+    hostMount: null,
   };
 
   subscribe = (notify: () => void) => {
@@ -106,6 +114,10 @@ class PresenceClient {
   /** Latest pose of a remote player, or null before their first report. */
   poseOf(id: string): Pose | null {
     return this.poses.get(id) ?? null;
+  }
+
+  isAgentHost(id: string) {
+    return id === this.hostConnId;
   }
 
   /** The host's latest resident-animal frames (empty when none arrived). */
@@ -131,6 +143,7 @@ class PresenceClient {
   }
 
   disconnect() {
+    clearTimeout(this.mountExpiry);
     this.room = null;
     this.opts = null;
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -143,7 +156,7 @@ class PresenceClient {
     this.agentsAt = 0;
     this.selfHost = false;
     if (this.state.status !== "offline" || this.state.players.length)
-      this.commit({ status: "offline", players: [], bubbles: [] });
+      this.commit({ status: "offline", players: [], bubbles: [], hostMount: null });
   }
 
   private open() {
@@ -160,7 +173,8 @@ class PresenceClient {
     socket.onopen = () => {
       this.retry = 0;
       const { name, avatar } = this.opts!;
-      socket.send(JSON.stringify({ type: "hello", name, avatar }));
+      // Account display names may include a provider prefix beyond the wire limit.
+      socket.send(JSON.stringify({ type: "hello", name: name.slice(0, 24).trim(), avatar }));
       // The server only knows a pose it received on this connection. Forget
       // what the previous socket was told, or a player standing still through
       // a reconnect never reappears for proximity checks until they move.
@@ -182,7 +196,8 @@ class PresenceClient {
       if (this.socket !== socket) return; // replaced or disconnected
       this.socket = null;
       this.poses.clear();
-      this.commit({ status: "offline", players: [] });
+      clearTimeout(this.mountExpiry);
+      this.commit({ status: "offline", players: [], hostMount: null });
       if (!this.room) return;
       // 4401/4403 are deliberate refusals (session ended, sharing closed,
       // bad token or origin): retrying cannot succeed, so drop to offline
@@ -206,20 +221,23 @@ class PresenceClient {
         msg.type === "welcome" ? msg.players : [msg.player];
       if (msg.type === "welcome") this.selfHost = msg.host;
       const players = [...this.state.players];
+      const previousHost = this.hostConnId;
       for (const p of list) {
         if (!players.some((q) => q.id === p.id)) players.push(p);
         if (p.host) this.hostConnId = p.id;
         if (!this.poses.has(p.id)) this.poses.set(p.id, { x: 0, z: 0, yaw: 0, moving: false });
       }
-      this.commit({ players });
+      this.commit({ players, hostMount: previousHost === this.hostConnId ? this.state.hostMount : null });
     } else if (msg.type === "leave") {
       this.poses.delete(msg.id);
-      if (msg.id === this.hostConnId) {
-        this.hostConnId = null;
+      const hostLeft = msg.id === this.hostConnId;
+      if (hostLeft) {
+        this.hostConnId = this.state.players.find(p => p.host && p.id !== msg.id)?.id ?? null;
         this.agents.clear();
         this.agentsAt = 0;
       }
       this.commit({
+        hostMount: hostLeft ? null : this.state.hostMount,
         players: this.state.players.filter((p) => p.id !== msg.id),
         bubbles: this.state.bubbles.filter((b) => b.by !== msg.id),
       });
@@ -239,6 +257,13 @@ class PresenceClient {
       this.agents.clear();
       for (const a of msg.agents) this.agents.set(a.id, a);
       this.agentsAt = Date.now();
+      const bird = wildBirdIds.find(id => {
+        const agent = this.agents.get(wildBirdAgent(id));
+        return agent?.kind === wildBirdSpecies[id] && agent.action === "mounted";
+      }) ?? null;
+      if (bird !== this.state.hostMount) this.commit({ hostMount: bird });
+      clearTimeout(this.mountExpiry);
+      if (bird) this.mountExpiry = setTimeout(() => this.commit({ hostMount: null }), 4000);
     } else if (msg.type === "content") {
       window.dispatchEvent(new CustomEvent("island-content-changed",{detail:{worldId:msg.world,revision:msg.revision}}));
     } else if (msg.type === "world") {
@@ -278,7 +303,7 @@ class PresenceClient {
     if (now - this.lastSent < 125) return;
     this.lastSent = now;
     this.lastSentPose = { x, z, yaw, moving };
-    this.socket.send(JSON.stringify({ type: "pos", x, z, yaw, moving }));
+    this.socket.send(JSON.stringify({ type: "pos", x, z, yaw: wireYaw(yaw), moving }));
   }
 
   /** The host rig calls this every frame with its resident animals; frames

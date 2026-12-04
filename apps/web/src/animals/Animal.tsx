@@ -1,3 +1,4 @@
+import { currentMount, useRidingBird } from "../player/birdMount";
 import { animalInspectors } from "./detailsStore";
 import { isDrag } from "../interaction/tap";
 import { consumeResidentRest, restDestinations, greetings } from "./mindState";
@@ -93,6 +94,7 @@ export function Animal({
   entities: IslandEntity[];
   travel?: { terrain: CompanionTerrain; speed: number };
 }) {
+  const ridingBird = useRidingBird();
   const spec = travel?.terrain ?? specFor(scene);
   const walkable = ({ x, z }: { x: number; z: number }) => spec.walkable(x, z);
   const root = useRef<any>(null);
@@ -137,6 +139,7 @@ export function Animal({
     placed: !resident.catchId,
     /** Whether it was walking with the player last frame, so being let go is noticed. */
     wasCompanion: false,
+    wasRidden: false,
     /** Whether it has spent a frame living in this scene, as opposed to arriving in it. */
     lived: false,
     /** Where the player was last frame, and when: a companion reads their speed from it. */
@@ -362,6 +365,10 @@ export function Animal({
     // home starts at its perch, which is where `home` already put it.)
     // An animal caught while standing here does not jump: it steps out of the
     // ball and walks the few steps to its place.
+    if (s.wasRidden) {
+      if (player && !atHome) land();
+      s.wasRidden = false;
+    }
     if (!s.placed) {
       s.placed = true;
       const here = Math.hypot((player?.x ?? 0) - s.x, (player?.z ?? 0) - s.z);
@@ -467,6 +474,16 @@ export function Animal({
         if (agentById(id)) dropAgent(id);
         return;
       }
+    }
+    const rider = currentMount();
+    if (rider && rider === resident.catchId) {
+      const player = playerAgent();
+      if (player) {
+        s.x = player.x; s.z = player.z; s.y = spec.height(s.x, s.z);
+        s.placed = true; s.wasRidden = true; s.flight = null; s.yaw = player.yaw ?? s.yaw;
+        reportAgent(id, { kind: resident.species, name: resident.name, x: s.x, z: s.z, yaw: s.yaw, action: "mounted" });
+      }
+      return;
     }
     // Sample the audio clock even during petting or dialogue.
     anim.current.mouth = voiceMouth.current?.() ?? 0;
@@ -970,6 +987,7 @@ export function Animal({
   });
 
   const headY = speciesProfiles[resident.species].behavior.headY;
+  if (ridingBird && ridingBird === resident.catchId) return null;
   return (
     <group ref={root} onClick={pet} visible={!travel || st.current.placed}>
       <group ref={body}>

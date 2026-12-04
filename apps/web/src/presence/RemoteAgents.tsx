@@ -12,8 +12,8 @@ import { Emote } from "../animals/Emote";
 import { playVoice } from "../animals/voices";
 import { emitGrowth } from "../progress/store";
 import { society } from "../society/runtime";
-import { presence } from "./client";
-import { isCompanionAgent } from "../birds/store";
+import { presence, usePresence, wireYaw } from "./client";
+import { isCompanionAgent, wildBirdAgent } from "../birds/store";
 
 function lerpAngle(from: number, to: number, t: number) {
   let d = to - from;
@@ -21,10 +21,6 @@ function lerpAngle(from: number, to: number, t: number) {
   while (d < -Math.PI) d += Math.PI * 2;
   return from + d * t;
 }
-
-/** Wrap any angle into [-π, π] — the wire protocol refuses anything else
- *  (animal spawns start at rng()×2π, which overflows the bound). */
-const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
  * On the host: relays its locally simulated residents (and only those —
@@ -54,7 +50,7 @@ export function HostAgentsSender() {
             x: a.x,
             z: a.z,
             ...(a.y !== undefined ? { y: a.y } : {}),
-            ...(a.yaw !== undefined ? { yaw: wrapAngle(a.yaw) } : {}),
+            ...(a.yaw !== undefined ? { yaw: wireYaw(a.yaw) } : {}),
             ...(a.action ? { action: a.action } : {}),
             ...(a.name ? { name: a.name } : {}),
           })),
@@ -268,6 +264,7 @@ export function RemoteAgents({
 }: {
   scene: "island" | SubSceneId | (string & {});
 }) {
+  const { hostMount } = usePresence();
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), 500);
@@ -276,7 +273,7 @@ export function RemoteAgents({
   if (!presence.agentsFresh()) return null;
   return (
     <>
-      {presence.agentList().map((a) =>
+      {presence.agentList().filter(a => !hostMount || a.id !== wildBirdAgent(hostMount)).map((a) =>
         a.kind === "custom" ? (
           <RemoteCustomAnimal key={a.id} agent={a} scene={scene} />
         ) : (

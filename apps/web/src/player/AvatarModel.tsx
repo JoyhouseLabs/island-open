@@ -9,6 +9,7 @@ export type AvatarAnim = {
   /** Optional pose: wave, spin, or sit (driven by the player controller). */
   action?: "wave" | "spin" | "sit";
   creationSeat?: boolean;
+  riding?: boolean;
   /** Mid-jump: the face makes a little "o" of delight. */
   airborne?: boolean;
 };
@@ -154,6 +155,10 @@ function Limb({
     let rx = (invert ? -swing : swing) * (x > 0 ? -1 : 1);
     let rz = 0;
     if (sitting) rx = arm ? 0.12 : 1.2;
+    if (anim.riding) {
+      rx = arm ? -0.65 : -0.5;
+      rz = (x > 0 ? 1 : -1) * (arm ? 0.08 : 0.72);
+    }
     if (anim.action === "wave" && arm === "right") {
       rx = -0.5;
       rz = 2.1 + Math.sin(anim.phase * 10) * 0.45;

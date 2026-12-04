@@ -1,3 +1,6 @@
+import { dismount, mountStyle, useMountRig } from "./birdMount";
+import { RidingAvatar } from "./RidingAvatar";
+import type { RidingStyle } from "@island/world-core";
 import { menus } from "../navigation/store";
 import { study } from "../study/store";
 import { animalDetails } from "../animals/detailsStore";
@@ -23,7 +26,7 @@ import {
   benchGeometry,
   bodyBlocked,
   bodyBox,
-  COMPANION,
+  COMPANION, ridingSpace, ridingStyles,
   creationCollisionBoxes,
   creationObstacles,
   creationSeats,
@@ -235,6 +238,13 @@ export function PlayerRig({
     ),
     fpYaw = useRef(Math.PI),
     fpPitch = useRef(-0.04);
+  const rideClear = (style: RidingStyle, x: number, z: number) => ridingSpace(style, x, z, (px, pz) => {
+    const y = spec.height(px, pz);
+    return companionTerrain.walkable(px, pz) && !bodyBlocked({ x: px, y: y + ridingStyles[style].lift + 1, z: pz }, cells, boxes);
+  });
+  const bird = useMountRig(scene, !paused, style => grounded.current && !sitting.current &&
+    Math.abs(pos.current.y - spec.height(pos.current.x, pos.current.z)) < 0.45 && rideClear(style, pos.current.x, pos.current.z));
+  const ride = bird && ridingStyles[mountStyle(bird)];
   const scratch = useMemo(
     () => ({
       dir: new T.Vector3(),
@@ -296,6 +306,7 @@ export function PlayerRig({
   }, [cells, boxes, customSeats]);
   useEffect(() => {
     const reset = () => {
+      dismount();
       pos.current.set(
         spec.spawn.x,
         spec.height(spec.spawn.x, spec.spawn.z),
@@ -314,6 +325,7 @@ export function PlayerRig({
     const visit = (e: Event) => {
       const at = (e as CustomEvent<{ x: number; z: number; faceX?: number; faceZ?: number }>).detail;
       if (!at) return;
+      dismount();
       const p = safeBody(
         { x: at.x, y: spec.height(at.x, at.z), z: at.z },
         cells,
@@ -449,6 +461,7 @@ export function PlayerRig({
     // and missed): the body goes where the bird says, whatever the keys say.
     const held = playerRide.held;
     if (held) {
+      dismount();
       keys.current.clear(); target.current = null; wantJump.current = false; moveBus.take();
       pos.current.set(held.x, held.y, held.z);
       yaw.current = held.yaw;
@@ -554,7 +567,7 @@ export function PlayerRig({
     for (;;) {
       const action = playerAction.take();
       if (!action) break;
-      if (animalDetails.selected) continue;
+      if (animalDetails.selected || (bird && (action === "sit" || action === "jump"))) continue;
       if (action === "jump") {
         wantJump.current = true;
         explicitJump = true;
@@ -656,22 +669,23 @@ export function PlayerRig({
     // Walking beside the fighting bird, once it has moved in, is a little quicker.
     const speed =
       WALK_SPEED *
-      (k.has("shift") ? SPRINT_MULT : 1) *
-      (clock.elapsedTime < playerRide.boostUntil ? COMPANION.greetingSpeed : 1);
+      (ride?.speed ?? ((k.has("shift") ? SPRINT_MULT : 1) *
+        (clock.elapsedTime < playerRide.boostUntil ? COMPANION.greetingSpeed : 1)));
     let moved = false;
     if (vx || vz) {
       const prevX = pos.current.x,
         prevZ = pos.current.z;
       const nx = pos.current.x + vx * speed * dt,
         nz = pos.current.z + vz * speed * dt;
-      if (spec.walkable(nx, nz)) {
+      const passable = bird ? (x: number, z: number) => rideClear(mountStyle(bird), x, z) : spec.walkable;
+      if (passable(nx, nz)) {
         pos.current.x = nx;
         pos.current.z = nz;
         moved = true;
-      } else if (spec.walkable(nx, pos.current.z)) {
+      } else if (passable(nx, pos.current.z)) {
         pos.current.x = nx;
         moved = true;
-      } else if (spec.walkable(pos.current.x, nz)) {
+      } else if (passable(pos.current.x, nz)) {
         pos.current.z = nz;
         moved = true;
       } else target.current = null;
@@ -717,7 +731,7 @@ export function PlayerRig({
       if (!explicitJump && gateNear && !proximity.speaker) {
         gatePrompt.enter();
       } else if (
-        grounded.current &&
+        !bird && grounded.current &&
         (explicitJump || !proximity.speaker) &&
         !sitting.current
       ) {
@@ -857,13 +871,13 @@ export function PlayerRig({
     if (firstPerson) {
       group.current.visible = false;
       if (controls && controls.enabled !== false) controls.enabled = false;
-      camera.position.set(pos.current.x, pos.current.y + 1.55, pos.current.z);
+      camera.position.set(pos.current.x, pos.current.y + 1.55 + (ride ? ride.lift + ride.seat : 0), pos.current.z);
       scratch.eye.set(fpPitch.current, fpYaw.current, 0);
       camera.quaternion.setFromEuler(scratch.eye);
     } else if (controls?.target) {
       group.current.visible = true;
       if (controls && controls.enabled !== true) controls.enabled = true;
-      scratch.desired.set(pos.current.x, pos.current.y + 1.3, pos.current.z);
+      scratch.desired.set(pos.current.x, pos.current.y + 1.3 + (ride ? ride.lift + ride.seat : 0), pos.current.z);
       scratch.prevTarget.copy(controls.target);
       controls.target.lerp(scratch.desired, 1 - Math.exp(-dt * 5));
       camera.position.add(
@@ -918,7 +932,7 @@ export function PlayerRig({
     <>
       {scene !== "island" && <CarriedCompanions scene={scene} entities={entities} terrain={companionTerrain} speed={WALK_SPEED} />}
       <group ref={group}>
-        <AvatarMesh config={avatar} anim={anim.current} />
+        {bird ? <RidingAvatar bird={bird} avatar={avatar} anim={anim.current} /> : <AvatarMesh config={avatar} anim={anim.current} />}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
           <circleGeometry args={[0.55, 20]} />
           <meshBasicMaterial

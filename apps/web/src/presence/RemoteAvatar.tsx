@@ -1,3 +1,6 @@
+import { RidingAvatar } from "../player/RidingAvatar";
+import { mountStyle } from "../player/birdMount";
+import { ridingStyles } from "@island/world-core";
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import PresenceLabel from "./PresenceLabel";
@@ -8,7 +11,7 @@ import { AvatarMesh, type AvatarAnim } from "../player/AvatarModel";
 import type { AvatarConfig } from "../player/avatar";
 import { reportAgent, dropAgent } from "../animals/registry";
 import { Emote, type EmoteKind } from "../animals/Emote";
-import { presence, type RemotePlayer, type Bubble } from "./client";
+import { presence, usePresence, type RemotePlayer, type Bubble } from "./client";
 import { phraseLabel } from "./phrases";
 
 function lerpAngle(from: number, to: number, t: number) {
@@ -34,6 +37,10 @@ export function RemoteAvatar({
   scene: "island" | SubSceneId | (string & {});
   bubble?: Bubble;
 }) {
+  const { hostMount } = usePresence();
+  const bird = presence.isAgentHost(player.id) ? hostMount : null;
+  const style = bird && ridingStyles[mountStyle(bird)];
+  const labelHeight = 2.35 + (style ? style.seat + style.lift : 0);
   const spec = walkSpecs[scene as "island" | SubSceneId];
   const root = useRef<T.Group>(null);
   const anim = useRef<AvatarAnim>({ phase: 0, moving: false });
@@ -80,14 +87,14 @@ export function RemoteAvatar({
 
   return (
     <group ref={root}>
-      <AvatarMesh config={player.avatar as AvatarConfig} anim={anim.current} />
+      {bird ? <RidingAvatar avatar={player.avatar as AvatarConfig} anim={anim.current} bird={bird} /> : <AvatarMesh config={player.avatar as AvatarConfig} anim={anim.current} />}
       <PresenceLabel
-        position={[0, 2.35, 0]}
+        position={[0, labelHeight, 0]}
         name={player.name}
         phrase={bubble?.phrase ? phraseLabel(bubble.phrase) : undefined}
         stamp={bubble?.at}
       />
-      {bubble?.emote && <Emote kind={bubble.emote as EmoteKind} ageRef={emoteAge} y={2.6} />}
+      {bubble?.emote && <Emote kind={bubble.emote as EmoteKind} ageRef={emoteAge} y={labelHeight + 0.25} />}
     </group>
   );
 }

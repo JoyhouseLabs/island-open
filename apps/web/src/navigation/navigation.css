@@ -439,3 +439,20 @@
   .app:has(> .resident-controls) .top-actions { gap: 5px; }
   .app:has(> .resident-controls) .sync-pill { white-space: nowrap; }
 }
+
+.dismount-button {
+  position: fixed;
+  z-index: 32;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: calc(90px + env(safe-area-inset-bottom));
+  display: grid;
+  min-height: 44px;
+  padding: 7px 16px;
+  border: 1px solid #ccdac4;
+  border-radius: 16px;
+  background: #fffdf3;
+  color: #294d43;
+  cursor: pointer;
+}
+.dismount-button small { font-size: 11px; color: #526655; }
+.game-menu-open .dismount-button { visibility: hidden; }

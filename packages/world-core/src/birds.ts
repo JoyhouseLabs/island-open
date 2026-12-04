@@ -68,7 +68,7 @@ for (const resident of residents.island ?? []) {
 /** Everything a ball can catch on the main island, in the order of the residents table. */
 export const catchTargets: readonly CatchTarget[] = [...table.values()];
 export const catchTarget = (id: string): CatchTarget | undefined => table.get(id);
-export const isWildCatch = (id: string): boolean => table.get(id)?.wild === true;
+export const isWildCatch = (id: string): id is WildBird => table.get(id)?.wild === true;
 export const isCaught = (state: Pick<BirdPlay, "caught">, id: string): boolean =>
   state.caught.includes(id);
 /** The caught animals that were residents before — the ones a gathering on the island would otherwise include. */

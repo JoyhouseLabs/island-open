@@ -54,6 +54,7 @@ export type SpeciesProfile = {
     /** 这种动物迎上来打招呼时，玩家的脚步会轻快几秒（步速见 world-core 的
      *  COMPANION.greetingSpeed）。只有写了这一条的动物才有。 */
     greeting?: { seconds: number };
+    mount?: "glide" | "dash";
   };
   ecology: {
     /** 这个物种的朋友会不会自己出生。每个物种都要写明：新加的物种必须
@@ -376,7 +377,7 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     },
     voice: "voice-zapdos",
     voiceBeats: [[0.02, 0.24], [0.3, 0.56]],
-    behavior: { speed: 1.4, headY: 2.7, shadow: "#c9b53c" },
+    behavior: { speed: 1.4, headY: 2.7, shadow: "#c9b53c", mount: "glide" },
     ecology: {
       naturalBirth: false,
       encounters: false,
@@ -403,7 +404,7 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     },
     voice: "voice-zapfist",
     voiceBeats: [[0.02, 0.18], [0.22, 0.42]],
-    behavior: { speed: 2.4, headY: 2.4, shadow: "#b8453d", greeting: { seconds: 6 } },
+    behavior: { speed: 2.4, headY: 2.4, shadow: "#b8453d", mount: "dash", greeting: { seconds: 6 } },
     ecology: {
       naturalBirth: false,
       encounters: false,

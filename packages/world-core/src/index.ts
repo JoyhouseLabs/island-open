@@ -542,3 +542,4 @@ export * from "./building.js";
 export * from "./wilderness.js";
 export * from "./starlight-play.js";
 export * from "./birds.js";
+export { ridingStyles, ridingSpace, type RidingStyle } from "./companions.js";

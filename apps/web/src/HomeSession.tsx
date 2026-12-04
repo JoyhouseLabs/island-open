@@ -1,3 +1,4 @@
+import DismountButton from "./player/DismountButton";
 import StoryPlayLayer from "./stories/StoryPlayLayer";
 import GrowthToasts from "./progress/GrowthToasts";
 import SocietyFeed from "./society/SocietyFeed";
@@ -166,6 +167,7 @@ export default function HomeSession() {
         >
           <IslandConfigProvider userId={world.user?.id ?? null}>
             <Outlet />
+            <DismountButton />
             <StoryPlayLayer key={world.user?.id ?? "local"} userId={world.user?.id ?? null} />
             <SocietyFeed active={location.pathname === paths.island} />
             <GameNavigation context={{ userId: world.user?.id ?? null, homeId: world.record?.id, seed: world.snapshot.seed, scene: scene ?? "place", compact: /^\/(books|studio|stories)(\/|$)/.test(location.pathname) }} />
