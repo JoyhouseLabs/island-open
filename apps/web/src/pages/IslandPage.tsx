@@ -73,7 +73,6 @@ import { api } from "../api";
 import EmailLoginForm from "../auth/EmailLoginForm";
 import type { SharingStatus } from "@island/contracts";
 import { useGrowth, emitGrowth } from "../progress/store";
-import GrowthToasts from "../progress/GrowthToasts";
 import TalkPrompt from "../dialogue/TalkPrompt";
 import DialogueBox from "../dialogue/DialogueBox";
 import NpcChat from "../dialogue/NpcChat";
@@ -644,7 +643,6 @@ export default function IslandPage() {
           </button>
         </div>
       )}
-      <GrowthToasts />
       <TalkPrompt />
       <DialogueBox />
       <NpcChat />

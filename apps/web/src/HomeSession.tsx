@@ -1,4 +1,5 @@
 import StoryPlayLayer from "./stories/StoryPlayLayer";
+import GrowthToasts from "./progress/GrowthToasts";
 import SocietyFeed from "./society/SocietyFeed";
 import GameNavigation from "./navigation/GameNavigation";
 import { ResidentLife } from "./animals/mind";
@@ -175,6 +176,8 @@ export default function HomeSession() {
             />
             <AnimalDetails scope={companionScope} />
             <StudyCard />
+            {/* Once per session, not per page: any page may raise a note. */}
+            <GrowthToasts />
           </IslandConfigProvider>
         </BirdSession>
       ) : (
