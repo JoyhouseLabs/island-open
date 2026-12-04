@@ -65,6 +65,10 @@
 .bird-note-warn {
   border-color: #e0a29a;
 }
+.game-menu-open .bird-note,
+.game-menu-open .bird-chooser {
+  visibility: hidden;
+}
 @keyframes bird-note-in {
   from {
     opacity: 0;
