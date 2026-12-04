@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isDrag } from "../interaction/tap";
 import { useFrame } from "@react-three/fiber";
 import * as T from "three";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -190,7 +191,7 @@ export function useFoxPet() {
   const emoteAge = useRef(99);
   const [showing, setShowing] = useState(false);
   const pet = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return false;
+    if (isDrag(e)) return false;
     e.stopPropagation();
     emoteAge.current = 0;
     setShowing(true);

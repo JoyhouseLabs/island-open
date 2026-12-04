@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isDrag } from "../interaction/tap";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as T from "three";
 import { playerAgent, reportAgent, dropAgent } from "../animals/registry";
@@ -48,7 +49,7 @@ export function TutorMesh({
   }, [position]);
   const [hover, setHover] = useState(false);
   const click = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return;
+    if (isDrag(e)) return;
     e.stopPropagation();
     onClick?.();
   };

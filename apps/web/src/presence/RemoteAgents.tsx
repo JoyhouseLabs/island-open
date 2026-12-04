@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isDrag } from "../interaction/tap";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import type * as T from "three";
 import type { AgentWire, SubSceneId } from "@island/contracts";
@@ -213,7 +214,7 @@ function RemoteCustomAnimal({
   useEffect(() => () => dropAgent(agent.id), [agent.id]);
 
   const pet = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return;
+    if (isDrag(e)) return;
     e.stopPropagation();
     emoteAge.current = 0;
     if (config) {

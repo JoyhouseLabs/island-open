@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef } from "react";
+import { isDrag } from "../interaction/tap";
 import * as T from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { buildingDiagnostics as probe, measuringBuilding } from "./diagnostics";
@@ -175,7 +176,7 @@ const Chunk = memo(
     );
     const select = usePlacementPick(editor);
     const pick = (e: ThreeEvent<MouseEvent | PointerEvent>, hover = false) => {
-      if (!editor || (!hover && e.delta > 5) || !e.face) return;
+      if (!editor || (!hover && isDrag(e)) || !e.face) return;
       if (hover && (e.nativeEvent as PointerEvent).pointerType === "touch")
         return;
       if (hover && (e.nativeEvent.buttons || editor.mode === "remove")) return;
@@ -373,7 +374,7 @@ export default function BuildingLayer({
     e: ThreeEvent<MouseEvent | PointerEvent>,
     hover = false,
   ) => {
-    if (!editor || (!hover && e.delta > 5)) return;
+    if (!editor || (!hover && isDrag(e))) return;
     if (
       hover &&
       ((e.nativeEvent as PointerEvent).pointerType === "touch" ||
@@ -577,7 +578,7 @@ export default function BuildingLayer({
                 (box.min.z + box.max.z) / 2,
               ]}
               onClick={(ev) => {
-                if (ev.delta > 5) return;
+                if (isDrag(ev)) return;
                 ev.stopPropagation();
                 editor.select({ entityId: e.id });
               }}
@@ -614,7 +615,7 @@ export default function BuildingLayer({
               position={[p.x, p.y, p.z]}
               rotation={[0, (p.rotation * Math.PI) / 2, 0]}
               onClick={(e) => {
-                if (e.delta > 5) return;
+                if (isDrag(e)) return;
                 e.stopPropagation();
                 if (editor?.mode === "remove")
                   editor.select({ deviceId: d.id });

@@ -1,4 +1,5 @@
 import { Html } from "@react-three/drei";
+import { isDrag } from "../interaction/tap";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as T from "three";
@@ -168,7 +169,7 @@ export default function TrialArena({
       localLight.current.intensity = focused ? 2.2 + f.charge * 0.8 : 0.7;
   });
   const enter = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return;
+    if (isDrag(e)) return;
     e.stopPropagation();
     play?.onTrial();
   };

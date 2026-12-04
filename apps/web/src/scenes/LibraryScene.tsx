@@ -1,4 +1,5 @@
 import UnknownBuilding from "../building/UnknownBuilding";
+import { isDrag } from "../interaction/tap";
 import BuildingLayer from "../building/BuildingLayer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as T from "three";
@@ -117,7 +118,7 @@ function RealBook({
       position={[-24.6, REAL_SHELF + 1, z]}
       rotation={[0, -0.28, 0]}
       onClick={(e) => {
-        if (e.delta > 5) return;
+        if (isDrag(e)) return;
         e.stopPropagation();
         onOpenBook?.(bookId);
       }}
@@ -183,7 +184,7 @@ function Pavilion({ night, onRead }: { night: boolean; onRead?: () => void }) {
     <group position={[x, 0, z]}>
       <group
         onClick={(e) => {
-          if (e.delta > 5) return;
+          if (isDrag(e)) return;
           e.stopPropagation();
           onRead?.();
         }}

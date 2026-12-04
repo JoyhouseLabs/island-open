@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isDrag } from "../interaction/tap";
 import { useThree } from "@react-three/fiber";
 import type { PointLight } from "three";
 import {
@@ -48,7 +49,7 @@ export function CreationModel({
           onClick={
             onSelect
               ? (e: ThreeEvent<MouseEvent>) => {
-                  if (e.delta > 5) return;
+                  if (isDrag(e)) return;
                   e.stopPropagation();
                   onSelect(p.id);
                 }
@@ -157,7 +158,7 @@ export function CreationLayer({
       onClick={
         !ghost && editor
           ? (e) => {
-              if (e.delta > 5) return;
+              if (isDrag(e)) return;
               e.stopPropagation();
               if (editor.active) editor.onPoint(e.point.x, e.point.z);
               else editor.onSelect(f.id);

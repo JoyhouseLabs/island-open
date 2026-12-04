@@ -1,4 +1,5 @@
 import TrialArena from "../starlight/TrialArena";
+import { isDrag } from "../interaction/tap";
 import TrialCamera from "../starlight/TrialCamera";
 import StarlightObjects from "../starlight/StarlightObjects";
 import { playObstacles } from "@island/world-core";
@@ -287,7 +288,7 @@ function Starlight(props: SceneProps) {
         weather={focused ? "sun" : weather}
       />
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={e => {
-        if (e.delta > 5) return;
+        if (isDrag(e)) return;
         if (props.starlightPlay?.preview) { e.stopPropagation(); props.starlightPlay.onGround(e.point.x, e.point.z); }
         else place(e);
       }}>

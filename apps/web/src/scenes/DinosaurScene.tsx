@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { isDrag } from "../interaction/tap";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as T from "three";
 import {
@@ -126,7 +127,7 @@ function Nest({
     <group
       position={[x, 0, z]}
       onClick={(e) => {
-        if (interactive && e.delta <= 5) {
+        if (interactive && !isDrag(e)) {
           e.stopPropagation();
           onInspect();
         }
