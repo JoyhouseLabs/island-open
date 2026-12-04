@@ -402,3 +402,40 @@
 }
 .home-activity small { font-size: 11px; }
 .home-activity strong { font-size: 14px; }
+
+/* Home controls share one row between the account header and the welcome area. */
+.resident-controls {
+  position: absolute;
+  top: 92px;
+  left: 42px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.app:has(> .resident-controls) > .welcome { top: 156px; }
+.resident-controls .bird-note,
+.resident-controls .bird-chooser {
+  top: calc(100% + 10px);
+  left: 0;
+  transform: none;
+}
+.resident-controls .bird-note { animation: none; }
+.resident-controls .bird-chooser { max-height: calc(100dvh - 250px); }
+@media (max-width: 760px) {
+  .resident-controls { left: 22px; top: 77px; gap: 6px; }
+  .resident-controls .circle-button { width: 44px; height: 44px; }
+  .app:has(> .resident-controls) > .welcome { top: 144px; }
+  .resident-controls .bird-hud { position: static; }
+  .resident-controls .bird-note,
+  .resident-controls .bird-chooser { left: 0; max-width: calc(100vw - 44px); }
+  .app:has(> .resident-controls) > .asset-notice { top: 130px; }
+}
+@media (max-width: 380px) {
+  .app:has(> .resident-controls) > .topbar { left: 14px; right: 14px; }
+  .app:has(> .resident-controls) .brand { gap: 5px; }
+  .app:has(> .resident-controls) .brand strong { font-size: 16px; letter-spacing: 1px; white-space: nowrap; }
+  .app:has(> .resident-controls) .brand small { display: none; }
+  .app:has(> .resident-controls) .top-actions { gap: 5px; }
+  .app:has(> .resident-controls) .sync-pill { white-space: nowrap; }
+}
