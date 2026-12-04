@@ -19,26 +19,27 @@ import type {
   WorldSnapshot,
 } from "@island/contracts";
 import {
-  furnitureObstacles,
-  creationObstacles,
-  creationCollisionBoxes,
-  creationSeats,
   approachCreationSeat,
-  readCells,
-  deviceBox,
-  entityCollisionBoxes,
   benchGeometry,
-  moveBody,
-  safeBody,
-  voxelBoxes,
-  bodyBox,
   bodyBlocked,
+  bodyBox,
+  COMPANION,
+  creationCollisionBoxes,
+  creationObstacles,
+  creationSeats,
+  deviceBox,
+  furnitureObstacles,
   landingY,
   mantleBoost,
-  pushOut,
-  supportY,
-  walkObstacles,
+  moveBody,
+  entityCollisionBoxes,
   type Obstacle,
+  readCells,
+  safeBody,
+  supportY,
+  pushOut,
+  voxelBoxes,
+  walkObstacles,
 } from "@island/world-core";
 import { specFor } from "../places/specs";
 import { AvatarMesh, type AvatarAnim } from "./AvatarModel";
@@ -656,7 +657,7 @@ export function PlayerRig({
     const speed =
       WALK_SPEED *
       (k.has("shift") ? SPRINT_MULT : 1) *
-      (clock.elapsedTime < playerRide.boostUntil ? 1.5 : 1);
+      (clock.elapsedTime < playerRide.boostUntil ? COMPANION.greetingSpeed : 1);
     let moved = false;
     if (vx || vz) {
       const prevX = pos.current.x,

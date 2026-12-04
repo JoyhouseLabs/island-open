@@ -1,4 +1,5 @@
 import GameNavigation from "./navigation/GameNavigation";
+import GrowthToasts from "./progress/GrowthToasts";
 import { residentWorld } from "./animals/mindState";
 import {
   createContext,
@@ -164,6 +165,8 @@ export default function VisitSession() {
           scope={`visit:${visit.user?.id ?? "guest"}:${worldId}`}
         />
         <SocietyFeed active={sceneParam === "island"} />
+        {/* Once per session, not per page: any page may raise a note. */}
+        <GrowthToasts />
       </IslandConfigProvider>
     </Context.Provider>
   );

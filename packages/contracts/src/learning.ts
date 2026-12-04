@@ -13,8 +13,24 @@ const base = {
   title: z.string().trim().min(1).max(100),
   text: z.string().trim().min(1).max(4000),
 };
+/** The interactive pictures a reading step can show. Each is drawn by the
+ *  client from the demo's id: a lesson says which one it wants, and nothing
+ *  about how it looks. */
+export const readingDemos = ["cat-parts"] as const;
+export type ReadingDemo = (typeof readingDemos)[number];
+
+// The one place an activity's kind is declared: a step schema per kind. The
+// server's judges, the player's activities and the console's editors each
+// keep a table keyed by LessonStepKind, so a kind added here and not there
+// does not compile.
 export const lessonStepSchema = z.discriminatedUnion("kind", [
-  z.object({ ...base, kind: z.literal("reading") }).strict(),
+  z
+    .object({
+      ...base,
+      kind: z.literal("reading"),
+      demo: z.enum(readingDemos).optional(),
+    })
+    .strict(),
   z
     .object({
       ...base,
@@ -45,6 +61,8 @@ export const lessonSchema = z
         id: contentId,
         title: z.string().trim().min(1).max(100),
         order: z.number().int().min(1).max(99),
+        /** What the series is about, shown above its lessons. */
+        description: z.string().trim().min(1).max(300).optional(),
       })
       .strict()
       .optional(),
@@ -89,6 +107,21 @@ export const lessonSchema = z
   });
 export type Lesson = z.infer<typeof lessonSchema>;
 export type LessonStep = Lesson["steps"][number];
+export type LessonStepKind = LessonStep["kind"];
+/** Every kind of activity, in the order the console lists them. A lesson of
+ *  these kinds needs no code; a kind that is not here is not a kind yet. */
+export const lessonStepKinds = [
+  "reading",
+  "choice",
+  "cat-shapes",
+  "geometry-lab",
+  "model-lab",
+] as const satisfies readonly LessonStepKind[];
+/** The steps of one kind. */
+export type LessonStepOf<K extends LessonStepKind> = Extract<
+  LessonStep,
+  { kind: K }
+>;
 export type LearnerStep =
   | Exclude<LessonStep, { kind: "choice" }>
   | Omit<Extract<LessonStep, { kind: "choice" }>, "correctIndex">;
@@ -128,6 +161,10 @@ export const learningResponseSchema = z.union([
   modelWorkSchema,
 ]);
 export type LearningResponse = z.infer<typeof learningResponseSchema>;
+/** The answer to a reading step: the learner says they have read it. */
+export const readingAnswerSchema = z.literal(true);
+/** The answer to a choice step: the number of the option chosen, from 0. */
+export const optionAnswerSchema = z.number().int().min(0);
 export const learningCheckpointSchema = z
   .object({
     revision: z.number().int().min(1),

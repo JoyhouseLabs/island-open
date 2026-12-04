@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { isDrag } from "../interaction/tap";
 import {
   CHUNK_SIZE,
   wildHeight,
@@ -57,7 +58,7 @@ export const Wildlife = memo(function Wildlife({
         <group
           position={[e.x, wildHeight(seed, e.x, e.z), e.z]}
           onClick={(event) => {
-            if (event.delta > 5) return;
+            if (isDrag(event)) return;
             event.stopPropagation();
             inspect(e);
           }}

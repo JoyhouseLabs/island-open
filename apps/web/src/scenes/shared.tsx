@@ -1,4 +1,5 @@
 import type { PlaySceneBindings } from "../starlight/StarlightPlay";
+import { isDrag } from "../interaction/tap";
 import RendererCleanup from "../RendererCleanup";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
@@ -630,7 +631,7 @@ export function Butterflies({
  *  taps send the resident walking instead of being ignored. */
 export function usePlacer(tool: Tool, onPlace: SceneProps["onPlace"]) {
   return (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return;
+    if (isDrag(e)) return;
     if (tool === "explore") {
       if (playerIntent.active) {
         e.stopPropagation();
@@ -646,7 +647,7 @@ export function usePlacer(tool: Tool, onPlace: SceneProps["onPlace"]) {
 /** Explore-mode click on a room's exit landmark walks back to the island. */
 export function exitClick(tool: Tool, onExit: () => void) {
   return (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return;
+    if (isDrag(e)) return;
     e.stopPropagation();
     if (tool === "explore") onExit();
   };

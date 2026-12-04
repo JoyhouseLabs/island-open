@@ -64,7 +64,6 @@ import DialogueBox from "./dialogue/DialogueBox";
 import NpcChat from "./dialogue/NpcChat";
 import { proximity } from "./dialogue/proximity";
 import { dialogue } from "./dialogue/store";
-import GrowthToasts from "./progress/GrowthToasts";
 import type { Tool } from "./Island";
 import { usePresence } from "./presence/client";
 import { creationPlacementPath } from "./creations/travel";
@@ -645,7 +644,6 @@ export default function SceneExperience({
       <NpcChat />
       <PlayerPanel />
       <DressingPanel />
-      <GrowthToasts />
       {toast && (
         <div className="toast" role="status">
           {toast}

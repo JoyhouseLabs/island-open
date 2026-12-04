@@ -1,6 +1,6 @@
-import type { SubSceneId } from "@island/contracts";
 import { island } from "./index.js";
 import { random } from "./random.js";
+import { isSceneId, type SceneId } from "./scene-id.js";
 
 /** The forageable things scattered around the island. */
 export type ForageKind =
@@ -33,9 +33,12 @@ export const forageCatalog: {
 
 export type ForageSpot = { id: string; kind: ForageKind; x: number; z: number };
 
-/** Which kinds appear where, and the patch of ground they scatter over. */
+/** Which kinds appear where, and the patch of ground they scatter over.
+ *  Every scene the game opens has a line: a new scene will not compile
+ *  without one. A published place, known by no id here, falls back to the
+ *  plain patch below. */
 const zones: Record<
-  string,
+  SceneId,
   { cx: number; cz: number; rx: number; rz: number; kinds: ForageKind[] }
 > = {
   dinosaur: { cx: 0, cz: 0, rx: 76, rz: 61, kinds: ["pinecone", "pebble", "petal"] },
@@ -83,11 +86,11 @@ function hashString(text: string) {
  * caller — the world has plenty more.
  */
 export function forageSpots(
-  scene: "island" | SubSceneId | (string & {}),
+  scene: SceneId | (string & {}),
   seed: number,
   size = 60,
 ): ForageSpot[] {
-  const zone = zones[scene] ?? {
+  const zone = (isSceneId(scene) ? zones[scene] : undefined) ?? {
     cx: 0,
     cz: 0,
     rx: size / 2 - 6,

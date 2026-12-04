@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BIRD_RULES, type WildBird } from "@island/contracts";
+import { BIRD_RULES, interestLabels, type WildBird } from "@island/contracts";
 import {
   birdResting,
   catchTarget,
@@ -27,26 +27,15 @@ const LOOK = {
   fighter: { x: 20, z: 80, faceX: 20, faceZ: 69 },
 } as const;
 
-/** Where an animal lives, in a few words, for the list of where to go. */
-const WHERE: Record<string, string> = {
-  pikachu: "山顶的皮卡丘",
-  fengshao: "听风山脚下的风哨",
-  vaporeon: "池塘边的水伊布",
-  leafeon: "书屋南边草地的叶子伊布",
-};
-const LIKES: Record<string, string> = {
-  flower: "花丛",
-  tree: "树荫",
-  grass: "草地",
-  water: "水边",
-  bench: "长椅",
-};
+/** Where an animal lives, in a few words, for the list of where to go: what
+ *  the residents table says of it, or its preference when it says nothing. */
 function where(target: string): string {
   const name = catchName(target);
-  if (target === "zapdos") return `山顶的${name}`;
-  if (target === "fighter") return `风眠草地的${name}`;
   const resident = catchTarget(target)?.resident;
-  return WHERE[target] ?? `${LIKES[resident?.prefer ?? ""] ?? "岛上"}附近的${name}`;
+  const place = resident ? interestLabels[resident.prefer] : "岛上";
+  return resident?.hint
+    ? resident.hint.replace("${name}", name)
+    : `${place}附近的${name}`;
 }
 
 function BallIcon() {

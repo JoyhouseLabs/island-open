@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { isDrag } from "../interaction/tap";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as T from "three";
 import type { DinosaurHabitatId } from "@island/world-core";
@@ -173,7 +174,7 @@ export function Pterosaur({
 }
 function inspectClick(interactive: boolean, action: () => void) {
   return (e: ThreeEvent<MouseEvent>) => {
-    if (!interactive || e.delta > 5) return;
+    if (!interactive || isDrag(e)) return;
     e.stopPropagation();
     action();
   };

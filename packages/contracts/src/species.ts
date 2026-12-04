@@ -11,6 +11,14 @@ export const SPECIES = ["fox", "panda", "giraffe", "wolf", "vaporeon", "cat", "u
 export type Species = (typeof SPECIES)[number];
 
 export type Interest = "flower" | "tree" | "bench" | "water" | "grass";
+/** What each preference is called when a player reads it. */
+export const interestLabels: Record<Interest, string> = {
+  water: "池塘与水边",
+  flower: "花丛",
+  tree: "树荫",
+  bench: "长椅",
+  grass: "草地",
+};
 
 export type SpeciesPersona = {
   temperament: string;
@@ -43,12 +51,17 @@ export type SpeciesProfile = {
     shadow?: string;
     /** 命中该偏好时低头采食（长颈鹿吃树叶）。 */
     browse?: Interest;
+    /** 这种动物迎上来打招呼时，玩家的脚步会轻快几秒（步速见 world-core 的
+     *  COMPANION.greetingSpeed）。只有写了这一条的动物才有。 */
+    greeting?: { seconds: number };
   };
   ecology: {
-    /** False for a unique placed companion: keep the established birth pool stable. */
-    naturalBirth?: boolean;
-    /** False keeps a landmark companion out of automatic cross-island outings. */
-    encounters?: boolean;
+    /** 这个物种的朋友会不会自己出生。每个物种都要写明：新加的物种必须
+     *  做这个决定；作为固定的伙伴加进来时写 false，老玩家已有的生态朋友
+     *  才不会变。 */
+    naturalBirth: boolean;
+    /** 这个物种参不参加定时的外出相遇；作为地标伙伴加进来时写 false。 */
+    encounters: boolean;
     /** 生态出生朋友的目标偏好。 */
     prefer: Interest;
     /** 出生朋友的名字库。 */
@@ -82,7 +95,9 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     voice: "voice-fox",
     behavior: { speed: 1.8, headY: 1.5 },
     ecology: {
-      prefer: "flower",
+
+      naturalBirth: true,
+      encounters: true,      prefer: "flower",
       nameParts: { first: ["小", "火", "绒"], second: ["尾尾", "尖尖", "灵灵"] },
     },
   },
@@ -108,7 +123,9 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     voice: "voice-panda",
     behavior: { speed: 1.7, headY: 1.5, shadow: "#9db8a4" },
     ecology: {
-      prefer: "flower",
+
+      naturalBirth: true,
+      encounters: true,      prefer: "flower",
       nameParts: {
         first: ["小", "竹", "圆", "糯", "软"],
         second: ["团子", "滚滚", "圆圆", "宝宝", "乎乎"],
@@ -134,7 +151,9 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     voice: "voice-giraffe",
     behavior: { speed: 1.3, headY: 3.5, browse: "tree" },
     ecology: {
-      prefer: "tree",
+
+      naturalBirth: true,
+      encounters: true,      prefer: "tree",
       nameParts: {
         first: ["小", "云", "叶", "星", "金"],
         second: ["高高", "梢梢", "望望", "点点", "长长"],
@@ -160,7 +179,9 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     voice: "voice-wolf",
     behavior: { speed: 2.3, headY: 1.6 },
     ecology: {
-      prefer: "grass",
+
+      naturalBirth: true,
+      encounters: true,      prefer: "grass",
       nameParts: {
         first: ["小", "风", "月", "雪", "影"],
         second: ["哨哨", "牙牙", "步步", "鸣鸣", "影影"],
@@ -188,7 +209,9 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     voiceBeats: [[0.02, 0.58], [0.72, 1.28], [1.42, 1.98]],
     behavior: { speed: 1.5, headY: 1.65, shadow: "#c7b393" },
     ecology: {
-      prefer: "flower",
+
+      naturalBirth: true,
+      encounters: true,      prefer: "flower",
       nameParts: {
         first: ["小", "方", "暖", "橘"],
         second: ["方", "米", "喵", "团"],
@@ -297,7 +320,9 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     voiceBeats: [[0.04, 0.38], [0.5, 0.9]],
     behavior: { speed: 1.5, headY: 2.1, shadow: "#7774a0" },
     ecology: {
-      prefer: "grass",
+
+      naturalBirth: true,
+      encounters: true,      prefer: "grass",
       nameParts: { first: ["月", "夜", "星"], second: ["影", "辉", "光"] },
     },
   },
@@ -323,7 +348,9 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     voice: "voice-vaporeon",
     behavior: { speed: 2, headY: 1.6, shadow: "#a9cbc9" },
     ecology: {
-      prefer: "water",
+
+      naturalBirth: true,
+      encounters: true,      prefer: "water",
       nameParts: {
         first: ["小", "水", "波", "泡", "蓝"],
         second: ["伊伊", "布布", "泡泡", "灵灵", "滴滴"],
@@ -376,7 +403,7 @@ export const speciesProfiles: Record<Species, SpeciesProfile> = {
     },
     voice: "voice-zapfist",
     voiceBeats: [[0.02, 0.18], [0.22, 0.42]],
-    behavior: { speed: 2.4, headY: 2.4, shadow: "#b8453d" },
+    behavior: { speed: 2.4, headY: 2.4, shadow: "#b8453d", greeting: { seconds: 6 } },
     ecology: {
       naturalBirth: false,
       encounters: false,

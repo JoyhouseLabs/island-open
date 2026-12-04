@@ -8,6 +8,9 @@ import type { Point } from "./index.js";
 import { walkSpecs } from "./walk.js";
 
 export const COMPANION = {
+  /** How much quicker the player steps while an animal's greeting lasts
+   *  (see a species' `behavior.greeting` for who greets that way, and for how long). */
+  greetingSpeed: 1.5,
   /** A waiting companion sets off again once it is further from its place than this. */
   followFrom: 3.1,
   /** A walking companion only stops once it is this close to the player. Further in than

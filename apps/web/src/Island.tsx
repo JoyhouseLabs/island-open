@@ -1,4 +1,5 @@
 import { CreationLayer, type CreationEditor } from "./creations/CreationModel";
+import { isDrag } from "./interaction/tap";
 import { FurnitureLayer, type FurnitureEditor } from "./shop/Furniture";
 import RendererCleanup from "./RendererCleanup";
 import {
@@ -173,7 +174,7 @@ function Ground({ world, tool, onPlace, onSelect, furnitureEditor, creationEdito
         geometry={geometry}
         receiveShadow
         onClick={(e: ThreeEvent<MouseEvent>) => {
-          if (e.delta > 5) return;
+          if (isDrag(e)) return;
           if (creationEditor?.active) { e.stopPropagation(); creationEditor.onPoint(e.point.x, e.point.z); return; }
           if (furnitureEditor?.active) { e.stopPropagation(); furnitureEditor.onPoint(e.point.x, e.point.z); return; }
           if (tool === "explore") {
@@ -248,7 +249,7 @@ function Water({
           : [0, -0.35, 0]
       }
       onClick={(e) => {
-        if (!pond || e.delta > 5) return;
+        if (!pond || isDrag(e)) return;
         e.stopPropagation();
         const at = ref.current?.uniforms.time?.value ?? 0;
         ripple.current.set(e.uv!.x, e.uv!.y, at);
@@ -306,7 +307,7 @@ function Building({
     <group
       position={[b.x, groundHeight(b.x, b.z), b.z]}
       onClick={(e) => {
-        if (e.delta < 5) {
+        if (!isDrag(e)) {
           e.stopPropagation();
           onSelect(style === 0 || b.id === "atelier" ? "home" : b.id);
         }
@@ -651,7 +652,7 @@ function FoxNote({ onNote }: { onNote: () => void }) {
       ref={note}
       position={[3, base + 2.3, 76]}
       onClick={(e) => {
-        if (e.delta > 5) return;
+        if (isDrag(e)) return;
         e.stopPropagation();
         onNote();
       }}
@@ -812,9 +813,8 @@ class Boundary extends Component<{ children: ReactNode }, { error: boolean }> {
     );
   }
 }
-const labelPlaces = landmarks.filter((l) =>
-  ["home", "garden", "meadow", "nursery", "mountain", "cave", "dinosaur"].includes(l.id),
-);
+// The places whose names float over them; each place says so itself.
+const labelPlaces = landmarks.filter((l) => l.labelled);
 function LabelPositions({
   elements,
 }: {

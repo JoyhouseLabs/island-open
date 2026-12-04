@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { isDrag } from "../interaction/tap";
 import * as T from "three";
 import type {
   IslandEntity,
@@ -142,7 +143,14 @@ function Doorway({
   onExit: () => void;
 }) {
   return (
-    <group position={[0, 0, z]} onClick={onExit}>
+    <group
+      position={[0, 0, z]}
+      // Turning the camera can end on the doorway; only a click leaves.
+      onClick={(e) => {
+        if (isDrag(e)) return;
+        onExit();
+      }}
+    >
       {[-1.7, 1.7].map((x) => (
         <mesh key={x} position={[x, 1.5, 0]} castShadow>
           <cylinderGeometry args={[0.14, 0.18, 3, 8]} />

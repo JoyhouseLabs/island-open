@@ -141,7 +141,7 @@ export function stepEcology(
       });
     } else if (bornIdx.length < MAX_BORN && rng() < 0.08 * seasonFactor) {
       const speciesList = base.members
-        .filter((m) => speciesProfiles[m.species].ecology.naturalBirth !== false)
+        .filter((m) => speciesProfiles[m.species].ecology.naturalBirth)
         .map((m) => m.species);
       if (!speciesList.length) { s = { tick, members, log: log.slice(-12) }; continue; }
       const species = speciesList[Math.floor(rng() * speciesList.length)]!;
@@ -195,7 +195,7 @@ export function ecologyPlan(
   slot: number,
   members: EcologyMember[],
 ): EcologyEncounter | null {
-  const eligible = members.filter((m) => speciesProfiles[m.species].ecology.encounters !== false);
+  const eligible = members.filter((m) => speciesProfiles[m.species].ecology.encounters);
   if (eligible.length < 2) return null;
   const rng = random((seed ^ Math.imul(slot, 0x85ebca77)) >>> 0);
   if (rng() < 0.25) return null;

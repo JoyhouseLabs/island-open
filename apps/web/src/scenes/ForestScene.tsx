@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import { isDrag } from "../interaction/tap";
 import * as T from "three";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { forestTrail, random, type Point } from "@island/world-core";
@@ -177,7 +178,7 @@ function FoxPatrol({ onNotice }: { onNotice?: () => void }) {
     trot = useRef(clockTrot()),
     foxPet = useFoxPet();
   const click = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return;
+    if (isDrag(e)) return;
     e.stopPropagation();
     if (!model?.survey) return;
     model.walk?.fadeOut(0.2);

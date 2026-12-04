@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { isDrag } from "../interaction/tap";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as T from "three";
 import {
@@ -175,6 +176,7 @@ function Pool({ night, seed, low }: { night: boolean; seed: number; low: boolean
         scale={[gardenPond.rx, gardenPond.rz, 1]}
         position={[0, 0.14, 0]}
         onClick={(e) => {
+          if (isDrag(e)) return;
           e.stopPropagation();
           noteTap(
             taps,

@@ -2,6 +2,7 @@ import type { IslandEntity, MaterialId, PlaceProp } from "@island/contracts";
 import { gardenGreenhouse } from "./garden.js";
 import { tableTops } from "./furniture.js";
 import { random } from "./random.js";
+import { isSceneId, type SceneId } from "./scene-id.js";
 import type { Obstacle } from "./physics.js";
 import {
   entitySurfaces,
@@ -125,7 +126,10 @@ const archPosts = ([-1, 1] as const).map((s) => {
   };
 });
 
-export const sceneStatics: Record<string, SceneStatic[]> = {
+/** The static structures of each scene that has any. Keyed by a scene the
+ *  game knows: a typo, or a scene that is not a scene, does not compile. A
+ *  scene may have none, and then has no line here. */
+export const sceneStatics: Partial<Record<SceneId, SceneStatic[]>> = {
   island: [
     { kind: "well", x: islandStatics.well.x, z: islandStatics.well.z, r: 2.1 },
     // Posts only: the arbor is a pergola, meant to be walked beneath.
@@ -315,7 +319,7 @@ export const sceneStatics: Record<string, SceneStatic[]> = {
 
 /** Colliders for one scene's static structures. */
 export function staticObstacles(scene: string): Obstacle[] {
-  return (sceneStatics[scene] ?? [])
+  return ((isSceneId(scene) ? sceneStatics[scene] : undefined) ?? [])
     .filter((s) => s.pass !== "through")
     .map((s) => ({
       x: s.x,

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isDrag } from "../interaction/tap";
 
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as T from "three";
@@ -117,7 +118,7 @@ export function CustomAnimal({
   });
   useEffect(() => () => dropAgent(id), [id]);
   const pet = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return;
+    if (isDrag(e)) return;
     e.stopPropagation();
     emoteAge.current = 0;
     playVoice("custom", st.current.x, st.current.z);

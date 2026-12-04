@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isDrag } from "../interaction/tap";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as T from "three";
 import {
@@ -322,7 +323,7 @@ export default function Collectibles({
             key={spot.id}
             onClick={(e) => {
               // A camera drag also ends in a click; only real taps count.
-              if (e.delta > 5) return;
+              if (isDrag(e)) return;
               e.stopPropagation();
               const now = performance.now();
               const earlier = pendingClick.current;

@@ -2,6 +2,7 @@ import type {
   FurnitureDefinition,
   FurniturePlacement,
 } from "@island/contracts";
+import { isDrag } from "../interaction/tap";
 import { furnitureCatalog } from "@island/contracts";
 import { groundHeight } from "@island/world-core";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -193,7 +194,7 @@ export function FurnitureLayer({
         ghost || !editor
           ? undefined
           : (e: ThreeEvent<MouseEvent>) => {
-              if (e.delta > 5) return;
+              if (isDrag(e)) return;
               e.stopPropagation();
               editor.onSelect(f.id);
             }

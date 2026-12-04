@@ -11,12 +11,18 @@ export const providerSchema = z.enum([
 ]);
 export type Provider = z.infer<typeof providerSchema>;
 
+/** What an account may do in the console. `editor` edits content and its
+ *  drafts; only `admin` publishes, uploads assets and handles users, agents
+ *  and operations. Granted by the server, never chosen by the account. */
+export const userRoles = ["user", "editor", "admin"] as const;
+export type UserRole = (typeof userRoles)[number];
+
 export interface User {
   id: string;
   name: string;
   provider: Provider;
   /** Server-granted only; undefined means a regular account. */
-  role?: "user" | "admin";
+  role?: UserRole;
   /** Only for an `email` account, and only in its owner's own session:
    *  the address as it was registered, and whether it has been confirmed. */
   email?: { address: string; verified: boolean };

@@ -1,22 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import {
-  catWorkSchema,
-  geometryWorkSchema,
-  modelWorkSchema,
-  initialGeometry,
-  solidFacts,
-  type CatWork,
-  type LearningResponse,
-  type LearningSession,
-  type LessonView,
-} from "@island/contracts";
+import type { LearningResponse, LearningSession } from "@island/contracts";
 import { api, RequestError } from "../api";
 import { useLearner } from "./LearningLayout";
-import CatPicture, { initialCat } from "./CatPicture";
+import { activityOf, modelBefore, type LessonViewStep } from "./activities";
 import { learningTravel, returnUrl } from "./travel";
-const GeometryLab = lazy(() => import("./GeometryLab"));
-const ModelLab = lazy(() => import("./ModelLab"));
 export default function LearningPlayer() {
   const { sessionId } = useParams(),
     user = useLearner(),
@@ -52,9 +40,17 @@ export default function LearningPlayer() {
       </section>
     );
   const step = session.lesson.steps[session.completedSteps.length];
-  const artwork = Object.values(session.responses)
-    .map((r) => catWorkSchema.safeParse(r))
-    .find((p) => p.success)?.data;
+  /** What the learner made, on the page after the lesson: the work that
+   *  stands on its own first, then a card for each of the other activities. */
+  const kept = (place: "featured" | "card") =>
+    session!.lesson.steps.flatMap((s) => {
+      const activity = activityOf(s);
+      if (activity.show?.place !== place) return [];
+      const answer = activity.response.safeParse(session!.responses[s.id]);
+      return answer.success
+        ? [<activity.show.View key={s.id} step={s} response={answer.data} />]
+        : [];
+    });
   return (
     <div className="learn-content learn-player">
       <nav className="learn-breadcrumb">
@@ -79,32 +75,8 @@ export default function LearningPlayer() {
         <section className="learn-complete">
           <span className="learn-badge">✧ {session.badge}</span>
           <h1>又多了一个小小发现</h1>
-          {artwork && (
-            <>
-              <CatPicture work={artwork} />
-              <blockquote>{artwork.note}</blockquote>
-            </>
-          )}
-          {session.lesson.steps.map((s) => {
-            const g = geometryWorkSchema.safeParse(session.responses[s.id]);
-            const m = modelWorkSchema.safeParse(session.responses[s.id]);
-            return g.success ? (
-              <article className="learn-card" key={s.id}>
-                <h2>{s.title}</h2>
-                <p>
-                  {solidFacts[g.data.solid].name} · 高 {g.data.height} ·
-                  底面大小 {g.data.size}
-                </p>
-                <blockquote>{g.data.note}</blockquote>
-              </article>
-            ) : m.success ? (
-              <article className="learn-card" key={s.id}>
-                <h2>{s.title}</h2>
-                <p>模型参数 k = {m.data.weight.toFixed(3)}</p>
-                <blockquote>{m.data.note}</blockquote>
-              </article>
-            ) : null;
-          })}
+          {kept("featured")}
+          {kept("card")}
           <p>
             作品与进度已保存到云端。探索完成不代表已经掌握全部知识，可以和家长一起聊聊你的发现。
           </p>
@@ -129,6 +101,10 @@ export default function LearningPlayer() {
     </div>
   );
 }
+/** One step of a lesson, from its first look to its finish. What is common
+ *  to every activity lives here: the answer kept in this browser and in the
+ *  cloud, saving, a conflict between the two, leaving. What is special to a
+ *  kind of activity is in `activities.tsx`, and reached through `activity`. */
 function Activity({
   session,
   step,
@@ -138,52 +114,32 @@ function Activity({
   onExit,
 }: {
   session: LearningSession;
-  step: LessonView["steps"][number];
+  step: LessonViewStep;
   userId: string;
   onSaved: (s: LearningSession) => void;
   onReload: () => void;
   onExit: () => void;
 }) {
+  const activity = activityOf(step);
   const key = `island-learning-draft:${userId}:${session.id}:${step.id}`;
-  const previousModel = session.lesson.steps
-    .slice(
-      0,
-      session.lesson.steps.findIndex((s) => s.id === step.id),
-    )
-    .map((s) => modelWorkSchema.safeParse(session.responses[s.id]))
-    .filter((r) => r.success)
-    .at(-1)?.data;
-  const fallback: LearningResponse =
-    step.kind === "geometry-lab"
-      ? initialGeometry()
-      : step.kind === "model-lab"
-        ? {
-            type: "model",
-            weight:
-              step.model.mode === "adapt" ? (previousModel?.weight ?? 2) : 1,
-            note: "",
-          }
-        : step.kind === "cat-shapes"
-          ? initialCat
-          : step.kind === "reading"
-            ? true
-            : 0;
+  const before = modelBefore(
+    session.lesson.steps,
+    session.responses,
+    session.lesson.steps.findIndex((s) => s.id === step.id),
+  );
+  const fallback: LearningResponse = activity.start(step, {
+    lessonId: session.lessonId,
+    before,
+  });
   const [initial] = useState(() => {
     try {
       const draft = JSON.parse(localStorage.getItem(key) ?? "null");
       if (
         draft &&
         Number.isInteger(draft.revision) &&
-        ((step.kind === "geometry-lab" &&
-          geometryWorkSchema.safeParse(draft.response).success) ||
-          (step.kind === "model-lab" &&
-            modelWorkSchema.safeParse(draft.response).success) ||
-          (step.kind === "cat-shapes" &&
-            catWorkSchema.safeParse(draft.response).success) ||
-          (step.kind === "choice" &&
-            Number.isInteger(draft.response) &&
-            draft.response >= 0 &&
-            draft.response < (step.options?.length ?? 0)))
+        (activity.restores
+          ? activity.restores(step, draft.response)
+          : activity.response.safeParse(draft.response).success)
       )
         return {
           response: draft.response as LearningResponse,
@@ -205,15 +161,12 @@ function Activity({
     lock = useRef(false),
     [error, setError] = useState(""),
     [conflict, setConflict] = useState(false),
-    [notice, setNotice] = useState(""),
-    [separated, setSeparated] = useState(false);
+    [notice, setNotice] = useState("");
+  /** An answer as one string, with whatever the activity's reading puts in
+   *  order, so two copies of it can be told apart. */
   const serialize = (value: LearningResponse | undefined) => {
-    const parsed = [
-      catWorkSchema.safeParse(value),
-      geometryWorkSchema.safeParse(value),
-      modelWorkSchema.safeParse(value),
-    ].find((p) => p.success);
-    return JSON.stringify(parsed?.success ? parsed.data : value);
+    const parsed = activity.response.safeParse(value);
+    return JSON.stringify(parsed.success ? parsed.data : value);
   };
   const dirty = serialize(response) !== serialize(session.responses[step.id]);
   useEffect(() => {
@@ -274,9 +227,7 @@ function Activity({
       setBusy(false);
     }
   }
-  const work = catWorkSchema.safeParse(response);
-  const updateCat = (patch: Partial<CatWork>) =>
-    setResponse({ ...(work.success ? work.data : initialCat), ...patch });
+  const Work = activity.Work;
   return (
     <section className="learn-activity">
       <span className="learn-eyebrow">慢慢来，随时都可以休息</span>
@@ -300,97 +251,14 @@ function Activity({
         </div>
       )}
       <p className="learn-instruction">{step.text}</p>
-      {step.kind === "reading" && session.lessonId === "cat-shape-lab" && (
-        <>
-          <CatPicture separated={separated} />
-          <button onClick={() => setSeparated((s) => !s)}>
-            {separated ? "组合起来" : "拆开看看"}
-          </button>
-          <p className="learn-muted">3 个圆 · 2 个三角形 · 3 个椭圆</p>
-        </>
-      )}
-      {step.kind === "choice" && (
-        <fieldset disabled={busy || needsReview} className="learn-choices">
-          <legend>选择你的答案</legend>
-          {step.options?.map((option, i) => (
-            <label key={i}>
-              <input
-                type="radio"
-                name="answer"
-                checked={response === i}
-                onChange={() => setResponse(i)}
-              />
-              {option}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      {step.kind === "cat-shapes" && work.success && (
-        <div className="learn-workspace">
-          <CatPicture work={work.data} />
-          <fieldset disabled={busy || needsReview}>
-            <legend>我的小猫设计</legend>
-            <label>
-              头的宽度{" "}
-              <input
-                aria-label="头的宽度"
-                type="range"
-                min="0.7"
-                max="1.4"
-                step="0.05"
-                value={work.data.headWidth}
-                onChange={(e) =>
-                  updateCat({ headWidth: Number(e.target.value) })
-                }
-              />
-            </label>
-            <div className="learn-colors">
-              {(["#e7a35b", "#97b7a3", "#91b7d5", "#c4a3cc"] as const).map(
-                (color, i) => (
-                  <button
-                    type="button"
-                    key={color}
-                    style={{ background: color }}
-                    aria-label={["暖橙色", "草绿色", "天空蓝", "丁香紫"][i]}
-                    aria-pressed={work.data.color === color}
-                    onClick={() => updateCat({ color })}
-                  />
-                ),
-              )}
-            </div>
-            <label htmlFor="learning-reflection">
-              我的发现（可以请家长代写）
-            </label>
-            <textarea
-              id="learning-reflection"
-              maxLength={500}
-              rows={4}
-              value={work.data.note}
-              placeholder="我把小猫的头变宽了，发现……"
-              onChange={(e) => updateCat({ note: e.target.value })}
-            />
-          </fieldset>
-        </div>
-      )}
       <Suspense fallback={<p role="status">正在准备实验…</p>}>
-        {step.kind === "geometry-lab" &&
-          geometryWorkSchema.safeParse(response).success && (
-            <GeometryLab
-              work={geometryWorkSchema.parse(response)}
-              task={step.geometry}
-              disabled={busy || needsReview}
-              onChange={setResponse}
-            />
-          )}
-        {step.kind === "model-lab" &&
-          modelWorkSchema.safeParse(response).success && (
-            <ModelLab
-              work={modelWorkSchema.parse(response)}
-              task={step.model}
-              disabled={busy || needsReview}
-              onChange={setResponse}
-            />
-          )}
+        <Work
+          step={step}
+          response={response}
+          disabled={busy || needsReview}
+          lessonId={session.lessonId}
+          onChange={setResponse}
+        />
       </Suspense>
       {error && (
         <div className="learn-error" role="alert">
@@ -412,11 +280,7 @@ function Activity({
           className="learn-primary"
           onClick={() => void save(true)}
         >
-          {busy
-            ? "正在保存…"
-            : step.kind === "cat-shapes"
-              ? "完成创作"
-              : "完成这项活动 →"}
+          {busy ? "正在保存…" : activity.finish}
         </button>
         <button disabled={busy || needsReview} onClick={() => void save(false)}>
           保存进度

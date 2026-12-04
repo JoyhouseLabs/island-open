@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { X, Hand, MessageCircle, House, Footprints, BookOpen, Unlock } from "lucide-react";
-import { speciesProfiles, type IntelligenceStatus } from "@island/contracts";
+import { interestLabels, speciesProfiles, type IntelligenceStatus } from "@island/contracts";
 import { isWildCatch } from "@island/world-core";
 import { animalDetails, type AnimalSelection } from "./detailsStore";
 import { agentById, playerAgent } from "./registry";
@@ -32,13 +32,6 @@ import {
 import "./animal-details.css";
 
 const Portrait = lazy(() => import("./AnimalPortrait"));
-const interests = {
-  water: "池塘与水边",
-  flower: "花丛",
-  tree: "树荫",
-  bench: "长椅",
-  grass: "草地",
-};
 const actions: Record<string, string> = {
   none: "自在休息",
   sniff: "闻闻周围",
@@ -212,7 +205,7 @@ function Details({ animal }: { animal: AnimalSelection }) {
           <span className="animal-eyebrow">岛上的伙伴</span>
           <h2>{displayName}</h2>
           <p>
-            {profile.label} · {interests[animal.prefer]}
+            {profile.label} · {interestLabels[animal.prefer]}
           </p>
         </div>
         <button
@@ -310,7 +303,7 @@ function Details({ animal }: { animal: AnimalSelection }) {
                 </div>
                 <div>
                   <dt>爱去的地方</dt>
-                  <dd>{interests[animal.prefer]}</dd>
+                  <dd>{interestLabels[animal.prefer]}</dd>
                 </div>
               </dl>
             </section>

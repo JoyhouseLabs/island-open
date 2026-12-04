@@ -1,4 +1,5 @@
 import { useMemo, useRef } from "react";
+import { isDrag } from "../interaction/tap";
 import * as T from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { pondShape, pondFeatures, random, walkSpecs } from "@island/world-core";
@@ -95,7 +96,7 @@ function Water({ night, seed, low }: { night: boolean; seed: number; low: boolea
         scale={[pondShape.rx, pondShape.rz, 1]}
         position={[0, 0.16, 0]}
         onClick={(e) => {
-          if (e.delta > 5) return;
+          if (isDrag(e)) return;
           e.stopPropagation();
           noteTap(
             taps,

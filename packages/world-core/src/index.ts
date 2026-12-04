@@ -117,10 +117,22 @@ export const buildings = [
   { id: "library", name: "林间书屋", x: -80, z: 3, style: 1 },
   { id: "lab", name: "自然实验室", x: 72, z: 6, style: 2 },
 ] as const;
+/** A named place on the island. `labelled` says whether its name floats
+ *  over it on the main island. Every place says so: adding one is adding a
+ *  line here, and a line without the choice does not compile. */
+export type Landmark = {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  description: string;
+  labelled: boolean;
+};
 export const landmarks = [
   {
     id: "dinosaur", name: "恐龙公园", x: 86, z: 56,
     description: "沿环园步道寻找翼龙、迅猛龙、蛋巢与现代孔雀。",
+    labelled: true,
   },
   {
     id: "home",
@@ -128,6 +140,7 @@ export const landmarks = [
     x: -28,
     z: 22,
     description: "三间小屋围着庭院，让相聚与独处都有位置。",
+    labelled: true,
   },
   {
     id: "garden",
@@ -135,6 +148,7 @@ export const landmarks = [
     x: -28,
     z: 49,
     description: "在花圃之间散步，种下你喜欢的颜色。",
+    labelled: true,
   },
   {
     id: "meadow",
@@ -142,6 +156,7 @@ export const landmarks = [
     x: 20,
     z: 69,
     description: "留一片空地，给野餐、奔跑和什么都不做的午后。",
+    labelled: true,
   },
   {
     id: "forest",
@@ -149,6 +164,7 @@ export const landmarks = [
     x: -76,
     z: -30,
     description: "沿林间小径，遇见树影和巡游的小狐狸。",
+    labelled: false,
   },
   {
     id: "library",
@@ -156,6 +172,7 @@ export const landmarks = [
     x: -80,
     z: 3,
     description: "森林边缘的一间书屋，留给安静的故事。",
+    labelled: false,
   },
   {
     id: "pond",
@@ -163,6 +180,7 @@ export const landmarks = [
     x: 52,
     z: -28,
     description: "轻触水面，看涟漪走向芦苇与石岸。",
+    labelled: false,
   },
   {
     id: "lab",
@@ -170,6 +188,7 @@ export const landmarks = [
     x: 72,
     z: 6,
     description: "把好奇带进实验室，把发现种进试验田。",
+    labelled: false,
   },
   {
     id: "nursery",
@@ -177,6 +196,7 @@ export const landmarks = [
     x: 74,
     z: 31,
     description: "整齐的小苗床，留给不同植物的生长试验。",
+    labelled: true,
   },
   {
     id: "mountain",
@@ -184,6 +204,7 @@ export const landmarks = [
     x: 8,
     z: -76,
     description: "沿曲折山路登上观景台，回望自己的家园。",
+    labelled: true,
   },
   {
     id: "cave",
@@ -191,6 +212,7 @@ export const landmarks = [
     x: 34,
     z: -62,
     description: "穿过山洞，走进永远星夜的林间空地。",
+    labelled: true,
   },
   {
     id: "beach",
@@ -198,8 +220,9 @@ export const landmarks = [
     x: 0,
     z: 104,
     description: "从码头踏上小岛，沿沙滩慢慢走回家。",
+    labelled: false,
   },
-] as const;
+] as const satisfies readonly Landmark[];
 export const zones = [
   { id: "garden", x: -28, z: 49, rx: 23, rz: 16 },
   { id: "nursery", x: 74, z: 31, rx: 19, rz: 14 },

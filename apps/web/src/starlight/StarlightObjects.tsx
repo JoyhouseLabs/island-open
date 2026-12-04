@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import { isDrag } from "../interaction/tap";
 import { useFrame } from "@react-three/fiber";
 import * as T from "three";
 import type { PlayStructure } from "@island/contracts";
@@ -173,7 +174,7 @@ function Resource({
     <group
       position={[node.x, 0, node.z]}
       onClick={(e) => {
-        if (e.delta > 5) return;
+        if (isDrag(e)) return;
         e.stopPropagation();
         if (play.preview) play.onGround(e.point.x, e.point.z);
         else if (play.enabled) play.onNode(node.id);
@@ -275,7 +276,7 @@ export default function StarlightObjects({
             position={[item.placement!.x, 0, item.placement!.z]}
             rotation={[0, (item.placement!.rotation * Math.PI) / 2, 0]}
             onClick={(e) => {
-              if (e.delta > 5) return;
+              if (isDrag(e)) return;
               e.stopPropagation();
               if (play.preview) play.onGround(e.point.x, e.point.z);
               else if (play.enabled) play.onItem(item.id);

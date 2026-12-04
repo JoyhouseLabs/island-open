@@ -4,6 +4,7 @@ import type { LearningCatalog, LearningSession } from "@island/contracts";
 import { api } from "../api";
 import { useLearner, useAdaptiveLearning } from "./LearningLayout";
 import { readReturn } from "./travel";
+import { seriesOf } from "./series";
 import CatPicture from "./CatPicture";
 export default function LearningHome() {
   const adaptiveLearning = useAdaptiveLearning();
@@ -78,35 +79,31 @@ export default function LearningHome() {
         </section>
       )}
       {!lessonId &&
-        data?.lessons.some((x) => x.lesson.series?.id === "geometry-ai") && (
-          <section className="learn-series">
+        // Every series its lessons belong to, each read from its lessons.
+        seriesOf(data?.lessons ?? []).map((series) => (
+          <section className="learn-series" key={series.id}>
             <span className="learn-eyebrow">循序渐进的探索路径</span>
-            <h2>几何与模型 · AI 基础</h2>
-            <p>
-              先观察与描述，再调整参数，最后用样例训练和检验。前三课自由探索，后两课按前置任务解锁；可以和家长一起完成。
-            </p>
+            <h2>{series.title}</h2>
+            {series.description && <p>{series.description}</p>}
             <ol>
-              {data.lessons
-                .filter((x) => x.lesson.series?.id === "geometry-ai")
-                .sort((a, b) => a.lesson.series!.order - b.lesson.series!.order)
-                .map((x) => (
-                  <li key={x.lesson.id}>
-                    <Link to={`/learn/lessons/${x.lesson.id}`}>
-                      {x.lesson.title}
-                    </Link>
-                    {data.sessions.some(
-                      (s) =>
-                        s.lessonId === x.lesson.id && s.status === "completed",
-                    )
-                      ? " ✓"
-                      : x.locked
-                        ? " · 待解锁"
-                        : ""}
-                  </li>
-                ))}
+              {series.lessons.map((x) => (
+                <li key={x.lesson.id}>
+                  <Link to={`/learn/lessons/${x.lesson.id}`}>
+                    {x.lesson.title}
+                  </Link>
+                  {data?.sessions.some(
+                    (s) =>
+                      s.lessonId === x.lesson.id && s.status === "completed",
+                  )
+                    ? " ✓"
+                    : x.locked
+                      ? " · 待解锁"
+                      : ""}
+                </li>
+              ))}
             </ol>
           </section>
-        )}
+        ))}
       <h2>{lessonId ? "课程邀请" : "可以探索的活动"}</h2>
       <div className="learn-grid">
         {data?.lessons

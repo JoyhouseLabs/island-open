@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isDrag } from "../interaction/tap";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import type * as T from "three";
 import { speciesProfiles, wildBirdIds, wildBirdSpecies, type WildBird } from "@island/contracts";
@@ -98,7 +99,7 @@ function WildBird({ bird, weather }: { bird: WildBird; weather: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, name, species]);
   const onClick = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 5) return;
+    if (isDrag(e)) return;
     e.stopPropagation();
     callOut();
     openCard();
