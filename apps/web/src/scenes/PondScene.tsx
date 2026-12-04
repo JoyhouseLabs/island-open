@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import * as T from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { pondShape, pondFeatures, random, walkSpecs } from "@island/world-core";
@@ -6,6 +6,7 @@ import { Plants, Box, palettes } from "../Plants";
 import { PlayerRig } from "../player/Player";
 import { Residents } from "../animals";
 import Collectibles from "../collect/Collectibles";
+import PondFish, { noteTap, type PondTap } from "./PondFish";
 import {
   SceneCanvas,
   SceneFrame,
@@ -20,11 +21,13 @@ import {
 } from "./shared";
 
 type Pad = { angle: number; dist: number; speed: number; size: number; bloom: boolean };
-/** Lily pads that drift on the water and respond to taps with ripples. */
-function Water({ night }: { night: boolean }) {
-  const [ripple, setRipple] = useState<{ x: number; z: number; t: number } | null>(
-      null,
-    ),
+/**
+ * Lily pads that drift on the water and answer a tap with a ripple; the fish
+ * of the pond answer it too.
+ */
+function Water({ night, seed, low }: { night: boolean; seed: number; low: boolean }) {
+  // The latest tap on the water: a ripple spreads from it, and the fish near it dart.
+  const taps = useRef<PondTap | null>(null),
     ring = useRef<T.Mesh>(null),
     pads = useRef<T.Group>(null);
   const clock = useThree((s) => s.clock);
@@ -56,9 +59,11 @@ function Water({ night }: { night: boolean }) {
     return list;
   }, []);
   useFrame(({ clock }) => {
-    if (ring.current && ripple) {
-      const age = clock.elapsedTime - ripple.t;
+    const tap = taps.current;
+    if (ring.current && tap) {
+      const age = clock.elapsedTime - tap.at;
       ring.current.visible = age < 3;
+      ring.current.position.set(tap.x, 0.22, tap.z);
       ring.current.scale.setScalar(1 + age * 3.2);
       (ring.current.material as T.MeshBasicMaterial).opacity = Math.max(
         0,
@@ -92,11 +97,12 @@ function Water({ night }: { night: boolean }) {
         onClick={(e) => {
           if (e.delta > 5) return;
           e.stopPropagation();
-          setRipple({
-            x: e.point.x - pondShape.x,
-            z: e.point.z - pondShape.z,
-            t: clock.elapsedTime,
-          });
+          noteTap(
+            taps,
+            e.point.x - pondShape.x,
+            e.point.z - pondShape.z,
+            clock.elapsedTime,
+          );
         }}
       >
         <circleGeometry args={[1, 72]} />
@@ -106,21 +112,23 @@ function Water({ night }: { night: boolean }) {
           roughness={0.2}
         />
       </mesh>
-      {ripple && (
-        <mesh
-          ref={ring}
-          rotation={[-Math.PI / 2, 0, 0]}
-          position={[ripple.x, 0.22, ripple.z]}
-        >
-          <ringGeometry args={[0.7, 0.78, 48]} />
-          <meshBasicMaterial
-            color="#e4f4df"
-            transparent
-            opacity={0.5}
-            depthWrite={false}
-          />
-        </mesh>
-      )}
+      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.7, 0.78, 48]} />
+        <meshBasicMaterial
+          color="#e4f4df"
+          transparent
+          opacity={0.5}
+          depthWrite={false}
+        />
+      </mesh>
+      <PondFish
+        seed={seed}
+        pond={pondShape}
+        level={0.16}
+        low={low}
+        taps={taps}
+        variant={1}
+      />
       <group ref={pads}>
         {lilies.map((l, i) => (
           <group key={i} scale={l.size}>
@@ -282,7 +290,7 @@ function Pond(props: SceneProps) {
           <meshStandardMaterial color="#b3b09b" roughness={1} />
         </mesh>
       ))}
-      <Water night={isNight(world.environment.hour)} />
+      <Water night={isNight(world.environment.hour)} seed={world.seed} low={low} />
       <Bridge />
       <Dragonflies low={low} />
       <GrassField

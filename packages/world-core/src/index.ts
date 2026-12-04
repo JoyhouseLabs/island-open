@@ -91,6 +91,16 @@ export {
   forageSpots,
 } from "./collectibles.js";
 export type { ForageKind, ForageSpot } from "./collectibles.js";
+export {
+  FISH_RULES,
+  fishColors,
+  outness,
+  pondFish,
+  scareFish,
+  swimFish,
+  turnToward,
+} from "./fish.js";
+export type { FishPond, PondFish } from "./fish.js";
 export { pushOut, supportY, mantleBoost, landingY } from "./physics.js";
 export type { Obstacle } from "./physics.js";
 import { random } from "./random.js";

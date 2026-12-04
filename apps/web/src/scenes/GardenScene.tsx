@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as T from "three";
 import {
@@ -143,18 +143,17 @@ function Greenhouse() {
     </group>
   );
 }
-function Pool({ night }: { night: boolean }) {
-  const [ripple, setRipple] = useState<{
-      x: number;
-      z: number;
-      t: number;
-    } | null>(null),
+function Pool({ night, seed, low }: { night: boolean; seed: number; low: boolean }) {
+  // The latest tap on the water: a ripple spreads from it, and the fish near it dart.
+  const taps = useRef<PondTap | null>(null),
     ring = useRef<T.Mesh>(null);
   const clock = useThree((s) => s.clock);
   useFrame(() => {
-    if (!ring.current || !ripple) return;
-    const age = clock.elapsedTime - ripple.t;
+    const tap = taps.current;
+    if (!ring.current || !tap) return;
+    const age = clock.elapsedTime - tap.at;
     ring.current.visible = age < 2.8;
+    ring.current.position.set(tap.x, 0.19, tap.z);
     ring.current.scale.setScalar(1 + age * 1.8);
     (ring.current.material as T.MeshBasicMaterial).opacity = Math.max(
       0,
@@ -177,11 +176,12 @@ function Pool({ night }: { night: boolean }) {
         position={[0, 0.14, 0]}
         onClick={(e) => {
           e.stopPropagation();
-          setRipple({
-            x: e.point.x - gardenPond.x,
-            z: e.point.z - gardenPond.z,
-            t: clock.elapsedTime,
-          });
+          noteTap(
+            taps,
+            e.point.x - gardenPond.x,
+            e.point.z - gardenPond.z,
+            clock.elapsedTime,
+          );
         }}
       >
         <circleGeometry args={[1, 64]} />
@@ -191,21 +191,23 @@ function Pool({ night }: { night: boolean }) {
           roughness={0.23}
         />
       </mesh>
-      {ripple && (
-        <mesh
-          ref={ring}
-          rotation={[-Math.PI / 2, 0, 0]}
-          position={[ripple.x, 0.19, ripple.z]}
-        >
-          <ringGeometry args={[0.48, 0.53, 40]} />
-          <meshBasicMaterial
-            color="#e4f4df"
-            transparent
-            opacity={0.5}
-            depthWrite={false}
-          />
-        </mesh>
-      )}
+      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.48, 0.53, 40]} />
+        <meshBasicMaterial
+          color="#e4f4df"
+          transparent
+          opacity={0.5}
+          depthWrite={false}
+        />
+      </mesh>
+      <PondFish
+        seed={seed}
+        pond={gardenPond}
+        level={0.14}
+        low={low}
+        taps={taps}
+        variant={2}
+      />
       {Array.from({ length: 9 }, (_, i) => (
         <mesh
           key={i}
@@ -221,6 +223,7 @@ function Pool({ night }: { night: boolean }) {
 }
 import { ContentAnimals } from "../animals";
 import Collectibles from "../collect/Collectibles";
+import PondFish, { noteTap, type PondTap } from "./PondFish";
 
 function Garden(props: SceneProps) {
   const { world, tool, onPlace, onExit, low } = props,
@@ -274,7 +277,7 @@ function Garden(props: SceneProps) {
       <ContentAnimals scene="garden" entities={world.entities} />
       <Collectibles scene="garden" seed={world.seed} />
       <Greenhouse />
-      <Pool night={night} />
+      <Pool night={night} seed={world.seed} low={low} />
       {/* Low clipped hedges give the garden its own enclosed, human-scale edge. */}
       {[-1, 1].map((side) => (
         <group key={side}>

@@ -51,6 +51,7 @@ import { SocietyBubbles } from "./society/SocietyBubbles";
 import { WildBirds } from "./birds/WildBirds";
 import { BallFx } from "./birds/BallFx";
 import Collectibles from "./collect/Collectibles";
+import PondFish, { noteTap, type PondTap, type PondTaps } from "./scenes/PondFish";
 import { reportAgent, dropAgent, playerAgent } from "./animals/registry";
 import { dialogue } from "./dialogue/store";
 import { useGrowth } from "./progress/store";
@@ -205,12 +206,20 @@ function Ground({ world, tool, onPlace, onSelect, furnitureEditor, creationEdito
 }
 
 const vertex = `varying vec2 vUv;varying vec3 vPosition;void main(){vUv=uv;vPosition=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+/** The pond's water, a little inside its bank: what the fish swim in. */
+const pondWater = {
+  rx: pondLocation.rx * 0.97,
+  rz: pondLocation.rz * 0.97,
+};
 function Water({
   pond = false,
   night = false,
+  taps,
 }: {
   pond?: boolean;
   night?: boolean;
+  /** Taps on the pond, for the fish to answer. */
+  taps?: PondTaps;
 }) {
   const ref = useRef<T.ShaderMaterial>(null),
     ripple = useRef(new T.Vector3(0, 0, -100));
@@ -231,9 +240,7 @@ function Water({
   });
   return (
     <mesh
-      scale={
-        pond ? [pondLocation.rx * 0.97, pondLocation.rz * 0.97, 1] : [1, 1, 1]
-      }
+      scale={pond ? [pondWater.rx, pondWater.rz, 1] : [1, 1, 1]}
       rotation={[-Math.PI / 2, 0, 0]}
       position={
         pond
@@ -243,11 +250,15 @@ function Water({
       onClick={(e) => {
         if (!pond || e.delta > 5) return;
         e.stopPropagation();
-        ripple.current.set(
-          e.uv!.x,
-          e.uv!.y,
-          ref.current?.uniforms.time?.value ?? 0,
-        );
+        const at = ref.current?.uniforms.time?.value ?? 0;
+        ripple.current.set(e.uv!.x, e.uv!.y, at);
+        if (taps)
+          noteTap(
+            taps,
+            e.point.x - pondLocation.x,
+            e.point.z - pondLocation.z,
+            at,
+          );
       }}
     >
       <circleGeometry args={pond ? [1, 80] : [1200, 100]} />
@@ -675,6 +686,8 @@ function Scene(props: Props) {
   const low =
     props.quality === "low" ||
     (props.quality === "auto" && window.innerWidth < 700);
+  // Taps on the pond: the Water shows a ripple, the fish dart.
+  const pondTaps = useRef<PondTap | null>(null);
   const sky = new T.Color(night ? "#152f42" : "#b7d2c5");
   if (wet)
     sky.lerp(new T.Color("#7f8d96"), weather === "thunder" ? 0.5 : 0.32);
@@ -707,7 +720,17 @@ function Scene(props: Props) {
       <Ground {...props} />
       <CreationLayer items={props.world.creations} editor={props.creationEditor} />
       <FurnitureLayer items={props.world.furniture} editor={props.furnitureEditor} />
-      <Water pond night={night} />
+      <Water pond night={night} taps={pondTaps} />
+      {/* The fish's places and the taps are counted from the pond's centre. */}
+      <group position={[pondLocation.x, 0, pondLocation.z]}>
+        <PondFish
+          seed={props.world.seed}
+          pond={pondWater}
+          level={pondLocation.level}
+          low={low}
+          taps={pondTaps}
+        />
+      </group>
       {/* Wild grass: clumped around the island's trees, scattered over
           the inner wilds — never on the shore ring or near buildings. */}
       <GrassField
