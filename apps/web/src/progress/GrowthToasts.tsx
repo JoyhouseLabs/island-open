@@ -11,9 +11,12 @@ export default function GrowthToasts() {
     const next = growth.toasts[0]!;
     setShown(next);
     growth.dismissToast();
+  }, [shown, growth.toasts.length]);
+  useEffect(() => {
+    if (!shown) return;
     const t = setTimeout(() => setShown(null), 3400);
     return () => clearTimeout(t);
-  }, [shown, growth.toasts.length]);
+  }, [shown]);
   if (!shown) return null;
   return (
     <div className="toast growth-toast" role="status">
