@@ -18,7 +18,8 @@ export type { AnimalAction, AnimalAnim } from "./meshes/shared";
 /** Which mesh each species renders with. The walking fox is the shared GLB
  *  (useFox); admin-placed "fox" animals reuse the panda build, as before.
  *  Adding a species without a mesh entry is a compile error here — the
- *  bespoke geometry lives in this file, one function per species. */
+ *  geometry lives in ./meshes/, one species per file. `/animal-preview.html`
+ *  shows every one of them side by side. */
 const meshes: Record<
   Species,
   (props: { anim: AnimalAnim }) => ReturnType<typeof PandaMesh>
