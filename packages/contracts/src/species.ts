@@ -3,9 +3,9 @@
  * animal species — its Chinese label, chat persona, walk-up dialogue lines,
  * voice clip, behaviour numbers, ecology name pieces and optional unlock —
  * lives in one entry here. Adding a species means adding one entry (plus its
- * bespoke mesh in AnimalMesh.tsx and voice recipe in prepare-assets.mjs);
- * every other consumer derives from this table and must not grow its own
- * species lists.
+ * mesh in apps/web/src/animals/meshes/<物种>.tsx (listed in AnimalMesh.tsx)
+ * and voice recipe in prepare-assets.mjs); every other consumer derives from
+ * this table and must not grow its own species lists.
  */
 export const SPECIES = ["fox", "panda", "giraffe", "wolf", "vaporeon", "cat", "umbreon", "pikachu", "sylveon", "leafeon", "zapdos", "zapfist"] as const;
 export type Species = (typeof SPECIES)[number];
