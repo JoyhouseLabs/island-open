@@ -840,6 +840,7 @@ export function PlayerRig({
       kind: "player",
       x: pos.current.x,
       z: pos.current.z,
+      y: pos.current.y,
       // Which way the player faces, for a companion that comes to rest behind them.
       yaw: yaw.current,
     });

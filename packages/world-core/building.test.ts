@@ -17,7 +17,7 @@ import {
   terrainScale,
 } from "./src/index.js";
 import {
-  cellKey,
+  doorOperations, cellKey,
   chunkCell,
   hitCell,
   readCells,
@@ -480,4 +480,54 @@ test("the four stair directions share their mesh, walkable treads and head clear
   };
   expect(worldSchema.safeParse(supported).success).toBe(true);
   expect(validateBuilding(supported)).toBeNull();
+});
+
+
+test("paired wooden doors swing about their hinge, clear a narrow passage and need a full floor", () => {
+  const cell = { x: 4, y: 0, z: 4 };
+  const origin = cellMin(cell);
+  for (const rotation of [0, 1, 2, 3] as const) {
+    const placed = applyWorldOps(
+      blank(),
+      doorOperations(new Map(), cell, "place", rotation),
+    );
+    if (!placed.ok) throw Error(placed.code);
+    expect(validateBuilding(placed.snapshot, blank())).toBeNull();
+    const closed = readCells(placed.snapshot.construction);
+    const upper = { ...cell, y: 1 };
+    const open = applyWorldOps(
+      placed.snapshot,
+      doorOperations(closed, upper, "toggle"),
+    );
+    if (!open.ok) throw Error(open.code);
+    const opened = readCells(open.snapshot.construction);
+    const dx = [0, -1, 0, 1][rotation]!,
+      dz = [1, 0, -1, 0][rotation]!;
+    const start = { x: origin.x + 0.5 - dx, y: 0, z: origin.z + 0.5 - dz };
+    const delta = { x: dx * 2, y: 0, z: dz * 2 };
+    const passed = moveBody(start, delta, opened);
+    expect(passed.position.x).toBeCloseTo(start.x + delta.x);
+    expect(passed.position.z).toBeCloseTo(start.z + delta.z);
+    const blocked = moveBody(start, delta, closed);
+    expect(blocked.blocked.x || blocked.blocked.z).toBe(true);
+    expect(
+      validateBuilding({
+        ...blank(),
+        construction: packCells(new Map([["4,0,4", closed.get("4,0,4")!]])),
+      }),
+    ).toMatch(/上下/);
+    const removed = applyWorldOps(
+      open.snapshot,
+      doorOperations(opened, upper, "remove"),
+    );
+    expect(removed.ok && readCells(removed.snapshot.construction).size).toBe(0);
+    const elevated = new Map([
+      ["4,0,4", { ...stone, form: "slab" as const }],
+      ["4,1,4", closed.get("4,0,4")!],
+      ["4,2,4", closed.get("4,1,4")!],
+    ]);
+    expect(
+      validateBuilding({ ...blank(), construction: packCells(elevated) }),
+    ).toMatch(/整块地板/);
+  }
 });

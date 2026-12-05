@@ -141,10 +141,14 @@ export default function BuildingControls({
   if (!b.editor) return null;
   const mode = b.editor.mode;
   const held =
-    mode === "build" ? glyphForBlock(b.material) : glyphForKind(b.kind);
+    mode === "build"
+      ? glyphForBlock(b.editor.block.definitionId)
+      : glyphForKind(b.kind);
   const selectedName =
     mode === "build"
-      ? materials.find((m) => m.id === b.material)!.name
+      ? b.shape === "door"
+        ? "木门"
+        : materials.find((m) => m.id === b.material)!.name
       : kinds.find((k) => k.id === b.kind)!.name;
   const descriptions: Partial<Record<GlyphId, string>> = {
     stone: "不透明的实心石块，可搭墙、地板和屋顶，会挡住角色。",
@@ -168,11 +172,13 @@ export default function BuildingControls({
     <section className="item-explanation" aria-label="所选物件说明">
       <strong>{selectedName}</strong>
       <p>
-        {mode === "build" && b.shape === "slab"
-          ? "半格高，可直接走上去。点它的顶面再放同材质半砖，就能合成整块。"
-          : mode === "build" && b.shape === "stairs"
-            ? "每级半格。从低的一侧走上去，旋转可换上升方向。"
-            : descriptions[held]}
+        {mode === "build" && b.shape === "door"
+          ? "留出上下两格，放在地面或整块地板上。完成搭建后，点门就能开关。"
+          : mode === "build" && b.shape === "slab"
+            ? "半格高，可直接走上去。点它的顶面再放同材质半砖，就能合成整块。"
+            : mode === "build" && b.shape === "stairs"
+              ? "每级半格。从低的一侧走上去，旋转可换上升方向。"
+              : descriptions[held]}
       </p>
       {!compact && (
         <ItemPreview
@@ -226,7 +232,7 @@ export default function BuildingControls({
             定位绿色建造区
           </button>
         </div>
-        {mode === "build" && (
+        {mode === "build" && b.shape !== "door" && (
           <div
             className="item-row building-hotbar"
             role="group"
@@ -256,18 +262,21 @@ export default function BuildingControls({
                 <option value="single">单块</option>
                 {b.formsEnabled && <option value="slab">半砖</option>}
                 {b.formsEnabled && <option value="stairs">楼梯</option>}
+                {b.doorsEnabled && <option value="door">木门</option>}
                 <option value="wall">搭一排墙</option>
                 <option value="floor">铺地板</option>
               </select>
             </label>
-            {b.shape === "stairs" && (
+            {(b.shape === "stairs" || b.shape === "door") && (
               <button
                 type="button"
                 onClick={() =>
                   b.setFacing(((b.facing + 1) % 4) as typeof b.facing)
                 }
               >
-                旋转楼梯 · 向{["南", "东", "北", "西"][b.facing]}上升
+                {b.shape === "door"
+                  ? `旋转木门 · 门位于${["北", "东", "南", "西"][b.facing]}侧`
+                  : `旋转楼梯 · 向${["南", "东", "北", "西"][b.facing]}上升`}
               </button>
             )}
             {b.shape === "wall" && (

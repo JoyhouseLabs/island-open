@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
+import { playerAgent } from "../animals/registry";
+import { useCallback, useState, useEffect, useMemo } from "react";
 import {
   buildGridForScene,
   deviceDefinitions,
@@ -10,6 +11,10 @@ import {
 } from "@island/contracts";
 import {
   applyWorldOps,
+  doorOperations,
+  doorIsOpen,
+  sameValue,
+  bodyBlocked,
   planBlockSelection,
   type BatchShape,
   type BlockSelection,
@@ -41,15 +46,18 @@ export function useBuilder(
     [rotation, setRotation] = useState<0 | 1 | 2 | 3>(0),
     [cutaway, setCutaway] = useState(false),
     [storedId, setStoredId] = useState("");
-  type ToolShape = "single" | BatchShape | NonNullable<BlockValue["form"]>;
+  type ToolShape =
+    "door" | "single" | BatchShape | NonNullable<BlockValue["form"]>;
   const [shape, setShape] = useState<ToolShape>("single");
+  const [doorsEnabled, setDoorsEnabled] = useState(false);
   const [formsEnabled, setFormsEnabled] = useState(false);
   const [facing, setFacing] = useState<BlockValue["rotation"]>(0);
   const form = shape === "slab" || shape === "stairs" ? shape : undefined;
   const block: BlockValue = {
-    definitionId: material,
+    definitionId: shape === "door" ? "island:wood" : material,
     definitionVersion: 1,
-    rotation: form === "stairs" ? facing : 0,
+    rotation: form === "stairs" || shape === "door" ? facing : 0,
+    ...(shape === "door" ? { door: "lowerClosed" as const } : {}),
     ...(form ? { form } : {}),
   };
   const [selection, setSelection] = useState<BlockSelection | null>(null);
@@ -67,6 +75,7 @@ export function useBuilder(
     }>("/capabilities")
       .then((c) => {
         if (active) {
+          setDoorsEnabled(c.protocols?.includes("buildingDoorsV1") ?? false);
           setFormsEnabled(c.protocols?.includes("blockFormsV1") ?? false);
           setEnabled(
             c.building &&
@@ -170,6 +179,10 @@ export function useBuilder(
           value: { definitionId: material, definitionVersion: 1, rotation: 0 },
         },
       ];
+    if (mode === "build" && shape === "door")
+      return doorOperations(cells, target.cell, "place", facing);
+    if (mode === "remove" && value?.door)
+      return doorOperations(cells, target.cell, "remove");
     if (mode === "build" && value)
       throw Error("这里已有方块，请指向它的表面继续搭建。");
     if (mode === "remove" && !value)
@@ -308,8 +321,14 @@ export function useBuilder(
       return;
     }
     if (!room.edit(() => preview.snapshot!)) return;
-    room.notify(mode === "remove" ? "已整理，可撤销。" : "已放好，等待保存。");
-    if (mode === "build" && picked && "cell" in picked) {
+    room.notify(
+      mode === "remove"
+        ? "已整理，可撤销。"
+        : shape === "door"
+          ? "木门已装好。完成搭建后，点门即可开关。"
+          : "已放好，等待保存。",
+    );
+    if (mode === "build" && shape !== "door" && picked && "cell" in picked) {
       const n = picked.normal ?? { x: 0, y: 1, z: 0 };
       setTarget({
         ...picked,
@@ -324,6 +343,38 @@ export function useBuilder(
     } else setTarget(null);
     setStoredId("");
   };
+  const toggleDoor = useCallback(
+    (cell: Cell, expected: BlockValue) => {
+      if (!doorsEnabled || !enabled) return;
+      let occupied = false;
+      const changed = room.edit((current) => {
+        const cells = readCells(current.construction);
+        if (!expected.door || !sameValue(cells.get(cellKey(cell)), expected))
+          return current;
+        const ops = doorOperations(cells, cell, "toggle");
+        const player = playerAgent();
+        if (player) {
+          const leaves = new Map<string, BlockValue>();
+          for (const op of ops)
+            if (op.op === "block.set" && op.value)
+              leaves.set(cellKey(op.cell), op.value);
+          occupied = bodyBlocked(
+            { x: player.x, y: player.y ?? 0, z: player.z },
+            leaves,
+            [],
+            grid,
+          );
+          if (occupied) return current;
+        }
+        const next = applyWorldOps(current, ops);
+        return next.ok ? next.snapshot : current;
+      });
+      if (occupied) room.notify("先退一步，给门留点空间。");
+      else if (changed)
+        room.notify(doorIsOpen(expected) ? "木门已关上。" : "木门已打开。");
+    },
+    [doorsEnabled, enabled, grid, room.edit, room.notify],
+  );
   const editor: BuildingEditor | undefined = mode
     ? {
         mode,
@@ -356,7 +407,7 @@ export function useBuilder(
           mode === "remove"
             ? "shovel"
             : mode === "build"
-              ? glyphForBlock(material)
+              ? glyphForBlock(block.definitionId)
               : glyphForKind(kind),
         rotation,
         cutaway,
@@ -367,6 +418,8 @@ export function useBuilder(
     enabled,
     shape,
     formsEnabled,
+    doorsEnabled,
+    toggleDoor,
     facing,
     setFacing,
     wallHeight,

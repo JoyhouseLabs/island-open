@@ -11,7 +11,7 @@ import {
   buildGridForScene, libraryGrid, type BuildGrid,
   deviceDefinitions,
   type WorldSnapshot,
-  type BlockValue,
+  type BlockValue, type Cell,
 } from "@island/contracts";
 import {
   groundHeight, readCells, blockParts,
@@ -46,12 +46,13 @@ const Chunk = memo(
     grid, entries,
     all,
     signature,
-    editor,
+    editor, onDoor,
   }: {
     grid: BuildGrid;
     entries: [string, BlockValue][];
     all: Map<string, BlockValue>;
     signature: string;
+    onDoor?: (cell:Cell, expected:BlockValue) => void;
     editor?: BuildingEditor;
   }) {
     const meshes = useMemo(() => blockGeometries(grid, entries, all), [grid, signature]);
@@ -61,7 +62,15 @@ const Chunk = memo(
     );
     const select = usePlacementPick(editor);
     const pick = (e: ThreeEvent<MouseEvent | PointerEvent>, hover = false) => {
-      if (!editor || editor.batch || (!hover && isDrag(e)) || !e.face) return;
+      if (!e.face || (!hover && isDrag(e))) return;
+      if (!editor) {
+        if (hover || !onDoor || (e.nativeEvent.detail ?? 0) > 1) return;
+        const cell = hitCell(e.point,e.face.normal,false,grid);
+        const block = all.get(cellKey(cell));
+        if (block?.door) { e.stopPropagation(); onDoor(cell,block); }
+        return;
+      }
+      if (editor.batch) return;
       if (hover && (e.nativeEvent as PointerEvent).pointerType === "touch")
         return;
       if (hover && (e.nativeEvent.buttons || editor.mode === "remove")) return;
@@ -112,17 +121,18 @@ const Chunk = memo(
       </>
     );
   },
-  (a, b) => a.grid === b.grid && a.signature === b.signature && a.editor === b.editor,
+  (a, b) => a.grid === b.grid && a.signature === b.signature && a.editor === b.editor && a.onDoor === b.onDoor,
 );
 export default function BuildingLayer({
   world,
   editor,
-  onDevice,
+  onDevice, onDoor,
   onDevicePositions,
 }: {
   world: WorldSnapshot;
   editor?: BuildingEditor;
   onDevice?: (id: string) => void;
+  onDoor?: (cell:Cell, expected:BlockValue) => void;
   onDevicePositions?: (points: DeviceScreenPoint[]) => void;
 }) {
   const group = useRef<T.Group>(null);
@@ -368,12 +378,12 @@ export default function BuildingLayer({
           entries={c.entries}
           signature={c.signature}
           all={cells}
-          editor={editor}
+          editor={editor} onDoor={onDoor}
         />
       ))}
       {preview && editor?.mode === "build" && blockParts(editor.block).map(({min,max},i) => (
-        <mesh key={i} position={[preview.x+(min.x+max.x)/2, preview.y+(min.y+max.y)/2+(target && "cell" in target && target.fillSlab ? 0.5 : 0), preview.z+(min.z+max.z)/2]} raycast={() => null}>
-          <boxGeometry args={[max.x-min.x-0.01,max.y-min.y-0.01,max.z-min.z-0.01]} />
+        <mesh key={i} position={[preview.x+(min.x+max.x)/2, preview.y+(min.y+max.y)*(editor.block.door ? 1 : 0.5)+(target && "cell" in target && target.fillSlab ? 0.5 : 0), preview.z+(min.z+max.z)/2]} raycast={() => null}>
+          <boxGeometry args={[max.x-min.x-0.01,(max.y-min.y)*(editor.block.door ? 2 : 1)-0.01,max.z-min.z-0.01]} />
           <meshStandardMaterial map={blockMap(editor.held === "wood" ? "wood" : editor.held === "glass" ? "glass" : "stone")}
             transparent opacity={0.45} color={editor.previewError ? "#e77c70" : "#b8efd2"} depthWrite={false} />
         </mesh>

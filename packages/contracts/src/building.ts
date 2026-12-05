@@ -71,16 +71,18 @@ export const blockValueSchema = z
   .object({
     definitionId: z.enum(["island:stone", "island:wood", "island:glass"]),
     form: z.enum(["slab", "stairs"]).optional(),
+    door: z.enum(["lowerClosed", "upperClosed", "lowerOpen", "upperOpen"]).optional(),
     definitionVersion: z.literal(1),
     rotation: rotation.default(0),
   })
-  .strict();
+  .strict()
+  .refine(v => !v.door || (!v.form && v.definitionId === "island:wood"), "门需要使用木材");
 export type BlockValue = z.infer<typeof blockValueSchema>;
 export const constructionSchema = z
   .object({
     dataVersion: z.literal(1),
     gridId: z.enum([libraryGrid.id, islandGrid.id]),
-    blockPalette: z.array(blockValueSchema).max(36),
+    blockPalette: z.array(blockValueSchema).max(52),
     chunks: z
       .array(
         z
@@ -93,7 +95,7 @@ export const constructionSchema = z
                 z
                   .object({
                     index: z.number().int().min(0).max(4095),
-                    palette: z.number().int().min(0).max(35),
+                    palette: z.number().int().min(0).max(51),
                   })
                   .strict(),
               )
@@ -125,6 +127,9 @@ export const constructionSchema = z
 export type ConstructionSnapshot = z.infer<typeof constructionSchema>;
 export const hasBlockForms = (layout?: ConstructionSnapshot) =>
   !!layout && (layout.blockPalette.length > 12 || layout.blockPalette.some(block => block.form !== undefined));
+
+export const hasBuildingDoors = (layout?: ConstructionSnapshot) =>
+  !!layout && (layout.blockPalette.length > 36 || layout.blockPalette.some(block => !!block.door));
 
 export const blockSupportSchema = cellSchema
   .extend({ type: z.literal("blockTop") })

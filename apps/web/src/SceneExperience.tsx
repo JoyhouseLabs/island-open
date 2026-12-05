@@ -333,6 +333,7 @@ export default function SceneExperience({
                   : undefined
               }
               unknownSnapshot={room.unknownSnapshot}
+              onDoor={scene === "library" && !editReason && !editing ? builder.toggleDoor : undefined}
               onDevice={setDeviceId}
               onDevicePositions={setDevicePoints}
               low={quality === "low" || (quality === "auto" && narrow)}

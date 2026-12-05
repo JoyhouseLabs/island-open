@@ -1,6 +1,15 @@
 import * as T from "three";
 import type { BuildGrid, BlockValue } from "@island/contracts";
-import { cellMin, cellKey, parseCell, blockTop } from "@island/world-core";
+import {
+  cellMin,
+  cellKey,
+  parseCell,
+  blockTop,
+  blockParts,
+  doorIsUpper,
+  doorHandle,
+  type Box,
+} from "@island/world-core";
 const faceData = [
   {
     n: [1, 0, 0],
@@ -57,6 +66,28 @@ const faceData = [
     ],
   },
 ];
+type MeshData = { pos: number[]; uv: number[]; color: number[] };
+function appendDoorPart(
+  data: MeshData,
+  origin: Box["min"],
+  part: Box,
+  height: number,
+  handle = false,
+) {
+  const { min, max } = part;
+  for (const face of faceData) {
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      const [x, y, z] = face.v[i]! as [number, number, number];
+      data.pos.push(
+        origin.x + min.x + x * (max.x - min.x),
+        origin.y + height * (min.y + y * (max.y - min.y)),
+        origin.z + min.z + z * (max.z - min.z),
+      );
+      data.uv.push(i >= 2 ? 1 : 0, i === 1 || i === 2 ? 1 : 0);
+      data.color.push(...(handle ? [1.55, 1.3, 0.65] : [0.97, 0.91, 0.79]));
+    }
+  }
+}
 export function blockGeometries(
   grid: BuildGrid,
   entries: [string, BlockValue][],
@@ -73,15 +104,21 @@ export function blockGeometries(
     [1, 0],
   ];
   for (const [k, v] of entries) {
+    if (v.door && doorIsUpper(v)) continue;
     const c = parseCell(k),
       min = cellMin(c, grid);
-    const key = `${v.definitionId}:${c.y >= 4 ? "high" : "low"}`;
+    const key = `${v.definitionId}${v.door ? ":" + v.door : ""}:${c.y >= 4 ? "high" : "low"}`;
     let group = groups.get(key);
     if (!group) {
       group = { pos: [], uv: [], color: [] };
       groups.set(key, group);
     }
     const data = group;
+    if (v.door) {
+      appendDoorPart(data, min, blockParts(v)[0]!, 2);
+      appendDoorPart(data, min, doorHandle(v), 1, true);
+      continue;
+    }
     for (const f of faceData) {
       const [dx, dy, dz] = f.n as [number, number, number];
       const neighbor = all.get(
@@ -89,6 +126,7 @@ export function blockGeometries(
       );
       const hidesFace =
         neighbor &&
+        !neighbor.door &&
         (neighbor.definitionId !== "island:glass" ||
           v.definitionId === "island:glass");
       const shade = dy === 1 ? 1 : dy === -1 ? 0.65 : dx ? 0.86 : 0.94;

@@ -3,7 +3,7 @@ import {
   BUILDING_CAPABILITIES,
   islandGrid,
   buildingBudgets,
-  hasBlockForms,
+  hasBlockForms, hasBuildingDoors,
   worldSchema,
   saveWorldSchema,
   sameWorld,
@@ -68,6 +68,7 @@ function buildSave(
     idempotencyKey,
     capabilities: [
       ...BUILDING_CAPABILITIES, "furnitureV1", "creationsV1", "creationInteractionsV1",
+      ...(hasBuildingDoors(base.construction) || hasBuildingDoors(next.construction) ? ["buildingDoorsV1" as const] : []),
       ...(hasBlockForms(base.construction) || hasBlockForms(next.construction) ? ["blockFormsV1" as const] : []),
       ...(hasIslandGrid ? ["islandBuildingV1" as const] : []),
     ],

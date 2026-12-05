@@ -126,7 +126,36 @@ const blockSurfaces = {
     [lowerSlab,unitPart(0,0.5,0,0.5,1,1)],
   ],
 } satisfies Record<NonNullable<BlockValue["form"]> | "cube", ReturnType<typeof unitPart>[][]>;
+export const doorIsOpen = (block: BlockValue) =>
+  block.door === "lowerOpen" || block.door === "upperOpen";
+export const doorIsUpper = (block: BlockValue) =>
+  block.door === "upperOpen" || block.door === "upperClosed";
+
+// Closed leaves line one edge. Opening rotates the leaf around its corner hinge.
+function orientedDoorBox(
+  minX: number,
+  minY: number,
+  minZ: number,
+  maxX: number,
+  maxY: number,
+  maxZ: number,
+  turns: number,
+) {
+  for (let i = 0; i < turns; i++)
+    [minX, maxX, minZ, maxZ] = [1 - maxZ, 1 - minZ, minX, maxX];
+  return unitPart(minX, minY, minZ, maxX, maxY, maxZ);
+}
+const doorLeaves = [0, 1, 2, 3].map((r) => [
+  orientedDoorBox(0.025, 0, 0.025, 0.975, 1, 0.095, r),
+  orientedDoorBox(0.025, 0, 0.025, 0.095, 1, 0.975, r),
+]);
+export function doorHandle(block: BlockValue) {
+  return doorIsOpen(block)
+    ? orientedDoorBox(0.004, 0.8, 0.77, 0.125, 0.89, 0.86, block.rotation)
+    : orientedDoorBox(0.77, 0.8, 0.004, 0.86, 0.89, 0.125, block.rotation);
+}
 export function blockParts(block: BlockValue) {
+  if (block.door) return [doorLeaves[block.rotation]![doorIsOpen(block) ? 1 : 0]!];
   return blockSurfaces[block.form ?? "cube"][block.form === "stairs" ? block.rotation : 0]!;
 }
 /** Surface height at the centre of a horizontal half-cell quadrant. */

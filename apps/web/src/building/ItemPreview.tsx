@@ -14,7 +14,13 @@ export default function ItemPreview({
   rotation: number;
   block?: BlockValue;
 }) {
-  const size = kind === "bench" ? 4 : kind === "bookshelf" ? 2 : 1.6;
+  const size = block?.door
+    ? 2.4
+    : kind === "bench"
+      ? 4
+      : kind === "bookshelf"
+        ? 2
+        : 1.6;
   return (
     <div className="item-preview" aria-label="物件三维预览，拖动可旋转">
       <Canvas

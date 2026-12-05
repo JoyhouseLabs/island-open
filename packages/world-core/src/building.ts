@@ -2,6 +2,7 @@ import {
   libraryGrid, islandGrid, buildGridForScene, creationSize, type BuildGrid,
   playerBody,
   deviceDefinitions,
+  type WorldOp,
   type Cell,
   type BlockValue,
   type ConstructionSnapshot,
@@ -11,7 +12,7 @@ import {
 } from "@island/contracts";
 import { groundHeight } from "./index.js";
 import { furnitureSize } from "./shop.js";
-import { benchGeometry, blockParts, blockTop } from "./surfaces.js";
+import { benchGeometry, blockParts, blockTop, doorIsOpen, doorIsUpper } from "./surfaces.js";
 import { libraryFeatures } from "./scenes.js";
 export const cellKey = (c: Cell) => `${c.x},${c.y},${c.z}`;
 export const parseCell = (k: string): Cell => {
@@ -25,9 +26,47 @@ export const sameValue = (
   (!a && !b) ||
   (!!a &&
     !!b &&
-    a.definitionId === b.definitionId && a.form === b.form &&
+    a.definitionId === b.definitionId && a.form === b.form && a.door === b.door &&
     a.definitionVersion === b.definitionVersion &&
     (a.rotation ?? 0) === (b.rotation ?? 0));
+/** Both halves change in a single world edit, with an expected value for each cell. */
+export function doorOperations(
+  cells: Map<string, BlockValue>,
+  picked: Cell,
+  action: "place" | "toggle" | "remove",
+  rotation: BlockValue["rotation"] = 0,
+): WorldOp[] {
+  const current = cells.get(cellKey(picked));
+  if (action !== "place" && !current?.door) throw Error("这里没有木门。");
+  const base = {
+    ...picked,
+    y:
+      picked.y -
+      (action !== "place" && current && doorIsUpper(current) ? 1 : 0),
+  };
+  const open = action === "toggle" && current && !doorIsOpen(current);
+  return [false, true].map((upper) => {
+    const cell = { ...base, y: base.y + Number(upper) };
+    const expected = cells.get(cellKey(cell)) ?? null;
+    if (action === "place" && expected) throw Error("木门需要上下两格空位。");
+    const value: BlockValue | null =
+      action === "remove"
+        ? null
+        : {
+            definitionId: "island:wood",
+            definitionVersion: 1,
+            rotation: action === "place" ? rotation : current!.rotation,
+            door: upper
+              ? open
+                ? "upperOpen"
+                : "upperClosed"
+              : open
+                ? "lowerOpen"
+                : "lowerClosed",
+          };
+    return { op: "block.set", cell, expected, value };
+  });
+}
 export function chunkCell(c: Cell) {
   const cx = Math.floor(c.x / 16),
     cy = Math.floor(c.y / 16),
@@ -57,13 +96,13 @@ export function packCells(m: Map<string, BlockValue>, grid: BuildGrid = libraryG
   const palette = [
     ...new Map(
       [...m.values()].map((v) => [
-        JSON.stringify([v.definitionId, v.definitionVersion, v.rotation ?? 0, v.form]),
+        JSON.stringify([v.definitionId, v.definitionVersion, v.rotation ?? 0, v.form, v.door]),
         { ...v, rotation: v.rotation ?? 0 },
       ]),
     ).values(),
   ].sort(
     (a, b) =>
-      a.definitionId.localeCompare(b.definitionId) || a.rotation - b.rotation || (a.form ?? "").localeCompare(b.form ?? ""),
+      a.definitionId.localeCompare(b.definitionId) || a.rotation - b.rotation || (a.form ?? "").localeCompare(b.form ?? "") || (a.door ?? "").localeCompare(b.door ?? ""),
   );
   const chunks = new Map<
     string,
@@ -154,7 +193,7 @@ export const cellBox = (c: Cell, grid: BuildGrid = libraryGrid): Box => {
 };
 export { blockParts, blockTop } from "./surfaces.js";
 function solidParts(cell: Cell, block: BlockValue, grid: BuildGrid): Box[] {
-  if (!block.form) return [cellBox(cell, grid)];
+  if (!block.form && !block.door) return [cellBox(cell, grid)];
   const origin = cellMin(cell, grid);
   return blockParts(block).map(({ min, max }) => ({
     min: { x: origin.x + min.x, y: origin.y + min.y, z: origin.z + min.z },
@@ -360,6 +399,12 @@ export function validateBuilding(
       }
     for (let i = 0; i < todo.length; i++) {
       const from = parseCell(todo[i]!);
+      const fromBlock = cells.get(todo[i]!)!;
+      if (fromBlock.door) {
+        const upperKey = cellKey({...from,y:from.y+1});
+        if (!doorIsUpper(fromBlock) && cells.get(upperKey)?.door) connected.add(upperKey);
+        continue;
+      }
       for (const n of neighbors(from)) {
         if (n.y > from.y && cells.get(todo[i]!)?.form === "slab") continue;
         if (n.y < from.y && cells.get(cellKey(n))?.form === "slab") continue;
@@ -386,6 +431,21 @@ export function validateBuilding(
   ] : [];
   for (const [key, v] of cells) {
     const c = parseCell(key);
+    if (v.door) {
+      const upper = doorIsUpper(v);
+      const mate = cells.get(cellKey({...c,y:c.y + (upper ? -1 : 1)}));
+      if (!mate?.door || mate.rotation !== v.rotation || doorIsUpper(mate) === upper || doorIsOpen(mate) !== doorIsOpen(v))
+        return "木门的上下两格必须一起放置、开关或拆除。";
+      if (!upper && c.y > 0) {
+        const floor = cells.get(cellKey({...c,y:c.y-1}));
+        if (!floor || floor.form || floor.door) return "木门需要放在地面或整块地板上。";
+      }
+      const doorway = cellBox(c,grid);
+      if (entityBoxes.some(box => overlaps(doorway,box)) || devices.some(device => {
+        const box = deviceBox(device,true);
+        return box && overlaps(doorway,box);
+      })) return "门洞里需要留出开关门和通行的空间。";
+    }
     if (!inGrid(c, grid)) return "整块建筑必须在建造地块内，高度不超过 16 格。";
     if (
       previous &&

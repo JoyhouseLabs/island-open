@@ -63,6 +63,7 @@ export type Tool = "explore" | "tree" | "flower" | "bench";
 export type Focus = { x: number; z: number; stamp: number } | null;
 type Props = {
   building?: BuildingEditor;
+  onDoor?: (cell: import("@island/contracts").Cell, expected: import("@island/contracts").BlockValue) => void;
   world: WorldSnapshot;
   furnitureEditor?: FurnitureEditor;
   creationEditor?: CreationEditor;
@@ -575,11 +576,13 @@ function Snow() {
     </points>
   );
 }
-function Camera({ focus, reset, walking }: {
+function Camera({ focus, reset, walking, building }: {
   focus: Focus;
   reset?: number;
   walking: boolean;
+  building: boolean;
 }) {
+  const wasBuilding = useRef(false);
   const viewportWidth = useThree((s) => s.size.width);
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null),
     camera = useThree((s) => s.camera),
@@ -587,8 +590,10 @@ function Camera({ focus, reset, walking }: {
     destination = useRef(new T.Vector3()),
     moving = useRef(false);
   useEffect(() => {
-    // The player owns the camera while walking; stop any overview transition.
-    if (walking) {
+    // Keep the plot in view when an overview player puts down the building tools.
+    const leavingPlot = wasBuilding.current && !building;
+    wasBuilding.current = building;
+    if (walking || building || leavingPlot) {
       moving.current = false;
       return;
     }
@@ -607,9 +612,9 @@ function Camera({ focus, reset, walking }: {
             : new T.Vector3(220, 210, 285),
       );
     moving.current = true;
-  }, [focus, viewportWidth, reset, walking]);
+  }, [focus, viewportWidth, reset, walking, building]);
   useFrame((_, dt) => {
-    if (walking || !moving.current || !controls.current) return;
+    if (walking || building || !moving.current || !controls.current) return;
     const t = 1 - Math.exp(-dt * 4);
     camera.position.lerp(destination.current, t);
     controls.current.target.lerp(target.current, t);
@@ -722,7 +727,7 @@ function Scene(props: Props) {
       <WeatherFx weather={weather} low={low} span={150} />
       <Water night={night} />
       <Ground {...props} />
-      {(props.building || props.world.construction) && <BuildingLayer world={props.world} editor={props.building} />}
+      {(props.building || props.world.construction) && <BuildingLayer world={props.world} editor={props.building} onDoor={props.onDoor} />}
       <CreationLayer items={props.world.creations} editor={props.creationEditor} />
       <FurnitureLayer items={props.world.furniture} editor={props.furnitureEditor} />
       <Water pond night={night} taps={pondTaps} />
@@ -795,7 +800,8 @@ function Scene(props: Props) {
       <Camera
         focus={props.focus}
         reset={props.cameraReset}
-        walking={!!(props.walk && props.avatar) || !!props.building}
+        walking={!!(props.walk && props.avatar)}
+        building={!!props.building}
       />
     </>
   );

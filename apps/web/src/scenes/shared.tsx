@@ -26,6 +26,7 @@ export type SceneProps = {
   starlightPlay?: PlaySceneBindings;
   unknownSnapshot?: WorldSnapshot;
   building?: BuildingEditor;
+  onDoor?: (cell: import("@island/contracts").Cell, expected: import("@island/contracts").BlockValue) => void;
   onDevicePositions?: (
     points: import("../building/DeviceLabels").DeviceScreenPoint[],
   ) => void;

@@ -55,3 +55,31 @@ test("merged chunk mesh draws exposed partial faces and picks the two actual sta
     mesh.material.dispose();
   }
 });
+
+test("picking an upper door panel follows the same hinge as walking", () => {
+  const origin = libraryGrid.origin;
+  for (const opened of [false, true]) {
+    const cells = new Map<string, BlockValue>();
+    for (const [y, door] of (opened
+      ? (["lowerOpen", "upperOpen"] as const)
+      : (["lowerClosed", "upperClosed"] as const)
+    ).entries()) {
+      cells.set(`0,${y},0`, {
+        definitionId: "island:wood",
+        definitionVersion: 1,
+        rotation: 0,
+        door,
+      });
+    }
+    const meshes = blockGeometries(libraryGrid, [...cells], cells);
+    expect(meshes).toHaveLength(1);
+    const mesh = new Mesh(meshes[0]!.geometry, new MeshBasicMaterial());
+    const hit = new Raycaster(
+      new Vector3(origin.x + 0.5, 1.4, origin.z - 1),
+      new Vector3(0, 0, 1),
+    ).intersectObject(mesh);
+    expect(hit.length > 0).toBe(!opened);
+    mesh.material.dispose();
+    mesh.geometry.dispose();
+  }
+});

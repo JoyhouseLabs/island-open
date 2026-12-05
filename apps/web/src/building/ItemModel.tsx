@@ -49,8 +49,12 @@ export function ItemModel({
   );
   if (kind === "stone" || kind === "wood" || kind === "glass")
     return (
-      <mesh position={[0, block?.form ? 0 : 0.5, 0]} castShadow receiveShadow>
-        {block?.form ? (
+      <mesh
+        position={[0, block?.form || block?.door ? 0 : 0.5, 0]}
+        castShadow
+        receiveShadow
+      >
+        {block?.form || block?.door ? (
           <PreviewBlockGeometry block={block} />
         ) : (
           <boxGeometry args={[1, 1, 1]} />

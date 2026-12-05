@@ -413,7 +413,7 @@ export default function IslandPage() {
         >
           <SceneBoundary label="主岛">
             <Island
-              building={house.editor}
+              building={house.editor} onDoor={islandOwner && !editReason && tool === "explore" ? house.toggleDoor : undefined}
               creationEditor={walking ? undefined : creations.editor}
               furnitureEditor={creations.editor.active ? undefined : shop.editor}
               world={world.snapshot}

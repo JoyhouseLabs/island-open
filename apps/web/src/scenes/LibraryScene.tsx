@@ -359,7 +359,7 @@ function Library(props: SceneProps) {
       <UnknownBuilding raw={props.unknownSnapshot} />
       <BuildingLayer
         world={world}
-        editor={props.building}
+        editor={props.building} onDoor={props.onDoor}
         onDevice={props.onDevice}
         onDevicePositions={props.onDevicePositions}
       />
