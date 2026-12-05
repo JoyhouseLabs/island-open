@@ -378,7 +378,14 @@ export default function SceneExperience({
         )}
       </div>
       {scene === "library" && builder.enabled && (
-        <BuildingControls builder={builder} room={room} onFinish={finishEditing} />
+        <BuildingControls
+          builder={builder}
+          room={room}
+          onToggleMode={tool === "build" || tool === "remove"
+            ? () => setTool(tool === "build" ? "remove" : "build")
+            : undefined}
+          onFinish={finishEditing}
+        />
       )}
       {deviceId && (
         <DevicePanel
