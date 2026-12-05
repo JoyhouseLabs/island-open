@@ -26,19 +26,18 @@ import type { BuildingEditor, BuildTarget } from "./types";
 import { glyphForDevice } from "./itemGlyphs";
 import { blockMap } from "./blockTextures";
 import { ItemModel } from "./ItemModel";
-// Touch selects a stable target; the on-screen action commits it. Mouse clicks
+// Touch placement uses a stable target. The shovel acts on a tap. Mouse clicks
 // commit directly, but camera drags and the second click of a double-click do not.
 function usePlacementPick(editor?: BuildingEditor) {
   return (target: BuildTarget, e: ThreeEvent<MouseEvent>) => {
     if (!editor) return;
-    editor.select(target);
     const native = e.nativeEvent as PointerEvent;
-    if (
-      native.pointerType !== "touch" &&
-      native.detail <= 1 &&
-      editor.mode !== "remove"
-    )
-      editor.place(target);
+    if (editor.mode === "remove") {
+      if (native.detail <= 1) editor.place(target);
+      return;
+    }
+    editor.select(target);
+    if (native.pointerType !== "touch" && native.detail <= 1) editor.place(target);
   };
 }
 const Chunk = memo(
@@ -165,24 +164,8 @@ export default function BuildingLayer({
     return () => window.removeEventListener("island-focus-building", focus);
   }, [camera, controls, !!editor, grid, cx, cz]);
   const lastProjection = useRef(""),
-    projectionElapsed = useRef(0),
-    targetProjectionElapsed = useRef(0);
+    projectionElapsed = useRef(0);
   useFrame(({ camera, gl, size, scene }, dt) => {
-    targetProjectionElapsed.current += dt;
-    if (editor && targetProjectionElapsed.current > 0.1) {
-      targetProjectionElapsed.current = 0;
-      const v = removalPoint
-        ? new T.Vector3(...removalPoint).project(camera)
-        : null;
-      editor.reportTarget(
-        v && v.z >= -1 && v.z <= 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1
-          ? {
-              x: Math.round(((v.x + 1) * size.width) / 2),
-              y: Math.round(((1 - v.y) * size.height) / 2),
-            }
-          : null,
-      );
-    }
     projectionElapsed.current += dt;
     if (onDevicePositions && projectionElapsed.current > 0.1) {
       projectionElapsed.current = 0;
@@ -285,6 +268,7 @@ export default function BuildingLayer({
     )
       return;
     e.stopPropagation();
+    if (editor.mode === "remove") return;
     const target: BuildTarget = {
       cell: hitCell(
         { x: e.point.x, y: grid.origin.y, z: e.point.z },
@@ -301,26 +285,6 @@ export default function BuildingLayer({
     const y = world.scene === "island" ? groundHeight(entity.x, entity.z)
       : world.entityPlacements?.find(p => p.entityId === entity.id)?.y ?? 0;
     return entityBox(entity, y);
-  }
-  let removalPoint: [number, number, number] | null = null;
-  if (editor?.mode === "remove" && target) {
-    if (preview)
-      removalPoint = [preview.x + 0.5, preview.y + 1.2, preview.z + 0.5];
-    else if ("entityId" in target) {
-      const entity = world.entities.find((e) => e.id === target.entityId);
-      if (entity) {
-        const box = placedEntityBox(entity);
-        removalPoint = [entity.x, box.max.y + 0.2, entity.z];
-      }
-    } else if ("deviceId" in target) {
-      const d = world.devices?.find((d) => d.id === target.deviceId);
-      if (d?.placement.state === "placed")
-        removalPoint = [
-          d.placement.x,
-          d.placement.y + deviceDefinitions[d.definitionId].height + 0.2,
-          d.placement.z,
-        ];
-    }
   }
   const normal = target && "cell" in target ? target.normal : undefined;
   const faceRotation = normal
@@ -470,7 +434,7 @@ export default function BuildingLayer({
               onClick={(ev) => {
                 if (isDrag(ev)) return;
                 ev.stopPropagation();
-                editor.select({ entityId: e.id });
+                select({ entityId: e.id }, ev);
               }}
             >
               <boxGeometry
@@ -508,7 +472,7 @@ export default function BuildingLayer({
                 if (isDrag(e)) return;
                 e.stopPropagation();
                 if (editor?.mode === "remove")
-                  editor.select({ deviceId: d.id });
+                  select({ deviceId: d.id }, e);
                 else if (!editor) onDevice?.(d.id);
               }}
             >

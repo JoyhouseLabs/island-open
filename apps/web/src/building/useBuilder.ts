@@ -35,9 +35,6 @@ export function useBuilder(
 ) {
   const [enabled, setEnabled] = useState(false),
     [target, setTarget] = useState<BuildTarget | null>(null),
-    [targetScreen, setTargetScreen] = useState<{ x: number; y: number } | null>(
-      null,
-    ),
     [material, setMaterial] =
       useState<BlockValue["definitionId"]>("island:stone"),
     [kind, setKind] = useState<
@@ -320,7 +317,7 @@ export function useBuilder(
       room.notify(preview.error);
       return;
     }
-    if (!room.edit(() => preview.snapshot!)) return;
+    if (!room.edit(current => current === room.snapshot ? preview.snapshot! : current)) return;
     room.notify(
       mode === "remove"
         ? "已整理，可撤销。"
@@ -390,16 +387,10 @@ export function useBuilder(
         target: batchActive ? null : target,
         select,
         place: (picked) => {
-          if (mode === "remove" || batchActive) return;
+          if (batchActive) return;
           setTarget(picked);
           commit(prepare(picked), picked);
         },
-        reportTarget: (point) =>
-          setTargetScreen((previous) =>
-            previous?.x === point?.x && previous?.y === point?.y
-              ? previous
-              : point,
-          ),
         previewError,
         device:
           kind === "bench" || kind === "flower" ? "island:bookshelf" : kind,
@@ -434,7 +425,6 @@ export function useBuilder(
     canCommit: batchActive ? !!batchPlan?.snapshot : !!target && !previewError,
     editor,
     target,
-    targetScreen,
     material,
     setMaterial,
     kind,

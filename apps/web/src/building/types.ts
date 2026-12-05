@@ -25,7 +25,6 @@ export type BuildingEditor = {
   target: BuildTarget | null;
   select: (target: BuildTarget | null) => void;
   place: (target: BuildTarget) => void;
-  reportTarget: (point: { x: number; y: number } | null) => void;
   previewError: string | null;
   device: DeviceInstance["definitionId"];
   held: GlyphId;

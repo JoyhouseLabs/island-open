@@ -128,7 +128,7 @@ export default function BuildingControls({
         b.editor?.batch?.cancel();
         b.editor?.select(null);
       } else if (
-        (k === "enter" || (b.editor?.mode === "remove" && k === "delete")) &&
+        k === "enter" && b.editor?.mode !== "remove" &&
         !el?.closest("button, a")
       ) {
         e.preventDefault();
@@ -191,16 +191,6 @@ export default function BuildingControls({
   );
   return (
     <>
-      {mode === "remove" && b.target && b.targetScreen && (
-        <button
-          className="building-remove-here"
-          style={{ left: b.targetScreen.x, top: b.targetScreen.y }}
-          disabled={!!b.previewError}
-          onClick={b.commit}
-        >
-          整理此处
-        </button>
-      )}
       <aside
         className={`building-controls${compact ? " is-compact" : ""}`}
         aria-label="建造与整理"
@@ -210,7 +200,7 @@ export default function BuildingControls({
           {mode === "build"
             ? "搭一间自己的小屋"
             : mode === "remove"
-              ? "整理这片空间"
+              ? <><ItemGlyph id="shovel" size={24} /> 拆除</>
               : "布置小屋"}
         </strong>
         <div className="building-panel-actions">
@@ -332,7 +322,7 @@ export default function BuildingControls({
                 ? "在同一层选择两端，或按住拖出范围。墙沿较长的一边对齐。"
                 : "鼠标移动预览，单击放置；拖动调整视角。手机点选位置，再点“放置”。按 1 / 2 / 3 切换材料。"
               : mode === "remove"
-                ? "选中树花椅、方块或装置，再确认。收起装置会保留作品。"
+                ? "点方块、树、花或椅子可拆除。点装置会收起它，保留其中的作品。"
                 : "选择物件后，鼠标指向预览、单击放置；手机点选位置再点“放置”。R 旋转，Z 撤销。"}
           </p>
           {mode === "build" && explanation}
@@ -381,12 +371,6 @@ export default function BuildingControls({
               </div>
             </>
           )}
-          {mode === "remove" && (
-            <p>
-              <ItemGlyph id="shovel" size={36} />
-              铲子会跟着鼠标走。点选要整理的东西，再确认。
-            </p>
-          )}
           <label>
             <input
               type="checkbox"
@@ -407,13 +391,9 @@ export default function BuildingControls({
                 : "点起点和终点，或按住拖出范围。选好后确认搭建。"
               : b.previewError
                 ? `⚠ ${b.previewError}`
-                : b.target
-                  ? mode === "remove"
-                    ? "✓ 物件已选，可以整理。"
-                    : "✓ 位置可用，可单击或点“放置”。"
-                  : mode === "remove"
-                    ? "点击要整理的物件或方块，再确认整理。"
-                    : "鼠标指向预览、单击放置；手机点选位置后点“放置”。"}
+                : mode === "remove"
+                  ? "点一下拆除，拖动调整视角。点错可撤销。"
+                  : b.target ? "✓ 位置可用，可单击或点“放置”。" : "鼠标指向预览、单击放置；手机点选位置后点“放置”。"}
           </p>
           {!b.batchActive && b.target && "cell" in b.target && (
             <small className="building-position">
@@ -421,17 +401,13 @@ export default function BuildingControls({
               {b.target.cell.y + 1} 层
             </small>
           )}
-          <button
+          {mode !== "remove" && <button
             className="primary-button"
             disabled={!b.canCommit}
             onClick={b.commit}
           >
-            {b.batchActive
-              ? "确认搭建"
-              : mode === "remove"
-                ? "确认整理"
-                : "放置"}
-          </button>
+            {b.batchActive ? "确认搭建" : "放置"}
+          </button>}
         </div>
         <button
           type="button"

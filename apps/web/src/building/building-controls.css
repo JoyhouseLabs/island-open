@@ -106,26 +106,6 @@
   }
 }
 
-.building-remove-here {
-  position: absolute;
-  transform: translate(-50%, -100%);
-  z-index: 17;
-  min-height: 44px;
-  min-width: 88px;
-  border: 2px solid #a65f3e;
-  border-radius: 12px;
-  background: #fff8ec;
-  color: #7d432a;
-  box-shadow: 0 4px 14px #304c3e30;
-  cursor: pointer;
-  font: inherit;
-  white-space: nowrap;
-}
-.building-remove-here:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
 @media (max-width: 359px) {
   .building-controls.is-compact {
     grid-template-columns: 1fr;

@@ -303,7 +303,7 @@ export default function SceneExperience({
         points={devicePoints}
         onSelect={(id) =>
           builder.editor?.mode === "remove"
-            ? builder.editor.select({ deviceId: id })
+            ? builder.editor.place({ deviceId: id })
             : setDeviceId(id)
         }
       />
@@ -511,7 +511,7 @@ export default function SceneExperience({
           {tool === "build"
             ? "鼠标指向预览、单击放置；手机点选后点“放置”。"
             : tool === "remove"
-              ? "选中物件后整理；撤销可恢复上一步。"
+              ? "点一下拆除，拖动调整视角。点错可撤销。"
               : tool === "device"
                 ? "在地面或完整支撑的顶面摆放；R 旋转，Z 撤销。"
                 : tool === "explore"

@@ -399,8 +399,8 @@ export default function IslandPage() {
   return (
     <main className={`app${night ? " night" : ""}${house.editor ? " homestead-editing" : ""}`}>
       <div
-        className={`scene tool-${tool}`}
-        style={cursorStyle(glyphForTool(tool))}
+        className={`scene tool-${house.editor?.mode ?? tool}`}
+        style={cursorStyle(house.editor?.held ?? glyphForTool(tool))}
         aria-label="可旋转缩放的三维心灵岛屿"
       >
         <Suspense
