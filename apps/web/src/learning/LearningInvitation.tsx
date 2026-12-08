@@ -84,7 +84,6 @@ export default function LearningInvitation({
     <>
       {compact && (
         <button
-          className="tool"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >

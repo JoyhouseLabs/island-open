@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
   Backpack as BagIcon,
+  BookOpen,
   Map,
   Hammer,
   PawPrint,
@@ -27,6 +28,7 @@ import { IslandGuide, useIslandGuide, type MapIdea } from "./IslandGuide";
 import "./navigation.css";
 
 const entries = [
+  ["library", "书屋活动", BookOpen],
   ["map", "地图", Map],
   ["bag", "背包", BagIcon],
   ["build", "建造", Hammer],
@@ -58,6 +60,7 @@ export default function GameNavigation({
   const feed = useContentFeed();
   const places = extraPlaces.length ? extraPlaces : (feed?.places ?? []);
   const actions = menus.actions?.();
+  const visibleEntries = entries.filter(([id]) => id !== "library" || (c.scene === "library" && !c.visiting && actions?.libraryPanelRef));
   const waiting = departing || !!actions?.loading;
   useInputLayer("menu", !!panel, ref, () => menus.open(panel === "growth" ? "more" : null));
   const nextGoal = tasks.find(task => !state.done[task.id]);
@@ -184,12 +187,12 @@ export default function GameNavigation({
         </button>
       ) : (
         <nav className="game-nav" aria-label="全场景主菜单">
-          {entries.map(([id, label, Icon]) => (
+          {visibleEntries.map(([id, label, Icon]) => (
             <button
               key={id}
               disabled={waiting}
               aria-expanded={panel === id}
-              className={`${panel === id ? "selected" : ""}${id === "map" && guide.selected ? " has-map-target" : ""}`}
+              className={`${panel === id ? "selected" : ""}${id === "map" && guide.selected ? " has-map-target" : ""}${id === "library" ? " library-entry" : ""}`}
               onClick={() => {
                 setNotice("");
                 if (id === "map") setMapView("places");
@@ -240,6 +243,7 @@ export default function GameNavigation({
               </button>
             </header>
             {notice && <p role="status">{notice}</p>}
+            {panel === "library" && <div ref={actions?.libraryPanelRef} />}
             {panel === "bag" && (
               <Backpack
                 key={`${c.userId}:${c.homeId ?? "own"}`}

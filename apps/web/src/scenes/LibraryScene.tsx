@@ -1,12 +1,13 @@
 import UnknownBuilding from "../building/UnknownBuilding";
 import { isDrag } from "../interaction/tap";
 import BuildingLayer from "../building/BuildingLayer";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as T from "three";
-import { useFrame } from "@react-three/fiber";
-import { libraryFeatures, tableTops, random } from "@island/world-core";
+import { useFrame, useThree } from "@react-three/fiber";
+import { libraryFeatures, tableTops, random, walkSpecs } from "@island/world-core";
 import { books as shelfBooks } from "@island/contracts";
 import { Plants, Box, palettes } from "../Plants";
+import { useFirstPerson } from "../player/avatar";
 import { PlayerRig } from "../player/Player";
 import { TutorMesh } from "../tutor/TutorMesh";
 import {
@@ -19,6 +20,15 @@ import {
   weatherWind,
   type SceneProps,
 } from "./shared";
+
+// Look through the open side of the pavilion, below the edge of its roof.
+const readingTarget: [number, number, number] = [-8, 2, -2];
+const readingView: [number, number, number] = [17, 8, 14];
+const doorway = walkSpecs.library.spawn;
+const entryTarget: [number, number, number] = [doorway.x, 1.3, doorway.z];
+// Start on the follow orbit itself, so the first frame is already inside the trees.
+const entryView: [number, number, number] = [doorway.x + 14.5, 7, doorway.z + 9];
+const fullView: [number, number, number] = [64, 60, 86];
 
 const bookColors = ["#b56a5a", "#7d8ea6", "#c9a15c", "#86a08a", "#a67cae"];
 /** Where the real, tappable books stand on the shelf wall (world coords —
@@ -313,6 +323,17 @@ function Library(props: SceneProps) {
     weather = world.environment.weather ?? "sun",
     night = isNight(world.environment.hour);
   const place = usePlacer(tool, onPlace);
+  const camera = useThree(state => state.camera);
+  const aspect = useThree(state => state.size.width / state.size.height);
+  const firstPerson = useFirstPerson();
+  const overview = props.reset > 0;
+  useLayoutEffect(() => {
+    if (!(camera instanceof T.PerspectiveCamera) || !(aspect > 0)) return;
+    // Widen the portrait lens in place so the camera stays inside the tree line.
+    const portraitFov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(T.MathUtils.degToRad(18.5)) / aspect));
+    camera.fov = overview || (firstPerson && props.walk) ? 42 : T.MathUtils.clamp(portraitFov, 50, 78);
+    camera.updateProjectionMatrix();
+  }, [aspect, camera, firstPerson, overview, props.walk]);
   return (
     <>
       <SkyRig
@@ -398,11 +419,11 @@ function Library(props: SceneProps) {
           onGate={props.onGate}
         />
       )}
-      {/* Look down the open boardwalk when walking; the low overview angle
-          puts the camera inside the surrounding tree canopy. */}
       <SceneFrame
         reset={props.reset}
-        position={props.walk ? [0, 70, 45] : [64, 60, 86]}
+        position={overview ? fullView : props.walk ? entryView : readingView}
+        target={overview ? [0, 0, -2] : props.walk ? entryTarget : readingTarget}
+        zoom={overview ? 2 : 1}
         max={300}
       />
     </>
@@ -410,7 +431,7 @@ function Library(props: SceneProps) {
 }
 export default function LibraryScene(props: SceneProps) {
   return (
-    <SceneCanvas low={props.low} scene="library" position={[64, 60, 86]}>
+    <SceneCanvas low={props.low} scene="library" position={props.walk ? entryView : readingView}>
       <Library {...props} />
     </SceneCanvas>
   );

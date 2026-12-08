@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { menus, useSceneActions } from "./navigation/store";
 import { toggleDressing } from "./player/PlayerPanel";
 import type { BlueprintId } from "@island/contracts";
@@ -22,6 +23,9 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router";
 import {
   ArrowLeft,
+  BookOpen,
+  Lightbulb,
+  NotebookPen,
   Compass,
   Footprints,
   Glasses,
@@ -113,6 +117,7 @@ export default function SceneExperience({
       bookId?: string;
       focusChat?: boolean;
     } | null>(null);
+  const [libraryPanel, setLibraryPanel] = useState<HTMLDivElement | null>(null);
   const [editing, setEditing] = useState(false);
   const [workshop, setWorkshop] = useState(false);
   const [params, setParams] = useSearchParams();
@@ -262,6 +267,7 @@ export default function SceneExperience({
   useSceneActions({
     loading: leaving || (!room.ready && !room.loadError),
     travel: exit, build: startEditing,
+    libraryPanelRef: scene === "library" && !editing ? setLibraryPanel : undefined,
     workshop: scene === "library" && room.ready ? () => setWorkshop(true) : undefined,
     buildReason: editReason || (starlight.activeTrial ? "请先结束试炼，再自由布置" : starlight.preview ? "请先完成或取消当前预览" : ""),
     blocked: starlight.busy || starlight.pending ? "正在确认观星角操作，请稍等；未确认时请先回观星角重试" : starlight.state.trial?.phase === "active" ? "正在暂停试炼，请稍等；失败时关闭背包重试" : "",
@@ -506,6 +512,29 @@ export default function SceneExperience({
         <DressingButton />
         <JumpButton visible={walking} />
       </div>
+      {libraryPanel && createPortal(
+        <nav className="nav-grid library-activities" aria-label="场景活动">
+          <button onClick={() => { menus.open(null); setReading({}); }}>
+            <BookOpen size={20} />读书
+          </button>
+          <LearningInvitation parent={parent} room={room} compact />
+          {room.ready && <button onClick={() => { menus.open(null); setWorkshop(true); }}>
+            <Lightbulb size={20} />做一盏灯
+          </button>}
+          {builder.enabled && <button onClick={() => {
+            menus.open(null);
+            const shelf = room.snapshot.devices?.find(device => device.payload.kind === "bookshelf");
+            if (shelf) setDeviceId(shelf.id);
+            else {
+              startEditing();
+              setTool("device");
+              room.notify("在布置中摆一座书架，就可以写自己的作品。");
+            }
+          }}>
+            <NotebookPen size={20} />我的作品
+          </button>}
+        </nav>, libraryPanel
+      )}
       {reading && (
         <Bookshelf
           onClose={() => setReading(null)}
@@ -544,26 +573,8 @@ export default function SceneExperience({
             setTool("explore");
             setWalking(true);
           }}
-          onRead={() => setReading({})}
-          onWorkshop={scene === "library" && room.ready ? () => setWorkshop(true) : undefined}
-          onWorks={
-            scene === "library" && builder.enabled
-              ? () => {
-                  const d = room.snapshot.devices?.find(
-                    (d) => d.payload.kind === "bookshelf",
-                  );
-                  if (d) setDeviceId(d.id);
-                  else {
-                    startEditing();
-                    setTool("device");
-                    room.notify("在布置中摆一座书架，就可以写自己的作品。");
-                  }
-                }
-              : undefined
-          }
           onGuide={() => setGuideRequest((n) => n + 1)}
           onExplore={() => void exit(paths.wilderness)}
-          learning={<LearningInvitation parent={parent} room={room} compact />}
         >
           <fieldset className="scene-tools" disabled={!!editReason}>
             <nav className="toolbar" aria-label="场景编辑工具">

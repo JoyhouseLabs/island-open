@@ -112,6 +112,17 @@
     sans-serif;
   outline: none;
 }
+.library-activities > button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.library-activities .menu-learning {
+  position: static;
+  grid-column: 1 / -1;
+  order: 1;
+  max-width: none;
+}
 .game-menu header {
   display: flex;
   justify-content: space-between;
@@ -322,6 +333,10 @@
     min-width: 0;
     font-size: 12px;
     min-height: 54px;
+  }
+  .game-nav .library-entry {
+    padding-inline: 0;
+    white-space: nowrap;
   }
   .game-menu-shade {
     padding: 0 0 82px;

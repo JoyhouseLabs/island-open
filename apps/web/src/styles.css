@@ -3561,7 +3561,6 @@ a.place {
 .scene-tools .tool:disabled, .activity-toolbar .tool:disabled { opacity: .45; cursor: not-allowed; }
 .menu-status, .scene-editor p, .home-editor p { font-size: 12px; max-width: 320px; margin: 4px 0; }
 .home-editor { min-width: 280px; }
-.scene-room .bottom-center .menu-learning { position: absolute; left: 50%; right: auto; top: auto; bottom: 86px; transform: translateX(-50%); width: min(330px, calc(100vw - 32px)); max-height: 50dvh; overflow: auto; box-sizing: border-box; }
 .menu-learning > button[aria-label] { float: right; }
 .night .scene-editor { background: #253c35f5; color: #e3e8d6; }
 @media(max-width:699px) {
