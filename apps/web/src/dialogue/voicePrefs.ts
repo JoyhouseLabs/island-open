@@ -1,30 +1,14 @@
 import { useSyncExternalStore } from "react";
 
-/** The automation switches for voice dialogue. All on by default so a
- *  child who never finds the checkboxes still gets speech in, speech out. */
-export type VoicePrefs = {
-  autoSend: boolean;
-  autoListen: boolean;
-  autoTts: boolean;
-  scriptTts: boolean;
-};
+export type VoicePrefs = { scriptTts: boolean };
 
 const KEY = "island-voice-prefs-v1";
-const DEFAULTS: VoicePrefs = {
-  autoSend: true,
-  autoListen: true,
-  autoTts: true,
-  scriptTts: true,
-};
-
-let prefs: VoicePrefs = { ...DEFAULTS };
+let prefs: VoicePrefs = { scriptTts: true };
 try {
-  prefs = {
-    ...DEFAULTS,
-    ...JSON.parse(localStorage.getItem(KEY) ?? "null"),
-  };
+  const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
+  if (typeof saved?.scriptTts === "boolean") prefs.scriptTts = saved.scriptTts;
 } catch {
-  /* Private browsing keeps the defaults. */
+  /* Private browsing keeps the default. */
 }
 const listeners = new Set<() => void>();
 

@@ -141,7 +141,7 @@ export default function IslandPage() {
     [panel, setPanel] = useState<
       "environment" | "storage" | "credits" | "growth" | null
     >(null),
-    [loginOpen, setLoginOpen] = useState(false),
+    [loginOpen, setLoginOpen] = useState(() => new URLSearchParams(location.search).has("voiceLogin")),
     [pickerOpen, setPickerOpen] = useState(false),
     [noteOpen, setNoteOpen] = useState(false),
     [pinnedDock, setPinnedDock] = useState<

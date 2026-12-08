@@ -235,7 +235,7 @@ export interface RechargeOrder {
 }
 export interface CreditLedgerEntry {
   id: string;
-  kind: "recharge" | "purchase";
+  kind: "recharge" | "purchase" | "voice_chat";
   reference: string;
   delta: number;
   balanceAfter: number;
