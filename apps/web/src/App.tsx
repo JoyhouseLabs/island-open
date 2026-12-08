@@ -30,29 +30,22 @@ class PageBoundary extends Component<
   state = { failed: false, message: "" };
   static getDerivedStateFromError(error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    // In dev, hot-reload of a half-edited module graph (or stale chunks
-    // after a server restart) breaks the open page; one fresh reload heals
-    // it without losing any local draft. Only module-flavoured failures or
-    // errors right after load auto-heal — genuine interaction bugs surface
-    // here with their message instead of reloading in a loop.
-    const moduleish =
-      /dynamically imported module|module script failed|error loading dynamically|Importing a module|is not defined|does not provide an export|has no exported member|Failed to fetch/i.test(
-        message,
-      );
-    if (moduleish || performance.now() < 10_000) {
-      try {
-        if (!sessionStorage.getItem("island-page-reload")) {
-          sessionStorage.setItem("island-page-reload", "1");
-          window.location.reload();
-        }
-      } catch {
-        /* Private browsing just shows the manual reload button. */
-      }
-    }
     return { failed: true, message };
   }
   componentDidCatch(error: unknown) {
     console.error("页面渲染失败：", error);
+    const message = this.state.message;
+    if (!/dynamically imported module|module script failed|importing a module script failed|loading chunk [\w-]+ failed|unable to preload css/i.test(message))
+      return;
+    // An open tab may reference a stale chunk after a deployment. Keep the
+    // single automatic retry across remounts, including a failing lazy route.
+    try {
+      if (sessionStorage.getItem("island-page-reload")) return;
+      sessionStorage.setItem("island-page-reload", "1");
+      window.location.reload();
+    } catch {
+      /* The manual reload button also works when storage is unavailable. */
+    }
   }
   componentDidUpdate(previous: { path: string }) {
     if (previous.path !== this.props.path && this.state.failed)
@@ -98,12 +91,6 @@ export default function App() {
       : location.pathname.startsWith("/learn") ? "学习中心 · 心灵家园"
       : (pageTitles[path] ??
         "页面未找到 · 心灵家园");
-    // A fresh mount means the last reload (if any) succeeded.
-    try {
-      sessionStorage.removeItem("island-page-reload");
-    } catch {
-      /* Ignore private-browsing failures. */
-    }
   }, [location.pathname, path]);
   return (
     <PageBoundary path={location.pathname}>
