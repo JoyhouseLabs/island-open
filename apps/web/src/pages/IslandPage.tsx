@@ -491,7 +491,7 @@ export default function IslandPage() {
           </button>
         </div>
       </header>
-      <section className="welcome">
+      <section className="welcome" hidden={!!house.editor || shop.editor.active || creations.editor.active || tool !== "explore"}>
         <h1>
           今天在岛上，
           <br />
