@@ -422,6 +422,7 @@ export default function GameNavigation({
                   {!c.visiting && <button onClick={openWorkshop}>物品工坊</button>}
                   <button onClick={() => go("/books")}>书籍与共读</button>
                   <button onClick={() => go("/learn")}>学习中心</button>
+                  {!c.visiting && <button onClick={() => go(paths.adult)}>成人练习室</button>}
                 </div>
                 {(actions?.settings || actions?.sound || actions?.dress || actions?.save || actions?.about) && <h3>家园设置</h3>}
                 <div className="nav-grid">

@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { subSceneIds } from "@island/contracts";
 import { pageTitles, paths } from "./routes";
+const AdultRoom = lazy(() => import("./adult/AdultRoom"));
 const HomeSession = lazy(() => import("./HomeSession"));
 const VisitSession = lazy(() => import("./VisitSession"));
 const GameChrome = lazy(() => import("./GameChrome"));
@@ -80,6 +81,7 @@ class PageBoundary extends Component<
 }
 export default function App() {
   const location = useLocation();
+  const path = location.pathname.replace(/\/+$/, "").toLowerCase();
   // After a pointer click, buttons give up focus: otherwise Space (jump,
   // talk, enter doorway) would re-trigger the last-clicked button instead.
   useEffect(() => {
@@ -94,7 +96,7 @@ export default function App() {
     document.title = location.pathname.startsWith("/visit/")
       ? "朋友的家园 · 心灵家园"
       : location.pathname.startsWith("/learn") ? "学习中心 · 心灵家园"
-      : (pageTitles[location.pathname.replace(/\/+$/, "")] ??
+      : (pageTitles[path] ??
         "页面未找到 · 心灵家园");
     // A fresh mount means the last reload (if any) succeeded.
     try {
@@ -102,11 +104,11 @@ export default function App() {
     } catch {
       /* Ignore private-browsing failures. */
     }
-  }, [location.pathname]);
+  }, [location.pathname, path]);
   return (
     <PageBoundary path={location.pathname}>
       {/* One chat panel for every mode: host or visitor, any scene. */}
-      {!location.pathname.startsWith("/learn") && location.pathname.replace(/\/+$/, "") !== paths.wilderness && <Suspense fallback={null}><GameChrome /></Suspense>}
+      {!location.pathname.startsWith("/learn") && path !== paths.wilderness && path !== paths.adult && <Suspense fallback={null}><GameChrome /></Suspense>}
       <Suspense
         fallback={
           <div className="scene-loading" role="status">
@@ -117,6 +119,7 @@ export default function App() {
       >
         <Routes>
           <Route path="/" element={<Navigate to={paths.island} replace />} />
+          <Route path={paths.adult} element={<AdultRoom key={location.key} />} />
           <Route element={<LearningLayout />}>
             <Route path="/learn/programs" element={<TrainingCenter />} />
             <Route path="/learn/programs/:programId" element={<TrainingCenter />} />

@@ -7,7 +7,7 @@ const roomPaths = Object.fromEntries(
 ) as Record<SubSceneId, string>;
 
 // Only implemented scenes are routable. New modules get their own page and path.
-export const paths: { island: string; books: string; studio: string; stories: string; wilderness: string } & Record<
+export const paths: { island: string; books: string; studio: string; stories: string; adult: string; wilderness: string } & Record<
   SubSceneId,
   string
 > = {
@@ -16,12 +16,14 @@ export const paths: { island: string; books: string; studio: string; stories: st
   books: "/books",
   studio: "/studio",
   stories: "/stories",
+  adult: "/adult",
   ...roomPaths,
 };
 
 export const pageTitles: Record<string, string> = {
   [paths.wilderness]: "外围探索 · 心灵家园",
   [paths.books]: "共读书架 · 心灵家园",
+  [paths.adult]: "成人练习室 · 心灵家园",
   [paths.stories]: "故事工坊 · 心灵家园",
   [paths.studio]: "AI 工坊 · 心灵家园",
 };

@@ -129,6 +129,7 @@ export default function IslandPage() {
   const growth = useGrowth();
   const fpView = useFirstPerson();
   const navigate = useNavigate();
+  const location = useLocation();
   const [tool, setTool] = useState<Tool>("explore"),
     [selected, setSelected] = useState<string>(
       islandEntry
@@ -163,7 +164,6 @@ export default function IslandPage() {
     [share, setShare] = useState<SharingStatus | null>(null),
     [shareBusy, setShareBusy] = useState(false);
   const publishedPlaces = useContentFeed()?.places ?? [];
-  const location = useLocation();
   // Hover previews a category; clicking pins it for touch and keyboard use.
   // Keep the decoration palette open until the player finishes or changes
   // activities. The backpack closes any active decoration session.

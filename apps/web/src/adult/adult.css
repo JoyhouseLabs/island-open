@@ -1,0 +1,225 @@
+.adult-room {
+  min-height: 100dvh;
+  background: #f6f4eb;
+  color: #2b463a;
+  padding: 0 clamp(16px, 5vw, 78px) 40px;
+}
+.adult-bar,
+.adult-layout {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.adult-bar {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #d6dbcd;
+  font-weight: 650;
+}
+.adult-bar span span {
+  color: #899883;
+}
+.adult-bar a,
+.adult-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  min-height: 44px;
+}
+.adult-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 70px);
+  align-items: start;
+  padding-top: clamp(26px, 6vh, 66px);
+}
+.adult-picture {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.04;
+  overflow: hidden;
+  border-radius: 44% 44% 12px 12px;
+  background:
+    radial-gradient(ellipse at 25% 20%, #fcf6d8, transparent 58%),
+    linear-gradient(155deg, #dcdfc8 34%, #d3dece, #acbda9);
+}
+.adult-picture-workshop {
+  background:
+    radial-gradient(ellipse at 23% 18%, #fff1c9, transparent 55%),
+    linear-gradient(153deg, #f4dcb6, #d3b593);
+}
+.adult-picture-kitchen {
+  background: linear-gradient(150deg, #f4e5d1, #e1c9ae 60%, #c5af95);
+}
+.adult-picture-evening {
+  background:
+    radial-gradient(ellipse at 70% 77%, #b4a48f, transparent 55%),
+    linear-gradient(150deg, #829aaa, #576970);
+}
+.adult-picture > div {
+  position: absolute !important;
+  inset: 0;
+}
+.adult-paper {
+  padding: 14px 0 8px;
+}
+.adult-paper h1 {
+  color: #274738;
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+  font-size: clamp(30px, 3vw, 46px);
+  line-height: 1.27;
+  margin: 12px 0 16px;
+  letter-spacing: 0.02em;
+}
+.adult-paper h1:focus {
+  outline: none;
+}
+.adult-paper p {
+  line-height: 1.85;
+  margin: 0 0 20px;
+}
+.adult-paper .adult-note,
+.adult-topic,
+.adult-options small {
+  color: #546b5b;
+  font-size: 14px;
+}
+.adult-note {
+  border-left: 2px solid #a0b294;
+  padding-left: 13px;
+}
+.adult-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: 10px;
+  background: #355e48;
+  color: white;
+}
+.adult-room .adult-primary:hover {
+  color: white;
+  background: #294c3a;
+}
+.adult-options {
+  display: grid;
+  gap: 9px;
+}
+.adult-options button {
+  text-align: start;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+  padding: 13px 15px;
+  border: 1px solid #cdd7c8;
+  border-radius: 12px;
+  background: #fffdf6;
+  line-height: 1.55;
+}
+.adult-options button:hover {
+  background: #eaf0e3;
+  border-color: #97ac96;
+}
+.adult-options button > svg:last-child {
+  margin-left: auto;
+}
+.adult-options button > span {
+  display: grid;
+}
+.adult-options strong {
+  font-size: 18px;
+}
+.adult-options button > span > span {
+  color: #54685b;
+  font-size: 14px;
+}
+.adult-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-top: 15px;
+}
+.adult-bill {
+  border-block: 1px solid #c7cfbd;
+  padding: 12px 0;
+  margin-bottom: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.adult-bill h3 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+.adult-bill dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  margin: 0;
+}
+.adult-bill dt {
+  color: #53695a;
+  font-size: 13px;
+}
+.adult-bill dd {
+  margin: 2px 0;
+  font-weight: 650;
+}
+@media (max-width: 700px) {
+  .adult-bar {
+    min-height: 54px;
+    font-size: 14px;
+  }
+  .adult-layout {
+    grid-template-columns: 1fr;
+    padding-top: 14px;
+    gap: 6px;
+  }
+  .adult-picture {
+    aspect-ratio: 2.4;
+    border-radius: 80px 80px 10px 10px;
+  }
+  .adult-paper {
+    padding: 3px 0 12px;
+  }
+  .adult-paper h1 {
+    font-size: 29px;
+    margin: 6px 0 12px;
+  }
+  .adult-paper p {
+    margin-bottom: 15px;
+  }
+}
+.adult-goals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+.adult-goals button {
+  min-height: 40px;
+  border: 1px solid #c3cfbd;
+  border-radius: 22px;
+  padding: 7px 13px;
+}
+.adult-goals button[aria-pressed="true"] {
+  background: #355e48;
+  color: #fff;
+  border-color: #355e48;
+}
+.adult-transfer {
+  display: grid;
+  gap: 3px;
+  text-align: start;
+  margin-top: 16px;
+  padding: 10px 0;
+}
+.adult-transfer small {
+  color: #586e60;
+}
+
+.adult-goals[hidden] { display: none; }
