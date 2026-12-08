@@ -138,7 +138,6 @@ export default function IslandPage() {
         : "home",
     ),
     [focus, setFocus] = useState<Focus>(islandEntry),
-    [cameraReset, setCameraReset] = useState(0),
     [panel, setPanel] = useState<
       "environment" | "storage" | "credits" | "growth" | null
     >(null),
@@ -419,7 +418,6 @@ export default function IslandPage() {
               world={world.snapshot}
               tool={tool}
               focus={focus}
-              cameraReset={cameraReset}
               quality={quality}
               onPlace={(x, z, kind) => {
                 if (!editReason) world.place(x, z, kind);
@@ -445,14 +443,9 @@ export default function IslandPage() {
       <div className="edge-fade" />
       <header className="topbar">
         <a
-          href={paths.island}
+          href="https://joyhouse.chat/"
           className="brand"
-          onClick={(e) => {
-            e.preventDefault();
-            setFocus(null);
-            setCameraReset((n) => n + 1);
-          }}
-          aria-label="心灵家园，返回全岛"
+          aria-label="心灵家园官网"
         >
           <span className="brand-mark">
             <Sprout size={23} strokeWidth={1.7} />
