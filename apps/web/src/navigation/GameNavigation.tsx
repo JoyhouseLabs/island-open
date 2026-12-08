@@ -54,16 +54,12 @@ export default function GameNavigation({
   const c = context;
   const team = useCaughtTeam();
   const guide = useIslandGuide(c.visiting || c.scene === "learning" ? null : `${c.userId ?? "local"}:${c.homeId ?? c.seed ?? "home"}`, !!c.userId, location.pathname + location.search);
+  const welcomeActivity = guide.last ?? guide.available.find(idea => idea.id === "lamp");
   const feed = useContentFeed();
   const places = extraPlaces.length ? extraPlaces : (feed?.places ?? []);
   const actions = menus.actions?.();
   const waiting = departing || !!actions?.loading;
-  const growthFromMore = useRef(false);
-  const openGrowth = (fromMore: boolean) => {
-    growthFromMore.current = fromMore;
-    menus.open("growth");
-  };
-  useInputLayer("menu", !!panel, ref, () => menus.open(panel === "growth" && growthFromMore.current ? "more" : null));
+  useInputLayer("menu", !!panel, ref, () => menus.open(panel === "growth" ? "more" : null));
   const nextGoal = tasks.find(task => !state.done[task.id]);
   useLayoutEffect(() => {
     menus.open(null);
@@ -169,11 +165,11 @@ export default function GameNavigation({
     (c.scene === "wilderness" ? "外围探索" : "当前场景");
   return (
     <>
-      {actions?.activityAnchor && !panel && (guide.last || nextGoal) && createPortal(
+      {actions?.activityAnchor && !panel && welcomeActivity && createPortal(
         <button className="home-activity" disabled={waiting}
-          onClick={() => guide.last ? launch(guide.last) : openGrowth(false)}>
-          <small>{guide.last ? "继续上次活动" : "下一项小目标"}</small>
-          <strong>{guide.last?.name ?? nextGoal?.title}</strong>
+          onClick={() => launch(welcomeActivity)}>
+          <small>{guide.last ? "继续上次活动" : "一起去林间书屋"}</small>
+          <strong>{welcomeActivity.name}</strong>
         </button>, actions.activityAnchor)}
       {departing && <div className="nav-travel-status" role="status">正在前往目的地…</div>}
       {c.compact ? (
@@ -401,14 +397,14 @@ export default function GameNavigation({
                     <small>继续上次活动</small><strong>{guide.last.name}</strong>
                   </button>
                 ) : nextGoal && (
-                  <button className="nav-resume" onClick={() => openGrowth(true)}>
+                  <button className="nav-resume" onClick={() => menus.open("growth")}>
                     <small>下一项小目标 · {progress(nextGoal.id)} / {nextGoal.goal.count}</small>
                     <strong>{nextGoal.title}</strong>{nextGoal.story}
                   </button>
                 ))}
                 <h3>活动与成长</h3>
                 <div className="nav-grid">
-                  <button onClick={() => openGrowth(true)}>
+                  <button onClick={() => menus.open("growth")}>
                     成长与小目标
                   </button>
                   {actions?.shop ? (

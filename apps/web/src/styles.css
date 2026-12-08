@@ -233,6 +233,22 @@ button:active:not(:disabled) {
   color: #77866d;
   letter-spacing: 1px;
 }
+.home-updates {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 44px;
+  padding-inline: 4px;
+  color: #345341;
+  font-size: 12px;
+  letter-spacing: 0;
+  pointer-events: auto;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.night .home-updates {
+  color: #cfdfd5;
+}
 .small-leaf {
   display: grid;
   place-items: center;
