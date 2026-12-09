@@ -9,8 +9,7 @@ import {
   Volume2,
 } from "lucide-react";
 import type { Book, BookNote, BookReader } from "@island/contracts";
-import { books as builtinBooks } from "@island/contracts";
-import { useContentFeed } from "../contentStore";
+import { useShelfBooks } from "../contentStore";
 import { contentAssetBytes } from "../api";
 import { useHomeSession } from "../HomeSession";
 import { emitGrowth } from "../progress/store";
@@ -34,7 +33,8 @@ type PdfBook = Awaited<ReturnType<typeof loadPdf>> | null;
 export default function BookReaderPage() {
   const { bookId = "" } = useParams();
   const { world } = useHomeSession();
-  const [book, setBook] = useState<Book | null>(null);
+  const shelf = useShelfBooks();
+  const book = shelf?.find((b) => b.id === bookId) ?? null;
   const [pdf, setPdf] = useState<PdfBook>(null);
   const [spread, setSpread] = useState(0); // spread index (2 pages each)
   const [flipping, setFlipping] = useState<"fwd" | "back" | null>(null);
@@ -49,16 +49,9 @@ export default function BookReaderPage() {
   const explainAbort = useRef<AbortController | null>(null);
   const progressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const installed = useContentFeed()?.books;
-  // Resolve the book from this island's shelf, then the built-in classics.
   useEffect(() => {
-    const found =
-      installed?.find((b) => b.id === bookId) ??
-      builtinBooks.find((b) => b.id === bookId) ??
-      null;
-    setBook(found);
-    if (found) document.title = `${found.title} · 共读 · 心灵家园`;
-  }, [bookId, installed]);
+    if (book) document.title = `${book.title} · 共读 · 心灵家园`;
+  }, [book]);
 
   // PDF books load their document once.
   useEffect(() => {
@@ -221,11 +214,11 @@ export default function BookReaderPage() {
   useEffect(() => () => explainAbort.current?.abort(), []);
 
   const myId = world.user?.id;
-  if (book === null && !builtinBooks.some((b) => b.id === bookId))
+  if (book === null)
     return (
       <main className="app book-reader">
         <div className="scene-loading">
-          <h1>这本书不在架上</h1>
+          <h1>{shelf === null ? "正在翻开书…" : "这本书不在架上"}</h1>
           <Link to="/books" className="small-button">
             回书架
           </Link>
@@ -292,9 +285,9 @@ export default function BookReaderPage() {
                     <PdfPage book={pdf} pageNumber={rightPage} width={430} />
                   ) : null
                 ) : null
-              ) : (
+              ) : rightPage > leftPage ? (
                 <ChapterLeaf book={book} page={rightPage} side="right" />
-              )}
+              ) : null}
               {rightPage > leftPage && <span className="folio">{rightPage}</span>}
             </div>
           </div>

@@ -1,6 +1,4 @@
-/** Browser-side dictation: MediaRecorder captures the child's voice, the
- *  blob posts to /api/tutor/asr, and the server relays it to DashScope's
- *  ASR model for text. Used by every dialogue panel that has a mic button. */
+/** Browser-side recording shared by the two voice chat panels. */
 
 /** The 30s safety cap so a forgotten mic cannot record forever. */
 const MAX_MS = 30_000;
@@ -42,7 +40,14 @@ export async function startDictation(): Promise<DictationSession> {
   });
   const mime = supportedMime() ?? "audio/webm;codecs=opus";
   const chunks: Blob[] = [];
-  const recorder = new MediaRecorder(stream, { mimeType: mime });
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(stream, { mimeType: mime });
+    recorder.start();
+  } catch (error) {
+    for (const track of stream.getTracks()) track.stop();
+    throw error;
+  }
   const began = performance.now();
   let settled = false;
   let cancelled = false;
@@ -78,7 +83,6 @@ export async function startDictation(): Promise<DictationSession> {
     session.onAutoStop?.();
     void finish();
   }, MAX_MS);
-  recorder.start();
   session = {
     stop: finish,
     cancel: () => {
@@ -87,29 +91,4 @@ export async function startDictation(): Promise<DictationSession> {
     },
   };
   return session;
-}
-
-/** One recording in, one line of text out. Throws with the server's
- *  friendly message (没听清，再说一次试试) on any failure. */
-export async function transcribe(
-  blob: Blob,
-  signal?: AbortSignal,
-): Promise<string> {
-  const ext = blob.type === "audio/mp4" ? "mp4" : "webm";
-  const form = new FormData();
-  form.append("file", blob, `speech.${ext}`);
-  const response = await fetch("/api/tutor/asr", {
-    method: "POST",
-    credentials: "same-origin",
-    body: form,
-    signal: signal ?? AbortSignal.timeout(20_000),
-  });
-  if (!response.ok) {
-    const detail = (await response.json().catch(() => null)) as {
-      error?: { message?: string };
-    } | null;
-    throw new Error(detail?.error?.message || "没听清，再说一次试试。");
-  }
-  const body = (await response.json()) as { text?: unknown };
-  return typeof body.text === "string" ? body.text : "";
 }

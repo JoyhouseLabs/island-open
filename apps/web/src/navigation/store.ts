@@ -3,9 +3,10 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 export type BagTab = "materials" | "furniture" | "blueprints" | "creations" | "collection";
 export type MenuPanel =
-  "map" | "bag" | "build" | "partners" | "more" | "growth" | null;
+  "map" | "bag" | "build" | "partners" | "more" | "growth" | "library" | null;
 export type SceneActions = {
   activityAnchor?: HTMLElement | null;
+  libraryPanelRef?: (element: HTMLDivElement | null) => void;
   loading?: boolean;
   travel?: (path: string) => void | Promise<void>;
   /** Brings the view, and the walking avatar, to a place on the current scene,
@@ -71,7 +72,7 @@ export function useSceneActions(actions: SceneActions) {
   ref.current = actions;
   useLayoutEffect(() => {
     emit();
-  }, [actions.activityAnchor, actions.loading, actions.blocked, actions.buildReason, !!actions.buildHouse, actions.canPlaceCreation]);
+  }, [actions.activityAnchor, actions.libraryPanelRef, actions.loading, actions.blocked, actions.buildReason, !!actions.buildHouse, actions.canPlaceCreation]);
   useLayoutEffect(() => {
     const get = () => ref.current;
     menus.actions = get;

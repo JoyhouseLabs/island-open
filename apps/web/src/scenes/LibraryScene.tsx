@@ -1,12 +1,14 @@
 import UnknownBuilding from "../building/UnknownBuilding";
 import { isDrag } from "../interaction/tap";
 import BuildingLayer from "../building/BuildingLayer";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as T from "three";
-import { useFrame } from "@react-three/fiber";
-import { libraryFeatures, tableTops, random } from "@island/world-core";
-import { books as shelfBooks } from "@island/contracts";
+import { useFrame, useThree } from "@react-three/fiber";
+import { libraryFeatures, tableTops, random, walkSpecs } from "@island/world-core";
+import type { Book } from "@island/contracts";
+import { useShelfBooks } from "../contentStore";
 import { Plants, Box, palettes } from "../Plants";
+import { useFirstPerson } from "../player/avatar";
 import { PlayerRig } from "../player/Player";
 import { TutorMesh } from "../tutor/TutorMesh";
 import {
@@ -20,21 +22,32 @@ import {
   type SceneProps,
 } from "./shared";
 
+// Look through the open side of the pavilion, below the edge of its roof.
+const readingTarget: [number, number, number] = [-8, 2, -2];
+const readingView: [number, number, number] = [17, 8, 14];
+const doorway = walkSpecs.library.spawn;
+const entryTarget: [number, number, number] = [doorway.x, 1.3, doorway.z];
+// Start on the follow orbit itself, so the first frame is already inside the trees.
+const entryView: [number, number, number] = [doorway.x + 14.5, 7, doorway.z + 9];
+const fullView: [number, number, number] = [64, 60, 86];
+
 const bookColors = ["#b56a5a", "#7d8ea6", "#c9a15c", "#86a08a", "#a67cae"];
 /** Where the real, tappable books stand on the shelf wall (world coords —
  *  the wall's room-side face is x≈-25.2, spines sit just proud of it). */
-const REAL_SHELF = 2.9,
-  REAL_BOOK_Z = [-14.6, -12.2, -9.8];
+const shelfLevels = [2.9, 1.6, 4.2, 5.5];
+const spinePositions = [-14.6, -12.2, -9.8, -7.4, -5];
+const bookSlots = shelfLevels
+  .flatMap(level => spinePositions.map(z => ({ level, z })));
 
 /** Rows of coloured spines on the pavilion's shelf wall. Lives at the
  *  scene root: its matrices are world coordinates. */
-function BookWall() {
+function BookWall({ occupied }: { occupied: number }) {
   const books = useRef<T.InstancedMesh>(null);
   const data = useMemo(() => {
     const rng = random(19),
       dummy = new T.Object3D(),
       items: { matrix: T.Matrix4; color: T.Color; w: number }[] = [];
-    for (const shelf of [1.6, 2.9, 4.2, 5.5]) {
+    for (const shelf of shelfLevels) {
       let z = -16.4;
       while (z < -4.2) {
         const w = 0.24 + rng() * 0.2,
@@ -42,8 +55,9 @@ function BookWall() {
           center = z + w / 2;
         // Leave gaps where the real books stand out from the wall.
         if (
-          shelf === REAL_SHELF &&
-          REAL_BOOK_Z.some((rz) => Math.abs(center - rz) < 1.0)
+          bookSlots.some((slot, i) =>
+            i < occupied && slot.level === shelf && Math.abs(center - slot.z) < 1.0
+          )
         ) {
           z += w + 0.05 + rng() * 0.1;
           continue;
@@ -63,7 +77,7 @@ function BookWall() {
       }
     }
     return items;
-  }, []);
+  }, [occupied]);
   useEffect(() => {
     if (!books.current) return;
     data.forEach((d, i) => {
@@ -85,11 +99,13 @@ function BookWall() {
 /** One tappable book standing out from the shelf wall. */
 function RealBook({
   bookId,
+  level,
   z,
   color,
   onOpenBook,
 }: {
   bookId: string;
+  level: number;
   z: number;
   color: string;
   onOpenBook?: (bookId: string) => void;
@@ -115,8 +131,7 @@ function RealBook({
   return (
     <group
       ref={group}
-      position={[-24.6, REAL_SHELF + 1, z]}
-      rotation={[0, -0.28, 0]}
+      position={[-24.6, level + 0.6, z]}
       onClick={(e) => {
         if (isDrag(e)) return;
         e.stopPropagation();
@@ -134,16 +149,16 @@ function RealBook({
     >
       {/* A generous, invisible hit pad: the books are small on screen, and
        *  the hover pull-out shifts them a few pixels — taps should still land. */}
-      <mesh scale={[2.2, 2.6, 2.4]}>
+      <mesh scale={[1.15, 1.26, 2.1]}>
         <boxGeometry args={[1, 1, 1]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       <mesh castShadow>
-        <boxGeometry args={[0.8, 2.0, 0.9]} />
+        <boxGeometry args={[0.8, 1.2, 0.9]} />
         <meshStandardMaterial color={color} roughness={0.85} />
       </mesh>
-      <mesh position={[0.41, 0, 0]}>
-        <boxGeometry args={[0.04, 1.6, 0.6]} />
+      <mesh position={[0.42, 0, 0]}>
+        <boxGeometry args={[0.04, 0.92, 0.6]} />
         <meshStandardMaterial
           color="#f0e6d2"
           emissive="#f0c264"
@@ -151,7 +166,7 @@ function RealBook({
           roughness={0.9}
         />
       </mesh>
-      <mesh position={[0, 1.01, 0]}>
+      <mesh position={[0, 0.63, 0]}>
         <boxGeometry args={[0.78, 0.05, 0.84]} />
         <meshStandardMaterial color="#f0e6d2" roughness={0.9} />
       </mesh>
@@ -159,18 +174,25 @@ function RealBook({
   );
 }
 /** The lesson books of the house: tap one to open it in the reader. */
-function RealBooks({ onOpenBook }: { onOpenBook?: (id: string) => void }) {
+function RealBooks({ books, onOpenBook }: {
+  books: Book[];
+  onOpenBook?: (id: string) => void;
+}) {
   return (
     <group>
-      {shelfBooks.map((b, i) => (
-        <RealBook
-          key={b.id}
-          bookId={b.id}
-          z={REAL_BOOK_Z[i % REAL_BOOK_Z.length] ?? 0}
-          color={["#b56a5a", "#7d8ea6", "#86a08a"][i % 3]!}
-          onOpenBook={onOpenBook}
-        />
-      ))}
+      {books.map((book, i) => {
+        const { level, z } = bookSlots[i]!;
+        return (
+          <RealBook
+            key={book.id}
+            bookId={book.id}
+            level={level}
+            z={z}
+            color={bookColors[i % bookColors.length]!}
+            onOpenBook={onOpenBook}
+          />
+        );
+      })}
     </group>
   );
 }
@@ -307,12 +329,23 @@ function ReadingNook() {
 import { ContentAnimals } from "../animals";
 import Collectibles from "../collect/Collectibles";
 
-function Library(props: SceneProps) {
+function Library(props: SceneProps & { displayBooks: Book[] }) {
   const { world, tool, onPlace, onExit, low } = props,
     season = world.environment.season,
     weather = world.environment.weather ?? "sun",
     night = isNight(world.environment.hour);
   const place = usePlacer(tool, onPlace);
+  const camera = useThree(state => state.camera);
+  const aspect = useThree(state => state.size.width / state.size.height);
+  const firstPerson = useFirstPerson();
+  const overview = props.reset > 0;
+  useLayoutEffect(() => {
+    if (!(camera instanceof T.PerspectiveCamera) || !(aspect > 0)) return;
+    // Widen the portrait lens in place so the camera stays inside the tree line.
+    const portraitFov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(T.MathUtils.degToRad(18.5)) / aspect));
+    camera.fov = overview || (firstPerson && props.walk) ? 42 : T.MathUtils.clamp(portraitFov, 50, 78);
+    camera.updateProjectionMatrix();
+  }, [aspect, camera, firstPerson, overview, props.walk]);
   return (
     <>
       <SkyRig
@@ -337,8 +370,8 @@ function Library(props: SceneProps) {
         </mesh>
       ))}
       <Pavilion night={night} onRead={props.onRead} />
-      <BookWall />
-      <RealBooks onOpenBook={props.onOpenBook} />
+      <BookWall occupied={props.displayBooks.length} />
+      <RealBooks books={props.displayBooks} onOpenBook={props.onOpenBook} />
       {libraryFeatures.lamps.map((l) => (
         <Lamp key={`${l.x}-${l.z}`} x={l.x} z={l.z} night={night} />
       ))}
@@ -398,20 +431,22 @@ function Library(props: SceneProps) {
           onGate={props.onGate}
         />
       )}
-      {/* Look down the open boardwalk when walking; the low overview angle
-          puts the camera inside the surrounding tree canopy. */}
       <SceneFrame
         reset={props.reset}
-        position={props.walk ? [0, 70, 45] : [64, 60, 86]}
+        position={overview ? fullView : props.walk ? entryView : readingView}
+        target={overview ? [0, 0, -2] : props.walk ? entryTarget : readingTarget}
+        zoom={overview ? 2 : 1}
         max={300}
       />
     </>
   );
 }
 export default function LibraryScene(props: SceneProps) {
+  const books = useShelfBooks();
+  const displayBooks = (books ?? []).filter(book => !book.pdf).slice(0, bookSlots.length);
   return (
-    <SceneCanvas low={props.low} scene="library" position={[64, 60, 86]}>
-      <Library {...props} />
+    <SceneCanvas low={props.low} scene="library" position={props.walk ? entryView : readingView}>
+      <Library {...props} displayBooks={displayBooks} />
     </SceneCanvas>
   );
 }

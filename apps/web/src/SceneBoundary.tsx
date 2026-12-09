@@ -6,7 +6,7 @@ import { Component, type ReactNode } from "react";
  * fallback. Shared by the island and every room.
  */
 export default class SceneBoundary extends Component<
-  { children: ReactNode; label: string },
+  { children: ReactNode; label: string; fallback?: ReactNode },
   { failed: boolean }
 > {
   state = { failed: false };
@@ -17,6 +17,7 @@ export default class SceneBoundary extends Component<
     console.error(`${this.props.label}渲染失败：`, error);
   }
   render() {
+    if (this.state.failed && this.props.fallback !== undefined) return this.props.fallback;
     return this.state.failed ? (
       <div className="scene-loading" role="alert">
         {this.props.label}暂时无法绘制。你仍可导出存档或返回主岛。

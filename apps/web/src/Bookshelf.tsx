@@ -1,5 +1,6 @@
 import { useInputLayer } from "./navigation/inputLayers";
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,7 +14,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  books as builtinBooks,
   videoSource,
   youtubeId,
   type Book,
@@ -23,7 +23,7 @@ import { readDraft, writeDraft } from "./drafts";
 import { emitGrowth } from "./progress/store";
 import { speak, stopSpeaking } from "./tutor/speech";
 import { TutorChat, type AskCommand, type ChatMessage } from "./tutor/TutorChat";
-import { useContentFeed } from "./contentStore";
+import { useShelfBooks } from "./contentStore";
 
 type ShelfData = {
   notes: Record<string, string>;
@@ -122,8 +122,9 @@ export default function Bookshelf({
   initialBookId?: string;
   focusChat?: boolean;
 }) {
+  const navigate = useNavigate();
   const [ready, setReady] = useState(false),
-    [books, setBooks] = useState<Book[]>(builtinBooks),
+    [books, setBooks] = useState<Book[]>([]),
     [data, setData] = useState<ShelfData>(EMPTY),
     [tutor, setTutor] = useState<TutorData>({ progress: {}, chats: {} }),
     [bookIndex, setBookIndex] = useState<number | null>(null),
@@ -140,8 +141,9 @@ export default function Bookshelf({
     tutorTimer = useRef<number | undefined>(undefined),
     chainStop = useRef(true);
 
-  const installedBooks = useContentFeed()?.books ?? builtinBooks;
+  const installedBooks = useShelfBooks();
   useEffect(() => {
+    if (!installedBooks) return;
     let alive = true;
     Promise.all([
       readDraft<ShelfData>(SHELF_KEY).catch(() => null),
@@ -149,7 +151,6 @@ export default function Bookshelf({
     ]).then(([shelf, saved]) => {
       const published = installedBooks;
       if (!alive) return;
-      // Built-ins load first; admin-published books join once fetched.
       setBooks(published);
       if (shelf) setData({ ...EMPTY, ...shelf });
       if (saved)
@@ -163,11 +164,14 @@ export default function Bookshelf({
         ? published.findIndex((b) => b.id === wanted)
         : -1;
       const book = index >= 0 ? published[index] : null;
-      if (book) {
+      if (book && !book.pdf) {
         const p = saved?.progress?.[book.id];
         setBookIndex(index);
-        setChapter(Math.min(p?.chapter ?? 0, book.chapters.length - 1));
-        setLineIndex(p?.line ?? 0);
+        const page = Math.max(0, Math.min(p?.chapter ?? 0, book.chapters.length - 1));
+        setChapter(page);
+        setLineIndex(Math.max(0, Math.min(p?.line ?? 0, book.chapters[page]!.lines.length - 1)));
+      } else {
+        setBookIndex(null);
       }
       setReady(true);
     });
@@ -210,6 +214,10 @@ export default function Bookshelf({
 
   const openBook = (i: number) => {
     stopChain();
+    if (books[i]?.pdf) {
+      void navigate(`/books/${books[i].id}`);
+      return;
+    }
     setBookIndex(i);
     setChapter(0);
     setLineIndex(0);
@@ -483,6 +491,7 @@ export default function Bookshelf({
             <p className="panel-copy">
               轻声读，慢慢念。笔记和视频都留在这一页旁边。
             </p>
+            {books.length === 0 && <p>书架上暂时没有书。</p>}
             {books.map((b, i) => (
               <button key={b.id} className="shelf-book" onClick={() => openBook(i)}>
                 <span
@@ -494,7 +503,7 @@ export default function Bookshelf({
                 <span className="shelf-book-info">
                   <strong>{b.title}</strong>
                   <small>
-                    {b.author} · {b.chapters.length} 页
+                    {b.author} · {b.pdf ? "PDF" : `${b.chapters.length} 页`}
                   </small>
                   <small>{b.note}</small>
                 </span>

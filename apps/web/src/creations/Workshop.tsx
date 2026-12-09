@@ -131,7 +131,7 @@ export function Workshop({
         setNote("已恢复这台设备上的草稿。");
       } else if (starter) {
         open(creationTemplate(starter), true);
-        setNote("给小灯起个名字，试着换一种颜色。保存后就能把它摆到主岛。");
+        setNote("你们想让小灯发出什么颜色的光？给灯罩挑个颜色，再切到夜晚预览看看。");
       }
     } catch {
       setError("本地草稿暂时无法读取，请检查浏览器存储权限。");
@@ -280,7 +280,7 @@ export function Workshop({
         )}
         {!userId && (
           <p className="creation-notice">
-            可以先试着创作，草稿留在这台设备。登录后才能保存造物和摆进家园。
+            现在可以试做，草稿留在这个浏览器的游客模式。想把作品摆进家园，可以先登录，再到书屋创作。
           </p>
         )}
         {pending && (

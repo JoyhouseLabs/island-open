@@ -129,6 +129,7 @@ export default function IslandPage() {
   const growth = useGrowth();
   const fpView = useFirstPerson();
   const navigate = useNavigate();
+  const location = useLocation();
   const [tool, setTool] = useState<Tool>("explore"),
     [selected, setSelected] = useState<string>(
       islandEntry
@@ -138,11 +139,10 @@ export default function IslandPage() {
         : "home",
     ),
     [focus, setFocus] = useState<Focus>(islandEntry),
-    [cameraReset, setCameraReset] = useState(0),
     [panel, setPanel] = useState<
       "environment" | "storage" | "credits" | "growth" | null
     >(null),
-    [loginOpen, setLoginOpen] = useState(false),
+    [loginOpen, setLoginOpen] = useState(() => new URLSearchParams(location.search).has("voiceLogin")),
     [pickerOpen, setPickerOpen] = useState(false),
     [noteOpen, setNoteOpen] = useState(false),
     [pinnedDock, setPinnedDock] = useState<
@@ -164,7 +164,6 @@ export default function IslandPage() {
     [share, setShare] = useState<SharingStatus | null>(null),
     [shareBusy, setShareBusy] = useState(false);
   const publishedPlaces = useContentFeed()?.places ?? [];
-  const location = useLocation();
   // Hover previews a category; clicking pins it for touch and keyboard use.
   // Keep the decoration palette open until the player finishes or changes
   // activities. The backpack closes any active decoration session.
@@ -419,7 +418,6 @@ export default function IslandPage() {
               world={world.snapshot}
               tool={tool}
               focus={focus}
-              cameraReset={cameraReset}
               quality={quality}
               onPlace={(x, z, kind) => {
                 if (!editReason) world.place(x, z, kind);
@@ -445,14 +443,9 @@ export default function IslandPage() {
       <div className="edge-fade" />
       <header className="topbar">
         <a
-          href={paths.island}
+          href="https://joyhouse.chat/"
           className="brand"
-          onClick={(e) => {
-            e.preventDefault();
-            setFocus(null);
-            setCameraReset((n) => n + 1);
-          }}
-          aria-label="心灵家园，返回全岛"
+          aria-label="心灵家园官网"
         >
           <span className="brand-mark">
             <Sprout size={23} strokeWidth={1.7} />
@@ -491,14 +484,11 @@ export default function IslandPage() {
           </button>
         </div>
       </header>
-      <section className="welcome">
-        <div className="eyebrow">
-          <span /> YOUR OWN QUIET CORNER
-        </div>
+      <section className="welcome" hidden={!!house.editor || shop.editor.active || creations.editor.active || tool !== "explore"}>
         <h1>
-          让心，
+          今天在岛上，
           <br />
-          慢慢靠岸。
+          想做点什么？
         </h1>
         <div ref={setActivityAnchor} />
         <div className="world-chip">
@@ -517,6 +507,15 @@ export default function IslandPage() {
           <span>
             {weather !== "sun" ? weatherName : night ? "星夜" : "晴朗"}
           </span>
+          <span className="chip-separator" aria-hidden="true" />
+          <a
+            className="home-updates"
+            href={import.meta.env.VITE_ISLAND_UPDATES_URL || "https://joyhouse.chat/updates.html"}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            更新日志 <ArrowUpRight size={12} aria-hidden="true" />
+          </a>
         </div>
       </section>
       <div className="north">
@@ -1030,10 +1029,10 @@ export default function IslandPage() {
             </>
           ) : (
             <>
-              <h2>一个慢慢生长的世界</h2>
-              <p className="panel-copy">心灵家园 · 主岛与十一处小天地</p>
+              <h2>为什么叫「心灵家园」？</h2>
+              <p className="panel-copy">把心里的世界，种在这里。</p>
               <p className="credits-copy">
-                岛屿、建筑、分形树木由代码生成。同一颗种子，会长出同一片起点；你的每次布置，让它逐渐成为自己的家。
+                孩子心里惦记的事，可以和家人一起到岛上试试。去池塘看鱼，沿路和伙伴打个招呼，再挑一棵喜欢的树，在下面摆张长椅。下次回到自己的岛，这张长椅还在那里。
               </p>
               <div className="panel-divider" />
               <strong className="credits-title">开放的客户端</strong>
@@ -1048,12 +1047,11 @@ export default function IslandPage() {
                 >
                   开源项目 ↗
                 </a>
-                <a
-                  href="https://app.joyhouse.chat/source/island-open-20261021.tar.gz"
-                  download
-                >
-                  此版本客户端源码 ↓
-                </a>
+                {import.meta.env.PROD && (
+                  <a href="/source/island-open-20261021.tar.gz" download>
+                    此版本客户端源码 ↓
+                  </a>
+                )}
               </div>
               <div className="panel-divider" />
               <strong className="credits-title">狐狸与声音</strong>

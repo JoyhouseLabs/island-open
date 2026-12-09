@@ -233,6 +233,22 @@ button:active:not(:disabled) {
   color: #77866d;
   letter-spacing: 1px;
 }
+.home-updates {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 44px;
+  padding-inline: 4px;
+  color: #345341;
+  font-size: 12px;
+  letter-spacing: 0;
+  pointer-events: auto;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.night .home-updates {
+  color: #cfdfd5;
+}
 .small-leaf {
   display: grid;
   place-items: center;
@@ -2295,7 +2311,7 @@ a.place {
   color: #a54848;
   background: #f3e3e0;
 }
-.npc-chat form {
+.npc-chat > form {
   display: flex;
   gap: 8px;
   padding: 10px;
@@ -2313,7 +2329,7 @@ a.place {
 .npc-chat input:focus {
   outline: 2px solid #5d7a5555;
 }
-.npc-chat form button {
+.npc-chat > form button {
   border: none;
   background: #5d7a55;
   color: #f4f7ec;
@@ -2323,7 +2339,7 @@ a.place {
   display: grid;
   place-items: center;
 }
-.npc-chat form button:disabled {
+.npc-chat > form button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -3516,95 +3532,6 @@ a.place {
 }
 .dino-guide .dino-walking-hint { display: block; }
 
-/* Voice dialogue: mic buttons, recording pulse and the prefs checkboxes. */
-.npc-chat header button.on,
-.tutor-voice-controls button.on {
-  color: #527c63;
-}
-.npc-chat form .npc-mic {
-  background: #fffef8;
-  color: #527c63;
-  border: 1px solid #ddd5bd;
-}
-.npc-chat form .npc-mic.dictating,
-.tutor-compose .tutor-mic.dictating {
-  background: #c05b52;
-  border-color: #c05b52;
-  color: #fff;
-}
-.npc-chat form .npc-mic.dictating {
-  border: 1px solid #c05b52;
-}
-.tutor-compose .tutor-mic {
-  border: 1px solid #d9e1cc;
-  background: #fffdf6;
-  color: #527c63;
-  border-radius: 9px;
-  width: 34px;
-  height: 34px;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-.tutor-compose .tutor-mic:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.tutor-voice-controls {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
-  align-self: flex-start;
-}
-.tutor-voice-controls button {
-  border: none;
-  background: none;
-  color: #75816e;
-  cursor: pointer;
-  padding: 2px;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-}
-.mic-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #fff;
-  animation: mic-pulse 1s ease-in-out infinite;
-}
-@keyframes mic-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.7); }
-}
-.voice-prefs-panel {
-  position: absolute;
-  top: 44px;
-  right: 12px;
-  z-index: 5;
-  display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid #e4ddc6;
-  border-radius: 12px;
-  background: #f7f4e6;
-  box-shadow: 0 6px 18px #5c665044;
-  font-size: 12px;
-  color: #434f3d;
-}
-.voice-prefs-panel label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.voice-prefs-panel input {
-  accent-color: #527c63;
-  width: 15px;
-  height: 15px;
-}
 .dialogue-voice {
   position: absolute;
   top: 9px;
@@ -3612,19 +3539,6 @@ a.place {
   color: #8b957f;
   cursor: pointer;
 }
-@media (max-width: 699px) {
-  .voice-prefs-panel {
-    top: 40px;
-    right: 8px;
-    font-size: 12.5px;
-  }
-  .npc-chat form .npc-mic,
-  .tutor-compose .tutor-mic {
-    width: 42px;
-    height: 42px;
-  }
-}
-
 /* WebGL context-loss guard: covers the frozen canvas while three rebuilds
    the context; the reload button takes over if it never returns. */
 .webgl-lost { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: #223a30cc; }
@@ -3647,7 +3561,6 @@ a.place {
 .scene-tools .tool:disabled, .activity-toolbar .tool:disabled { opacity: .45; cursor: not-allowed; }
 .menu-status, .scene-editor p, .home-editor p { font-size: 12px; max-width: 320px; margin: 4px 0; }
 .home-editor { min-width: 280px; }
-.scene-room .bottom-center .menu-learning { position: absolute; left: 50%; right: auto; top: auto; bottom: 86px; transform: translateX(-50%); width: min(330px, calc(100vw - 32px)); max-height: 50dvh; overflow: auto; box-sizing: border-box; }
 .menu-learning > button[aria-label] { float: right; }
 .night .scene-editor { background: #253c35f5; color: #e3e8d6; }
 @media(max-width:699px) {

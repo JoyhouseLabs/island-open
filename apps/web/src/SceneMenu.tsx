@@ -1,15 +1,11 @@
 import type { ReactNode } from "react";
 import type { SubSceneId } from "@island/contracts";
 import {
-  BookOpen,
   Compass,
   Flower2,
-  Hammer,
-  NotebookPen,
   Footprints,
   ArrowUpRight,
   Check,
-  Lightbulb,
 } from "lucide-react";
 
 /** Scene activities stay visible; editing tools only appear during decoration. */
@@ -21,12 +17,8 @@ export default function SceneMenu({
   onEdit,
   onDone,
   onWalk,
-  onRead,
-  onWorks,
-  onWorkshop,
   onGuide,
   onExplore,
-  learning,
   children,
 }: {
   scene: SubSceneId;
@@ -36,12 +28,8 @@ export default function SceneMenu({
   onEdit: (plant?: boolean) => void;
   onDone: () => void;
   onWalk: () => void;
-  onRead: () => void;
-  onWorks?: () => void;
-  onWorkshop?: () => void;
   onGuide: () => void;
   onExplore: () => void;
-  learning?: ReactNode;
   children: ReactNode;
 }) {
   const gardening = scene === "garden" || scene === "nursery";
@@ -59,29 +47,9 @@ export default function SceneMenu({
           {reason && <p role="status">{reason}</p>}
           {children}
         </section>
-      ) : (
+      ) : scene !== "library" && (
         <nav className="toolbar activity-toolbar" aria-label="场景活动">
-          {scene === "library" ? (
-            <>
-              <button className="tool" onClick={onRead}>
-                <BookOpen size={20} />
-                <span>读书</span>
-              </button>
-              {learning}
-              {onWorkshop && (
-                <button className="tool" onClick={onWorkshop}>
-                  <Lightbulb size={20} />
-                  <span>做一盏灯</span>
-                </button>
-              )}
-              {onWorks && (
-                <button className="tool" onClick={onWorks}>
-                  <NotebookPen size={20} />
-                  <span>我的作品</span>
-                </button>
-              )}
-            </>
-          ) : scene === "dinosaur" ? (
+          {scene === "dinosaur" ? (
             <>
               <button
                 className="tool"

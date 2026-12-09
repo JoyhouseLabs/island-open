@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { subSceneIds } from "@island/contracts";
 import { pageTitles, paths } from "./routes";
+const AdultRoom = lazy(() => import("./adult/AdultRoom"));
 const HomeSession = lazy(() => import("./HomeSession"));
 const VisitSession = lazy(() => import("./VisitSession"));
 const GameChrome = lazy(() => import("./GameChrome"));
@@ -29,29 +30,22 @@ class PageBoundary extends Component<
   state = { failed: false, message: "" };
   static getDerivedStateFromError(error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    // In dev, hot-reload of a half-edited module graph (or stale chunks
-    // after a server restart) breaks the open page; one fresh reload heals
-    // it without losing any local draft. Only module-flavoured failures or
-    // errors right after load auto-heal — genuine interaction bugs surface
-    // here with their message instead of reloading in a loop.
-    const moduleish =
-      /dynamically imported module|module script failed|error loading dynamically|Importing a module|is not defined|does not provide an export|has no exported member|Failed to fetch/i.test(
-        message,
-      );
-    if (moduleish || performance.now() < 10_000) {
-      try {
-        if (!sessionStorage.getItem("island-page-reload")) {
-          sessionStorage.setItem("island-page-reload", "1");
-          window.location.reload();
-        }
-      } catch {
-        /* Private browsing just shows the manual reload button. */
-      }
-    }
     return { failed: true, message };
   }
   componentDidCatch(error: unknown) {
     console.error("页面渲染失败：", error);
+    const message = this.state.message;
+    if (!/dynamically imported module|module script failed|importing a module script failed|loading chunk [\w-]+ failed|unable to preload css/i.test(message))
+      return;
+    // An open tab may reference a stale chunk after a deployment. Keep the
+    // single automatic retry across remounts, including a failing lazy route.
+    try {
+      if (sessionStorage.getItem("island-page-reload")) return;
+      sessionStorage.setItem("island-page-reload", "1");
+      window.location.reload();
+    } catch {
+      /* The manual reload button also works when storage is unavailable. */
+    }
   }
   componentDidUpdate(previous: { path: string }) {
     if (previous.path !== this.props.path && this.state.failed)
@@ -80,6 +74,7 @@ class PageBoundary extends Component<
 }
 export default function App() {
   const location = useLocation();
+  const path = location.pathname.replace(/\/+$/, "").toLowerCase();
   // After a pointer click, buttons give up focus: otherwise Space (jump,
   // talk, enter doorway) would re-trigger the last-clicked button instead.
   useEffect(() => {
@@ -94,19 +89,13 @@ export default function App() {
     document.title = location.pathname.startsWith("/visit/")
       ? "朋友的家园 · 心灵家园"
       : location.pathname.startsWith("/learn") ? "学习中心 · 心灵家园"
-      : (pageTitles[location.pathname.replace(/\/+$/, "")] ??
+      : (pageTitles[path] ??
         "页面未找到 · 心灵家园");
-    // A fresh mount means the last reload (if any) succeeded.
-    try {
-      sessionStorage.removeItem("island-page-reload");
-    } catch {
-      /* Ignore private-browsing failures. */
-    }
-  }, [location.pathname]);
+  }, [location.pathname, path]);
   return (
     <PageBoundary path={location.pathname}>
       {/* One chat panel for every mode: host or visitor, any scene. */}
-      {!location.pathname.startsWith("/learn") && location.pathname.replace(/\/+$/, "") !== paths.wilderness && <Suspense fallback={null}><GameChrome /></Suspense>}
+      {!location.pathname.startsWith("/learn") && path !== paths.wilderness && path !== paths.adult && <Suspense fallback={null}><GameChrome /></Suspense>}
       <Suspense
         fallback={
           <div className="scene-loading" role="status">
@@ -117,6 +106,7 @@ export default function App() {
       >
         <Routes>
           <Route path="/" element={<Navigate to={paths.island} replace />} />
+          <Route path={paths.adult} element={<AdultRoom key={location.key} />} />
           <Route element={<LearningLayout />}>
             <Route path="/learn/programs" element={<TrainingCenter />} />
             <Route path="/learn/programs/:programId" element={<TrainingCenter />} />

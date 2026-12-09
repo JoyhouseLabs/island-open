@@ -20,14 +20,10 @@ import "./shop.css";
 type World = ReturnType<typeof useWorld>;
 type Pending = { itemId: FurnitureId; idempotencyKey: string };
 export function useFurnitureShop(world: World, stopWalking: () => void) {
-  const [open, setOpen] = useState(
-      !!new URLSearchParams(location.search).get("creditRecharge"),
-    ),
-    [tab, setTab] = useState<"shop" | "bag" | "credits">(
-      new URLSearchParams(location.search).has("creditRecharge")
-        ? "credits"
-        : "shop",
-    );
+  const query = new URLSearchParams(location.search);
+  const showCredits = query.has("creditRecharge") || query.has("voiceCredits");
+  const [open, setOpen] = useState(showCredits),
+    [tab, setTab] = useState<"shop" | "bag" | "credits">(showCredits ? "credits" : "shop");
   const [state, setState] = useState<ShopState | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");

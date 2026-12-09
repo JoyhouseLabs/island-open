@@ -46,6 +46,7 @@ export const bookSchema = z
     /** A PDF asset turns the book into page-by-page reading; chapters
      *  may then be omitted entirely. */
     pdf: z.string().uuid().optional(),
+    sharedOnShelf: z.boolean().optional(),
     chapters: z.array(bookChapterSchema).max(200).default([]),
   })
   .strict()
