@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import { BookOpen, FileText } from "lucide-react";
-import { books as builtinBooks, type Book } from "@island/contracts";
-import { useContentFeed } from "../contentStore";
+import { useShelfBooks } from "../contentStore";
 import { useHomeSession } from "../HomeSession";
 
 /**
@@ -12,12 +11,10 @@ import { useHomeSession } from "../HomeSession";
 export default function BooksPage() {
   const navigate = useNavigate();
   const { world } = useHomeSession();
-  const installed = useContentFeed()?.books;
-  const [shelf, setShelf] = useState<Book[]>(builtinBooks);
+  const shelf = useShelfBooks();
   useEffect(() => {
     document.title = "共读书架 · 心灵家园";
-    if (installed) setShelf(installed);
-  }, [installed]);
+  }, []);
   return (
     <main className="app books-page">
       <header className="books-head">
@@ -34,8 +31,10 @@ export default function BooksPage() {
           回我的岛
         </Link>
       </header>
+      {shelf === null && <p role="status">正在打开书架…</p>}
+      {shelf?.length === 0 && <p>书架上暂时没有书。</p>}
       <div className="books-grid">
-        {shelf.map((book) => (
+        {shelf?.map((book) => (
           <button
             key={book.id}
             className="book-card"

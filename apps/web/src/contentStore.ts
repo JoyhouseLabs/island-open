@@ -23,7 +23,6 @@ import { api } from "./api";
 import { registerPlaces } from "./places/specs";
 
 export type ContentFeed = {
-  books: Book[];
   animals: AnimalConfig[];
   places: PlaceConfig[];
   cards: KnowledgeCard[];
@@ -69,7 +68,6 @@ export function useIslandConfig() {
 
 const feeds = new Map<string, Promise<ContentFeed>>();
 const fallbackFeed = (): ContentFeed => ({
-  books: [...builtinBooks],
   animals: [],
   places: [],
   cards: [...builtinCards],
@@ -88,9 +86,42 @@ function contentQuery(scope: IslandConfigScope) {
   return `?${params}`;
 }
 
+const bookRequests = new Map<string, Promise<Book[]>>();
+
+function shelfBooks(scope: IslandConfigScope) {
+  const key = scopeKey(scope);
+  const current = bookRequests.get(key);
+  if (current) return current;
+  const pending = api<{ books: unknown[] }>(`/content/books${contentQuery(scope)}`)
+    .then(({ books }) => books.flatMap(book => {
+      const parsed = bookSchema.safeParse(book);
+      return parsed.success ? [parsed.data] : [];
+    }))
+    .catch(() => builtinBooks)
+    .finally(() => bookRequests.delete(key));
+  bookRequests.set(key, pending);
+  return pending;
+}
+
+/** Refresh when a shelf or reader opens; share only concurrent requests. */
+export function useShelfBooks() {
+  const scope = useIslandConfig();
+  const key = scopeKey(scope);
+  const [result, setResult] = useState<{ key: string; books: Book[] } | null>(null);
+  useEffect(() => {
+    let active = true;
+    void shelfBooks(scope).then((books) => {
+      if (active) setResult({ key, books });
+    });
+    return () => { active = false; };
+    // scopeKey identifies the island and account.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return result?.key === key ? result.books : null;
+}
+
 /**
- * Books, animals and places installed on one island. Failures fall back to
- * the built-in shelf and an empty roster.
+ * Animals, places and knowledge cards installed on one island.
  */
 export function contentFeed(scope: IslandConfigScope = {}): Promise<ContentFeed> {
   const key = scopeKey(scope);
@@ -98,16 +129,11 @@ export function contentFeed(scope: IslandConfigScope = {}): Promise<ContentFeed>
   if (cached) return cached;
   const query = contentQuery(scope);
   const pending = (async () => {
-    const [booksRes, animalsRes, placesRes, cardsRes] = await Promise.all([
-      api<{ books: unknown[] }>(`/content/books${query}`).catch(() => null),
+    const [animalsRes, placesRes, cardsRes] = await Promise.all([
       api<{ animals: unknown[] }>(`/content/animals${query}`).catch(() => null),
       api<{ places: unknown[] }>(`/content/places${query}`).catch(() => null),
       api<{ cards: unknown[] }>(`/content/cards${query}`).catch(() => null),
     ]);
-    const parsedBooks = (booksRes?.books ?? (builtinBooks as unknown[]))
-      .map((b) => bookSchema.safeParse(b))
-      .filter((r): r is { success: true; data: Book } => r.success)
-      .map((r) => r.data);
     const animals = (animalsRes?.animals ?? [])
       .map((a) => animalConfigSchema.safeParse(a))
       .filter((r): r is { success: true; data: AnimalConfig } => r.success)
@@ -122,7 +148,6 @@ export function contentFeed(scope: IslandConfigScope = {}): Promise<ContentFeed>
       .map((r) => r.data);
     registerPlaces(places);
     return {
-      books: parsedBooks.length ? parsedBooks : [...builtinBooks],
       animals,
       places,
       cards: cards.length ? cards : [...builtinCards],

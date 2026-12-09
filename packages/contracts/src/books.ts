@@ -16,6 +16,8 @@ export type Book = {
   chapters: BookChapter[];
   /** Published PDF books read page by page instead of chapters. */
   pdf?: string;
+  /** Publish the book to the default bookshelf on every island. */
+  sharedOnShelf?: boolean;
 };
 export type VideoSource =
   | { kind: "bilibili"; bvid: string }
