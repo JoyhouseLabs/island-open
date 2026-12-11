@@ -1,16 +1,17 @@
 import { useEffect, useRef } from "react";
 
-let pdfjsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
+let pdfjsPromise: Promise<typeof import("pdfjs-dist/legacy/build/pdf.mjs")> | null = null;
 function pdfjs() {
   return (pdfjsPromise ??= (async () => {
-    const lib = await import("pdfjs-dist");
-    const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
+    const lib = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const workerUrl = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).href;
     lib.GlobalWorkerOptions.workerSrc = workerUrl;
     return lib;
   })());
 }
 
 type LoadedBook = {
+  close: () => Promise<void>;
   lib: Awaited<ReturnType<typeof pdfjs>>;
   doc: Awaited<ReturnType<Awaited<ReturnType<typeof pdfjs>>["getDocument"]>["promise"]>;
 };
@@ -64,6 +65,7 @@ export function PdfPage({
 /** Loads a PDF document from raw bytes (fetched by the caller). */
 export async function loadPdf(bytes: ArrayBuffer): Promise<LoadedBook> {
   const lib = await pdfjs();
-  const doc = await lib.getDocument({ data: bytes }).promise;
-  return { lib, doc };
+  const task = lib.getDocument({ data: bytes });
+  const doc = await task.promise;
+  return { lib, doc, close: () => task.destroy() };
 }

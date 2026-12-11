@@ -27,6 +27,7 @@ export default function BooksPage() {
             选一本书，慢慢翻。你写的笔记，读同一本书的人都能看到——像一起坐在灯下读书。
           </p>
         </div>
+        <Link to="/read-along" className="small-button">眼镜精读</Link>
         <Link to={world.user ? "/island" : "/library"} className="small-button">
           回我的岛
         </Link>

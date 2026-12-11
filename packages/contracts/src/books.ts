@@ -18,6 +18,7 @@ export type Book = {
   pdf?: string;
   /** Publish the book to the default bookshelf on every island. */
   sharedOnShelf?: boolean;
+  passages?: import("./content.js").ReadingPassage[];
 };
 export type VideoSource =
   | { kind: "bilibili"; bvid: string }

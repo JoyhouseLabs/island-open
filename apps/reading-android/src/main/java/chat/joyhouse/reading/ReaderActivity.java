@@ -1,0 +1,108 @@
+package chat.joyhouse.reading;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.*;
+import android.widget.LinearLayout;
+import android.widget.Button;
+import android.widget.EditText;
+
+/** First-party web reader with Android's document picker. Voice capture requires a separate native confirmation. */
+public final class ReaderActivity extends Activity {
+    private WebView reader;
+    private ValueCallback<Uri[]> pendingFile;
+    private String origin;
+    private static final String DEFAULT_ORIGIN = "https://island.joyhouse.chat";
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        origin = getPreferences(MODE_PRIVATE).getString("origin", DEFAULT_ORIGIN);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        Button settings = new Button(this);
+        settings.setText("岛上精读 · 连接设置");
+        settings.setOnClickListener(v -> configure());
+        layout.addView(settings);
+        reader = new WebView(this);
+        reader.getSettings().setUserAgentString(reader.getSettings().getUserAgentString()+" IslandReadingAndroid/2");
+        reader.getSettings().setJavaScriptEnabled(true);
+        reader.getSettings().setDomStorageEnabled(true);
+        reader.getSettings().setAllowFileAccess(false);
+        reader.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                Uri uri = req.getUrl();
+                if ("island-reading".equals(uri.getScheme())) {
+                    if(req.isForMainFrame() && req.hasGesture() && "voice".equals(uri.getHost()) &&
+                       (origin+"/read-along").equals(view.getUrl())) {
+                        Intent call = new Intent(ReaderActivity.this,ConversationActivity.class);
+                        call.setData(uri); call.putExtra("origin",origin); startActivity(call);
+                    }
+                    return true;
+                }
+                if ("https".equals(uri.getScheme())) return false;
+                return !("http".equals(uri.getScheme()) && isLocal(uri.getHost()));
+            }
+        });
+        reader.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (view.getUrl() == null || !view.getUrl().startsWith(origin + "/read-along")) return false;
+                if (pendingFile != null) pendingFile.onReceiveValue(null);
+                pendingFile = callback;
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/pdf");
+                startActivityForResult(pick, 1);
+                return true;
+            }
+        });
+        layout.addView(reader, new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(layout);
+        reader.loadUrl(origin + "/read-along");
+    }
+    private static boolean isLocal(String host) {
+        return "localhost".equals(host) || "127.0.0.1".equals(host);
+    }
+    private void configure() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setSelectAllOnFocus(true);
+        input.setText(origin);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Island 服务地址")
+            .setView(input).setNegativeButton("取消", null).setPositiveButton("连接", null).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            Uri uri = Uri.parse(input.getText().toString().trim());
+            if (uri.getHost() == null || uri.getUserInfo() != null ||
+                !("https".equals(uri.getScheme()) || ("http".equals(uri.getScheme()) && isLocal(uri.getHost())))) {
+                input.setError("填写 HTTPS 地址，或本机 localhost 地址"); return;
+            }
+            origin = uri.getScheme() + "://" + uri.getEncodedAuthority();
+            getPreferences(MODE_PRIVATE).edit().putString("origin", origin).apply();
+            reader.loadUrl(origin + "/read-along");
+            dialog.dismiss();
+        });
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == 1 && pendingFile != null) {
+            Uri uri = data == null ? null : data.getData();
+            pendingFile.onReceiveValue(result == RESULT_OK && uri != null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);
+            pendingFile = null;
+        }
+    }
+    @Override public void onBackPressed() {
+        if (reader.canGoBack()) reader.goBack(); else super.onBackPressed();
+    }
+    @Override protected void onDestroy() {
+        if (pendingFile != null) pendingFile.onReceiveValue(null);
+        reader.destroy();
+        super.onDestroy();
+    }
+}
