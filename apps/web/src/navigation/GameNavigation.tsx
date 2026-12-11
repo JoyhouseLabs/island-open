@@ -3,13 +3,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
   Backpack as BagIcon,
-  BookOpen,
   Map,
   Hammer,
   PawPrint,
   Menu,
   X,
   MapPin,
+  type LucideIcon,
 } from "lucide-react";
 import { learningReturnSchema, sceneRegistry } from "@island/contracts";
 import { wildBirdHomes } from "@island/world-core";
@@ -23,18 +23,21 @@ import { learningTravel, rememberReturn } from "../learning/travel";
 import { paths } from "../routes";
 import { topInputLayer, useInputLayer } from "./inputLayers";
 import Backpack, { type BagContext } from "./Backpack";
-import { menus, useMenuPanel } from "./store";
+import { menus, useMenuPanel, type MenuPanel, type SceneActivity } from "./store";
+import { dockOrder, dockPanelsOf, panelNames, type DockPanel } from "./dock";
 import { IslandGuide, useIslandGuide, type MapIdea } from "./IslandGuide";
 import "./navigation.css";
 
-const entries = [
-  ["library", "书屋活动", BookOpen],
-  ["map", "地图", Map],
-  ["bag", "背包", BagIcon],
-  ["build", "建造", Hammer],
-  ["partners", "伙伴", PawPrint],
-  ["more", "更多", Menu],
-] as const;
+const icons: Record<DockPanel, LucideIcon> = {
+  map: Map,
+  bag: BagIcon,
+  build: Hammer,
+  partners: PawPrint,
+  more: Menu,
+};
+// The name a shared panel is announced by. 成长 is announced shortly, as its button is named.
+const announcement = (panel: Exclude<MenuPanel, null>) =>
+  panel === "growth" ? "成长" : panelNames[panel];
 export default function GameNavigation({
   context,
   visitBase,
@@ -60,7 +63,10 @@ export default function GameNavigation({
   const feed = useContentFeed();
   const places = extraPlaces.length ? extraPlaces : (feed?.places ?? []);
   const actions = menus.actions?.();
-  const visibleEntries = entries.filter(([id]) => id !== "library" || (c.scene === "library" && !c.visiting && actions?.libraryPanelRef));
+  // What this scene can do, then the entries every scene shares.
+  const activities = menus.activities?.() ?? [];
+  const panels = dockPanelsOf(c.scene);
+  const onDock = (id: DockPanel) => panels.includes(id);
   const waiting = departing || !!actions?.loading;
   useInputLayer("menu", !!panel, ref, () => menus.open(panel === "growth" ? "more" : null));
   const nextGoal = tasks.find(task => !state.done[task.id]);
@@ -127,6 +133,14 @@ export default function GameNavigation({
     menus.open(null);
     fn();
   };
+  // A scene's own activity runs as the scene decides. Whether now is the
+  // moment for it is the scene's to say (`disabled`, `reason`), not the
+  // rule that holds what the shared panels start.
+  const act = (activity: SceneActivity) => {
+    setNotice("");
+    menus.open(null);
+    activity.run?.();
+  };
   const launch = (idea: MapIdea) => {
     if (actions?.blocked || waiting) {
       setNotice(actions?.blocked ?? "正在切换场景…");
@@ -187,22 +201,53 @@ export default function GameNavigation({
         </button>
       ) : (
         <nav className="game-nav" aria-label="全场景主菜单">
-          {visibleEntries.map(([id, label, Icon]) => (
-            <button
-              key={id}
-              disabled={waiting}
-              aria-expanded={panel === id}
-              className={`${panel === id ? "selected" : ""}${id === "map" && guide.selected ? " has-map-target" : ""}${id === "library" ? " library-entry" : ""}`}
-              onClick={() => {
-                setNotice("");
-                if (id === "map") setMapView("places");
-                menus.toggle(id);
-              }}
-            >
-              <Icon size={21} />
-              <span>{label}</span>
-            </button>
-          ))}
+          {activities.map((activity) => {
+            const Icon = activity.icon;
+            // A toggle says whether what it opens is open.
+            const toggle = !!activity.panel || activity.on !== undefined;
+            const open = activity.panel ? panel === activity.panel : activity.on;
+            return (
+              <button
+                key={activity.id}
+                disabled={waiting || !!activity.disabled}
+                title={activity.reason || activity.hint || undefined}
+                aria-label={
+                  activity.hint ? `${activity.label} · ${activity.hint}` : undefined
+                }
+                aria-expanded={toggle ? !!open : undefined}
+                className={`${open ? "selected" : ""}${activity.badge === undefined ? "" : " has-badge"}`}
+                onClick={() => {
+                  if (activity.panel) menus.toggle(activity.panel);
+                  else act(activity);
+                }}
+              >
+                <Icon size={21} />
+                <span>{activity.label}</span>
+                {activity.badge !== undefined && (
+                  <small className="game-nav-badge">{activity.badge}</small>
+                )}
+              </button>
+            );
+          })}
+          {panels.map((id) => {
+            const Icon = icons[id];
+            return (
+              <button
+                key={id}
+                disabled={waiting}
+                aria-expanded={panel === id}
+                className={`${panel === id ? "selected" : ""}${id === "map" && guide.selected ? " has-map-target" : ""}`}
+                onClick={() => {
+                  setNotice("");
+                  if (id === "map") setMapView("places");
+                  menus.toggle(id);
+                }}
+              >
+                <Icon size={21} />
+                <span>{panelNames[id]}</span>
+              </button>
+            );
+          })}
         </nav>
       )}
       {panel && (
@@ -219,11 +264,7 @@ export default function GameNavigation({
             tabIndex={-1}
             role="dialog"
             aria-modal="true"
-            aria-label={
-              panel === "growth"
-                ? "成长"
-                : entries.find((e) => e[0] === panel)?.[1]
-            }
+            aria-label={announcement(panel)}
           >
             <header>
               <div>
@@ -233,9 +274,7 @@ export default function GameNavigation({
                 <h2>
                   {panel === "bag"
                     ? "我的背包"
-                    : panel === "growth"
-                      ? "成长与小目标"
-                      : entries.find((e) => e[0] === panel)?.[1]}
+                    : panelNames[panel]}
                 </h2>
               </div>
               <button aria-label="关闭菜单" onClick={() => menus.open(null)}>
@@ -406,6 +445,20 @@ export default function GameNavigation({
                     <strong>{nextGoal.title}</strong>{nextGoal.story}
                   </button>
                 ))}
+                {/* Off the dock of every scene but the island, so here they stay within reach. */}
+                {!onDock("build") && (
+                  <>
+                    <h3>建造与伙伴</h3>
+                    <div className="nav-grid">
+                      <button onClick={() => menus.open("build")}>
+                        建造<small>布置、蓝图和已有物品</small>
+                      </button>
+                      <button onClick={() => menus.open("partners")}>
+                        伙伴<small>这个场景里的伙伴</small>
+                      </button>
+                    </div>
+                  </>
+                )}
                 <h3>活动与成长</h3>
                 <div className="nav-grid">
                   <button onClick={() => menus.open("growth")}>
