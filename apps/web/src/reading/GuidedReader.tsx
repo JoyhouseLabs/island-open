@@ -20,6 +20,7 @@ type Reading = {
   passageId: string;
   revision: number;
   notes: Note[];
+  voice?: { enabled: boolean; id?: string; status?: string };
 };
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "读取失败，请重试。";
@@ -233,6 +234,17 @@ function Reader({ bookId, back }: { bookId: string; back: () => void }) {
         <p>{passage.guide}</p>
         <h3>小墨问</h3>
         <p>{passage.question}</p>
+        {state.voice?.enabled && <aside aria-label="声网实时伴读">
+          <strong>和小墨聊本段</strong>
+          <p>{state.voice.status==="requested" ? "已收到对话请求，请在安卓应用里确认使用麦克风。" :
+            state.voice.status==="active" ? "声网会话已创建。" : "确认后，麦克风音频将由声网和配置的语音、模型服务处理。私人笔记需另行确认保存。"}
+          </p>
+          {navigator.userAgent.includes("IslandReadingAndroid/2") && (!state.voice.status || state.voice.status==="requested")
+            ? <a href={"island-reading://voice?"+new URLSearchParams({book:bookId,passage:passage.id,version:String(state.version),...(state.voice.id?{request:state.voice.id}:{})})}>打开安卓语音对话</a>
+            : !navigator.userAgent.includes("IslandReadingAndroid/2") && <small>请在新版 Island 安卓应用里使用实时语音。</small>}
+          {state.voice.id && <button disabled={busy} onClick={()=>void perform(()=>api(path+"/voice/"+state.voice!.id,{method:"DELETE"}))}>结束或取消对话</button>}
+        </aside>}
+
         <div className="reading-actions">
           <button
             disabled={busy || index === 0}

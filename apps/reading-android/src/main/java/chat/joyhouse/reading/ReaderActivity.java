@@ -10,7 +10,7 @@ import android.widget.LinearLayout;
 import android.widget.Button;
 import android.widget.EditText;
 
-/** First-party web reader with Android's document picker. No filesystem or microphone permission. */
+/** First-party web reader with Android's document picker. Voice capture requires a separate native confirmation. */
 public final class ReaderActivity extends Activity {
     private WebView reader;
     private ValueCallback<Uri[]> pendingFile;
@@ -32,12 +32,21 @@ public final class ReaderActivity extends Activity {
         settings.setOnClickListener(v -> configure());
         layout.addView(settings);
         reader = new WebView(this);
+        reader.getSettings().setUserAgentString(reader.getSettings().getUserAgentString()+" IslandReadingAndroid/2");
         reader.getSettings().setJavaScriptEnabled(true);
         reader.getSettings().setDomStorageEnabled(true);
         reader.getSettings().setAllowFileAccess(false);
         reader.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri uri = req.getUrl();
+                if ("island-reading".equals(uri.getScheme())) {
+                    if(req.isForMainFrame() && req.hasGesture() && "voice".equals(uri.getHost()) &&
+                       (origin+"/read-along").equals(view.getUrl())) {
+                        Intent call = new Intent(ReaderActivity.this,ConversationActivity.class);
+                        call.setData(uri); call.putExtra("origin",origin); startActivity(call);
+                    }
+                    return true;
+                }
                 if ("https".equals(uri.getScheme())) return false;
                 return !("http".equals(uri.getScheme()) && isLocal(uri.getHost()));
             }

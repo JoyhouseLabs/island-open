@@ -5,7 +5,7 @@
 const base = "https://island.joyhouse.chat/api/guided";
 const deviceKey = "island-guided-device";
 export default {
-  data: { code:"", paired:false, title:"岛上精读", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false },
+  data: { code:"", paired:false, title:"岛上精读", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, voiceEnabled:false, voiceStatus:"" },
   onLoad() {
     this.active = true;
     this.token = localStorage.getItem(deviceKey) || "";
@@ -32,6 +32,7 @@ export default {
     return result;
   },
   resetDevice() {
+    this.setData({voiceEnabled:false,voiceStatus:""});
     this.token="";
     this.current=null;
     localStorage.removeItem(deviceKey);
@@ -55,6 +56,9 @@ export default {
     if (!this.active || !state.paired) return;
     const passage=state.passage;
     this.current=state;
+    const voice=state.voice || {};
+    if(voice.status && !this.data.voiceStatus){this.recognition?.abort();speechSynthesis.cancel();}
+    this.setData({voiceEnabled:!!voice.enabled,voiceStatus:voice.status || ""});
 
     if(!this.data.paired)this.setData({status:"眼镜已连接"});
     this.setData({paired:true, title:passage.title, source:(state.index+1)+"/"+state.count+" · PDF "+passage.page+" 页",
@@ -75,7 +79,7 @@ export default {
     finally{this.running=false;}
   },
   move(delta) {
-    if(!this.current || this.data.draft || this.recognition)return;
+    if(!this.current || this.data.draft || this.recognition || this.data.voiceStatus)return;
     const state=this.current;
     const next=delta<0 ? state.previous : state.next;
     if(!next)return;
@@ -83,15 +87,22 @@ export default {
   },
   previous(){return this.move(-1);},
   next(){return this.move(1);},
+  conversation(){
+    if(!this.current || this.data.draft || this.recognition || !this.data.voiceEnabled)return;
+    const s=this.current, path="/books/"+s.bookId+"/voice";
+    if(s.voice?.id)return this.perform(()=>this.call(path+"/"+s.voice.id,"DELETE"),"已请求结束对话");
+    speechSynthesis.cancel();
+    return this.perform(()=>this.call(path+"/request","POST",{version:s.version,passageId:s.passage.id}),"请在安卓应用确认麦克风与播放设备");
+  },
   speak(){
-    if(!this.current || this.recognition)return;
+    if(!this.current || this.recognition || this.data.voiceStatus)return;
     const parts=[this.data.excerpt,this.data.guide,this.data.question].filter(Boolean);
     speechSynthesis.cancel();
     speechSynthesis.speak(new SpeechSynthesisUtterance(parts.join("。")),"enqueue");
   },
   dictate(){
     if(this.recognition){this.recognition.stop();return;}
-    if(!this.current || this.data.draft)return;
+    if(!this.current || this.data.draft || this.data.voiceStatus)return;
     try {
       speechSynthesis.cancel();
       const state=this.current;
@@ -131,8 +142,10 @@ export default {
     <view ink:if="{{paired && !draft}}">
       <text ink:if="{{excerpt}}" class="line">{{excerpt}}</text>
       <text class="line">{{guide}}</text><text class="line">{{question}}</text>
-      <view class="controls"><button bindtap="previous">上一段</button><button bindtap="speak">朗读</button><button bindtap="next">下一段</button></view>
-      <button bindtap="dictate">{{recording ? "结束口述" : "口述感想"}}</button>
+      <button ink:if="{{voiceEnabled}}" bindtap="conversation">{{voiceStatus ? "结束或取消对话" : "和小墨聊本段"}}</button>
+      <text ink:if="{{voiceStatus}}" class="line">{{voiceStatus === "requested" ? "等待手机确认" : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>
+      <view ink:if="{{!voiceStatus}}" class="controls"><button bindtap="previous">上一段</button><button bindtap="speak">朗读</button><button bindtap="next">下一段</button></view>
+      <button ink:if="{{!voiceStatus}}" bindtap="dictate">{{recording ? "结束口述" : "口述感想"}}</button>
     </view>
     <text class="line">{{status}}</text>
   </view>

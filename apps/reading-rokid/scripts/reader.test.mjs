@@ -47,3 +47,13 @@ test("confirmation keeps the original passage and retries with the same id", asy
   assert.equal(calls[1][2].passageId,"p1"); assert.equal(calls[1][2].version,2);
   assert.equal(api.data.draft,"");
 });
+test("glasses only request voice, leaving the paid start and microphone consent to Android", async()=>{
+  const {api,calls}=screen();
+  api.data.voiceEnabled=true; api.current.voice={enabled:true};
+  await api.conversation();
+  assert.equal(calls[0][0],"/books/a/voice/request");
+  assert.equal(calls[0][2].passageId,"p1");
+  api.data.voiceStatus="active";api.current.voice.id="session";
+  api.dictate();assert.equal(api.recognition,undefined);
+  await api.conversation();assert.equal(calls[1][1],"DELETE");assert.equal(calls[1][0],"/books/a/voice/session");
+});
