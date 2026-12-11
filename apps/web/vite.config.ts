@@ -11,5 +11,21 @@ export default defineConfig({
     strictPort: true,
     proxy: { "/api": { target: "http://127.0.0.1:3001", ws: true } },
   },
-  build: { chunkSizeWarningLimit: 1600 },
+  build: {
+    chunkSizeWarningLimit: 1600,
+    rollupOptions: {
+      output: {
+        // PDF.js ships its worker as .mjs. A browser refuses to start a module
+        // worker that is not served as JavaScript, and a static host that
+        // follows nginx's default MIME table answers .mjs with a byte stream,
+        // so such assets get a .js name.
+        assetFileNames(info) {
+          const name = info.names?.[0] ?? info.name ?? "";
+          return name.endsWith(".mjs")
+            ? "assets/[name]-[hash].js"
+            : "assets/[name]-[hash][extname]";
+        },
+      },
+    },
+  },
 });
