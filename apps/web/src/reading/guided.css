@@ -1,0 +1,96 @@
+.guided {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  background: #f4f1e8;
+  color: #233d35;
+  font:
+    17px/1.65 system-ui,
+    sans-serif;
+  padding: 24px max(18px, calc((100vw - 680px) / 2));
+}
+.guided header,
+.guided .reading-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+.guided header {
+  border-bottom: 1px solid #c4cbbf;
+  padding-bottom: 12px;
+  margin-bottom: 24px;
+}
+.guided h1,
+.guided h2 {
+  font-family: Georgia, "Songti SC", serif;
+  line-height: 1.3;
+  margin: 0.5em 0;
+}
+.guided h1 {
+  font-size: clamp(30px, 6vw, 44px);
+}
+.guided section,
+.guided details {
+  background: #fffdf7;
+  border: 1px solid #d7d9cc;
+  border-radius: 12px;
+  padding: 18px;
+  margin: 16px 0;
+}
+.guided button,
+.guided input,
+.guided select,
+.guided textarea {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #a6b4a8;
+  border-radius: 7px;
+  padding: 7px 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.guided button {
+  background: #e2ecdf;
+  cursor: pointer;
+  margin: 4px 4px 4px 0;
+}
+.guided button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.guided a {
+  color: #185742;
+}
+.guided label,
+.guided small {
+  display: block;
+}
+.guided input,
+.guided select,
+.guided textarea {
+  width: 100%;
+  background: white;
+  margin: 5px 0 12px;
+}
+.guided textarea {
+  min-height: 5em;
+}
+.guided .book-choice {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 16px;
+}
+.guided .reading-note {
+  border-top: 1px solid #ddd;
+  margin-top: 14px;
+  padding-top: 10px;
+}
+.guided .reading-note p {
+  white-space: pre-wrap;
+}
+.guided summary {
+  cursor: pointer;
+  font-weight: 600;
+}

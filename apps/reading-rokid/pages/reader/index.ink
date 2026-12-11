@@ -1,0 +1,147 @@
+<script def>
+{"navigationBarTitleText":"岛上精读","description":"打开已配对的书，逐段阅读并记录私人感想"}
+</script>
+<script setup>
+const base = "https://island.joyhouse.chat/api/guided";
+const deviceKey = "island-guided-device";
+export default {
+  data: { code:"", paired:false, title:"岛上精读", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false },
+  onLoad() {
+    this.active = true;
+    this.token = localStorage.getItem(deviceKey) || "";
+    this.setData({code:localStorage.getItem(deviceKey+"-code") || ""});
+    this.tick();
+    this.timer = setInterval(()=>this.tick(),4000);
+  },
+  onUnload() {
+    this.active=false;
+    clearInterval(this.timer);
+    this.recognition?.abort();
+    speechSynthesis.cancel();
+  },
+  async call(path, method="GET", body) {
+    const response = await fetch(base+path, {
+      method, headers:{ ...(body ? {"Content-Type":"application/json"} : {}), ...(this.token ? {Authorization:"Bearer "+this.token} : {}) },
+      ...(body ? {body:JSON.stringify(body)} : {})
+    });
+    const result = await response.json();
+    if(!response.ok) {
+      if([401,403,404].includes(response.status)) this.resetDevice();
+      throw new Error(result.error?.message || "连接失败，请重试");
+    }
+    return result;
+  },
+  resetDevice() {
+    this.token="";
+    this.current=null;
+    localStorage.removeItem(deviceKey);
+    localStorage.removeItem(deviceKey+"-code");
+    this.recognition?.abort();
+    this.recognition=null;
+    this.draftTarget=null;
+    this.setData({paired:false,recording:false,draft:"",code:"",guide:"",excerpt:"",source:"",question:"",title:"岛上精读"});
+  },
+  async refresh() {
+    if (!this.token) {
+      const pair = await this.call("/devices","POST",{});
+      if(!this.active)return;
+      this.token=pair.token;
+      localStorage.setItem(deviceKey,pair.token);
+      localStorage.setItem(deviceKey+"-code",pair.code);
+      this.setData({code:pair.code,status:""});
+      return;
+    }
+    const state=await this.call("/device");
+    if (!this.active || !state.paired) return;
+    const passage=state.passage;
+    this.current=state;
+
+    if(!this.data.paired)this.setData({status:"眼镜已连接"});
+    this.setData({paired:true, title:passage.title, source:(state.index+1)+"/"+state.count+" · PDF "+passage.page+" 页",
+      guide:passage.guide,question:passage.question,excerpt:state.excerpt || passage.text || "",code:""});
+  },
+  async tick() {
+    if(!this.active || this.running) return;
+    this.running=true;
+    try{await this.refresh();}
+    catch(e){if(this.active)this.setData({status:e.message});}
+    finally{this.running=false;}
+  },
+  async perform(action, status) {
+    if(this.running || !this.current)return;
+    this.running=true;
+    try{await action();await this.refresh();this.setData({status});}
+    catch(e){this.setData({status:e.message});}
+    finally{this.running=false;}
+  },
+  move(delta) {
+    if(!this.current || this.data.draft || this.recognition)return;
+    const state=this.current;
+    const next=delta<0 ? state.previous : state.next;
+    if(!next)return;
+    return this.perform(()=>this.call("/books/"+state.bookId+"/position","PUT",{passageId:next,version:state.version,revision:state.revision}),"已同步");
+  },
+  previous(){return this.move(-1);},
+  next(){return this.move(1);},
+  speak(){
+    if(!this.current || this.recognition)return;
+    const parts=[this.data.excerpt,this.data.guide,this.data.question].filter(Boolean);
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(parts.join("。")),"enqueue");
+  },
+  dictate(){
+    if(this.recognition){this.recognition.stop();return;}
+    if(!this.current || this.data.draft)return;
+    try {
+      speechSynthesis.cancel();
+      const state=this.current;
+      const recognition=new SpeechRecognition();
+      this.recognition=recognition;
+      recognition.lang="zh-CN";
+      recognition.interimResults=false;
+      this.draftTarget={bookId:state.bookId,version:state.version,passageId:state.passage.id,title:this.data.title,id:crypto.randomUUID()};
+      recognition.onresult=event=>{
+        if(!this.active || this.recognition!==recognition)return;
+        const result=event.results[event.resultIndex || 0];
+        if(result && result.isFinal!==false) this.setData({draft:result[0].transcript.slice(0,1000),status:"核对后保存到「"+this.draftTarget.title+"」"});
+      };
+      recognition.onerror=e=>{this.setData({status:e.message || "语音识别失败，可重试",recording:false});this.recognition=null;};
+      recognition.onend=()=>{this.recognition=null;this.setData({recording:false});};
+      this.setData({recording:true,status:"正在听，再点一次结束"});
+      recognition.start();
+    } catch(e){this.recognition=null;this.setData({recording:false,status:e.message});}
+  },
+  discard(){this.draftTarget=null;this.setData({draft:"",status:"已取消"});},
+  save(){
+    const target=this.draftTarget;
+    if(!target || !this.data.draft)return;
+    return this.perform(async()=>{
+      await this.call("/books/"+target.bookId+"/notes","POST",{id:target.id,passageId:target.passageId,version:target.version,text:this.data.draft});
+      this.setData({draft:""});this.draftTarget=null;
+    },"已保存私人笔记");
+  }
+};
+</script>
+<page>
+  <view class="reader">
+    <text class="meta">{{source}}</text>
+    <text class="title">{{title}}</text>
+    <view ink:if="{{!paired}}"><text class="code">{{code}}</text><text>在手机上打开精读，选择「连接 Rokid 眼镜」。</text></view>
+    <view ink:if="{{draft}}"><text class="line">核对私人笔记</text><text class="line">{{draft}}</text><button bindtap="save">确认保存</button><button bindtap="discard">取消</button></view>
+    <view ink:if="{{paired && !draft}}">
+      <text ink:if="{{excerpt}}" class="line">{{excerpt}}</text>
+      <text class="line">{{guide}}</text><text class="line">{{question}}</text>
+      <view class="controls"><button bindtap="previous">上一段</button><button bindtap="speak">朗读</button><button bindtap="next">下一段</button></view>
+      <button bindtap="dictate">{{recording ? "结束口述" : "口述感想"}}</button>
+    </view>
+    <text class="line">{{status}}</text>
+  </view>
+</page>
+<style>
+.reader {padding:12px;color:#00ff76;background:#000000;}
+.title,.code,.line,.meta {display:block;margin-bottom:8px;}
+.title,.code {font-size:28px;font-weight:bold;}
+.line {font-size:20px;}
+.controls {display:flex;flex-direction:row;}
+button {font-size:18px;border:1px solid #00ff76;color:#00ff76;background:#000000;}
+</style>

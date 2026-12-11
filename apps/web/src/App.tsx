@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { subSceneIds } from "@island/contracts";
 import { pageTitles, paths } from "./routes";
+const GuidedReader = lazy(() => import("./reading/GuidedReader"));
 const AdultRoom = lazy(() => import("./adult/AdultRoom"));
 const HomeSession = lazy(() => import("./HomeSession"));
 const VisitSession = lazy(() => import("./VisitSession"));
@@ -95,7 +96,7 @@ export default function App() {
   return (
     <PageBoundary path={location.pathname}>
       {/* One chat panel for every mode: host or visitor, any scene. */}
-      {!location.pathname.startsWith("/learn") && path !== paths.wilderness && path !== paths.adult && <Suspense fallback={null}><GameChrome /></Suspense>}
+      {!location.pathname.startsWith("/learn") && path !== paths.wilderness && path !== paths.adult && path !== "/read-along" && <Suspense fallback={null}><GameChrome /></Suspense>}
       <Suspense
         fallback={
           <div className="scene-loading" role="status">
@@ -106,6 +107,7 @@ export default function App() {
       >
         <Routes>
           <Route path="/" element={<Navigate to={paths.island} replace />} />
+          <Route path="/read-along" element={<GuidedReader />} />
           <Route path={paths.adult} element={<AdultRoom key={location.key} />} />
           <Route element={<LearningLayout />}>
             <Route path="/learn/programs" element={<TrainingCenter />} />

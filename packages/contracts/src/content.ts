@@ -37,6 +37,17 @@ export const bookChapterSchema = z
     media: z.array(chapterMediaSchema).max(8).optional(),
   })
   .strict();
+export const readingPassageSchema = z.object({
+  id: slug,
+  title: z.string().trim().min(1).max(80),
+  source: z.string().trim().min(1).max(160),
+  page: z.number().int().positive().max(20000),
+  text: z.string().trim().max(600).optional(),
+  guide: z.string().trim().min(1).max(360),
+  question: z.string().trim().min(1).max(200),
+}).strict();
+export type ReadingPassage = z.infer<typeof readingPassageSchema>;
+
 export const bookSchema = z
   .object({
     id: slug,
@@ -47,6 +58,9 @@ export const bookSchema = z
      *  may then be omitted entirely. */
     pdf: z.string().uuid().optional(),
     sharedOnShelf: z.boolean().optional(),
+    passages: z.array(readingPassageSchema).max(1200).refine(
+      rows => new Set(rows.map(row => row.id)).size === rows.length, "精读段落编号重复",
+    ).optional(),
     chapters: z.array(bookChapterSchema).max(200).default([]),
   })
   .strict()

@@ -1,8 +1,12 @@
-import { defineConfig } from "vite";
+import { defineConfig, searchForWorkspaceRoot } from "vite";
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
+const pdfWorkers = dirname(createRequire(import.meta.url).resolve("pdfjs-dist/legacy/build/pdf.worker.min.mjs"));
 import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: {
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), pdfWorkers] },
     port: 5178,
     strictPort: true,
     proxy: { "/api": { target: "http://127.0.0.1:3001", ws: true } },
