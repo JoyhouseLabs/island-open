@@ -1,7 +1,8 @@
 import { mountStyle, useMountRig } from "../player/birdMount";
 import { RidingAvatar } from "../player/RidingAvatar";
 import { topInputLayer, useInputLayer } from "../navigation/inputLayers";
-import { menus } from "../navigation/store";
+import { menus, useSceneActivities } from "../navigation/store";
+import { LocateFixed, NotebookPen, Tent } from "lucide-react";
 import {
   useEffect,
   useCallback,
@@ -404,6 +405,36 @@ export default function Wilderness({
     x: center.x + (i % 7) - 3,
     z: center.z + Math.floor(i / 7) - 3,
   }));
+  const discoveries = journal.state.discoveries.length;
+  // The dock's own entries here. A narrow screen has room for one of the map
+  // and the journal at a time.
+  useSceneActivities([
+    {
+      id: "minimap",
+      label: "小地图",
+      icon: LocateFixed,
+      on: showMap,
+      run: () => {
+        setShowMap((v) => !v);
+        if (window.innerWidth < 700) setShowJournal(false);
+      },
+    },
+    {
+      id: "journal",
+      label: "探索手记",
+      icon: NotebookPen,
+      on: showJournal,
+      // Nothing to notice until the first discovery.
+      badge: discoveries || undefined,
+      hint: discoveries ? `${discoveries} 处发现` : undefined,
+      run: () => {
+        setShowJournal((v) => !v);
+        setSelected(null);
+        if (window.innerWidth < 700) setShowMap(false);
+      },
+    },
+    { id: "camp", label: "回到营地", icon: Tent, run: returnCamp },
+  ]);
   return (
     <main
       className="wild-page"
@@ -529,16 +560,6 @@ export default function Wilderness({
           保存进度
         </button>
       </footer>
-      <nav className="toolbar activity-toolbar wild-activities" aria-label="探索活动">
-        <button aria-expanded={showMap} onClick={() => { setShowMap((v) => !v); if (window.innerWidth < 700) setShowJournal(false); }}>地图</button>
-        <button
-          onClick={() => { setShowJournal((v) => !v); setSelected(null); if (window.innerWidth < 700) setShowMap(false); }}
-          aria-expanded={showJournal}
-        >
-          探索手记 · {journal.state.discoveries.length} 处发现
-        </button>
-        <button onClick={returnCamp}>回到营地</button>
-      </nav>
       <section className="wild-discovery" aria-label="探索发现">
         {nearby
           .filter((e) => Math.hypot(e.x - p.x, e.z - p.z) <= 26)

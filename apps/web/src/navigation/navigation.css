@@ -47,6 +47,25 @@
   background: #8e5b28;
   content: "";
 }
+/* A count worth noticing sits where that marker does, in its colour. */
+.game-nav .has-badge {
+  position: relative;
+}
+.game-nav-badge {
+  position: absolute;
+  top: 1px;
+  right: 4px;
+  min-width: 13px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: #8e5b28;
+  color: #fffdf3;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .island-guide {
   margin: 16px 0 20px;
 }
@@ -290,13 +309,27 @@
   gap: 8px;
   align-items: center;
 }
-/* Scene activity stays above the same five-entry dock. Editor drafts remain mounted. */
+/* What a scene keeps at its bottom sits above the dock. Editor drafts remain mounted. */
 .has-game-nav .bottom-dock {
   bottom: 0;
 }
-.has-game-nav .room-bottom,
-.has-game-nav .wild-activities {
+.has-game-nav .room-bottom {
   bottom: 94px;
+}
+/* The dock is 70px tall and sits on max(14px, the safe area): these keep
+   ten pixels above it, on a screen with a home bar or without one. */
+.has-game-nav .bottom-center,
+.has-game-nav .wild-pad,
+.has-game-nav .visit-toolbar {
+  bottom: calc(80px + max(14px, env(safe-area-inset-bottom)));
+}
+/* Above a visit's planting tools, in turn: the greeting to whoever is near,
+   then the note that answers a planted thing. */
+.has-game-nav main:has(> .visit-toolbar) > .talk-prompt {
+  bottom: calc(140px + max(14px, env(safe-area-inset-bottom)));
+}
+.has-game-nav .visit-note {
+  bottom: calc(183px + max(14px, env(safe-area-inset-bottom)));
 }
 .has-game-nav .starlight-ui {
   bottom: 170px;
@@ -319,6 +352,15 @@
 .has-game-nav .footnote {
   display: none;
 }
+@media (max-width: 699px) {
+  /* Their buttons grow to a touch target, and so does the stack above them. */
+  .has-game-nav main:has(> .visit-toolbar) > .talk-prompt {
+    bottom: calc(152px + max(14px, env(safe-area-inset-bottom)));
+  }
+  .has-game-nav .visit-note {
+    bottom: calc(195px + max(14px, env(safe-area-inset-bottom)));
+  }
+}
 @media (max-width: 600px) {
   .game-nav {
     width: calc(100% - 24px);
@@ -334,8 +376,7 @@
     font-size: 12px;
     min-height: 54px;
   }
-  .game-nav .library-entry {
-    padding-inline: 0;
+  .game-nav button span {
     white-space: nowrap;
   }
   .game-menu-shade {
@@ -357,24 +398,34 @@
   .has-game-nav .room-bottom {
     bottom: 85px;
   }
+  /* The dock is 66px tall here and sits on max(8px, the safe area). */
+  .has-game-nav .bottom-center,
+  .has-game-nav .wild-pad,
+  .has-game-nav .visit-toolbar {
+    bottom: calc(76px + max(8px, env(safe-area-inset-bottom)));
+  }
+  .has-game-nav main:has(> .visit-toolbar) > .talk-prompt {
+    bottom: calc(148px + max(8px, env(safe-area-inset-bottom)));
+  }
+  /* The greeting may take two lines on the narrowest screens. */
+  .has-game-nav .visit-note {
+    bottom: calc(210px + max(8px, env(safe-area-inset-bottom)));
+  }
   .has-game-nav .starlight-ui {
     bottom: 158px;
   }
 }
+@media (max-width: 360px) {
+  /* Six entries on the narrowest screens: four-character names need the room. */
+  .game-nav:has(> :nth-child(6)) button span {
+    font-size: 11px;
+  }
+}
 
-.has-game-nav .bottom-center {
-  bottom: 94px;
-}
-.has-game-nav .wild-pad {
-  bottom: 170px;
-}
 .game-menu-open .starlight-ui {
   pointer-events: none;
 }
 
-.has-game-nav .star-launch {
-  bottom: 175px;
-}
 .has-game-nav .star-panel {
   bottom: 100px;
   max-height: calc(100dvh - 150px);

@@ -88,6 +88,7 @@ pnpm build
 4. `apps/web/src/sceneConfig.ts`：界面的名称与提示；`apps/web/src/scenes/<场景>Scene.tsx`：场景组件，并在 `scenes/index.tsx` 登记。
 5. `packages/world-core/src/index.ts` 的 `landmarks`：主岛上的地标，`labelled` 写明名字要不要浮在岛上。
 6. 只在这个场景里有的行为，目前写在 `apps/web/src/SceneExperience.tsx` 按场景名的分支里；加新分支时尽量把逻辑放进场景自己的文件。
+7. 这个场景能做的事要登记到底栏：在场景代码里调用 `useSceneActivities([...])`（`apps/web/src/navigation/store.ts`），每项写名称、图标和做什么；开关型的写 `on`，暂时做不了的写 `disabled` 和原因。底栏先画这些，再接地图、背包、更多；建造和伙伴只在主岛留在底栏，别的场景由「更多」收着，不用单独登记。不要再给场景另画一条活动栏。房间的登记在 `apps/web/src/SceneExperience.tsx`，外围探索在 `apps/web/src/wilderness/Wilderness.tsx`；加完跑 `e2e/scene-menu.spec.ts`。
 
 ### 加一种点击或其他互动
 

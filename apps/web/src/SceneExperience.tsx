@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { menus, useSceneActions } from "./navigation/store";
+import { menus, useSceneActions, useSceneActivities, type SceneActivity } from "./navigation/store";
 import { toggleDressing } from "./player/PlayerPanel";
 import type { BlueprintId } from "@island/contracts";
 import { StarlightControls, useStarlightActivity } from "./starlight/StarlightPlay";
@@ -23,12 +23,15 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router";
 import {
   ArrowLeft,
+  ArrowUpRight,
   BookOpen,
   Lightbulb,
   NotebookPen,
   Compass,
+  Flower2,
   Footprints,
   Glasses,
+  Paintbrush,
   Sprout,
   Undo2,
   Sun,
@@ -264,13 +267,49 @@ export default function SceneExperience({
       environment: { ...w.environment, weather },
     }));
   };
+  const buildReason = editReason || (starlight.activeTrial ? "请先结束试炼，再自由布置" : starlight.preview ? "请先完成或取消当前预览" : "");
+  const blocked = starlight.busy || starlight.pending ? "正在确认观星角操作，请稍等；未确认时请先回观星角重试" : starlight.state.trial?.phase === "active" ? "正在暂停试炼，请稍等；失败时关闭背包重试" : "";
+  // What the dock offers here, ahead of its shared entries. While decorating
+  // the palette above the dock holds the tools, and it offers none of these.
+  const activities: SceneActivity[] = [];
+  if (!editing) {
+    if (scene === "library")
+      activities.push({ id: "library", label: "书屋活动", icon: BookOpen, panel: "library" });
+    if (scene === "dinosaur") {
+      activities.push(
+        { id: "guide", label: "公园导览", icon: Compass, run: () => setGuideRequest((n) => n + 1) },
+        { id: "explore", label: "探索外围", icon: ArrowUpRight, run: () => void exit(paths.wilderness) },
+      );
+    }
+    // Planting opens the same palette, with the flower tool picked.
+    const gardening = scene === "garden" || scene === "nursery";
+    activities.push({
+      id: "decorate",
+      label: gardening ? "种植" : "布置",
+      icon: gardening ? Flower2 : Paintbrush,
+      run: () => startEditing(gardening),
+      disabled: !!buildReason || !!blocked,
+      reason: buildReason || blocked,
+    });
+    if (scene !== "library" && scene !== "dinosaur")
+      activities.push({
+        id: "walk",
+        label: "逛一逛",
+        icon: Footprints,
+        run: () => {
+          setTool("explore");
+          setWalking(true);
+        },
+      });
+  }
+  useSceneActivities(activities);
   useSceneActions({
     loading: leaving || (!room.ready && !room.loadError),
     travel: exit, build: startEditing,
     libraryPanelRef: scene === "library" && !editing ? setLibraryPanel : undefined,
     workshop: scene === "library" && room.ready ? () => setWorkshop(true) : undefined,
-    buildReason: editReason || (starlight.activeTrial ? "请先结束试炼，再自由布置" : starlight.preview ? "请先完成或取消当前预览" : ""),
-    blocked: starlight.busy || starlight.pending ? "正在确认观星角操作，请稍等；未确认时请先回观星角重试" : starlight.state.trial?.phase === "active" ? "正在暂停试炼，请稍等；失败时关闭背包重试" : "",
+    buildReason,
+    blocked,
     playUseReason: starlight.activeTrial ? "请先结束试炼，再使用物品" : editing ? "请先完成自由布置" : starlight.preview ? "请先完成或取消当前预览" : "",
     settings: () => setPanel("time"), save: () => setPanel("save"), sound: () => audio.masterButton(), dress: () => toggleDressing(true),
     beforeOpen: () => { setPanel(null); toggleDressing(false); if (starlight.state.trial?.phase === "active" && !starlight.busy && !starlight.pending) void starlight.act({ op: "trial.pause" }); },
@@ -563,18 +602,10 @@ export default function SceneExperience({
                       : config.hints.bench}
         </div>
         <SceneMenu
-          scene={scene}
           short={config.short}
           editing={editing}
           reason={editReason}
-          onEdit={startEditing}
           onDone={finishEditing}
-          onWalk={() => {
-            setTool("explore");
-            setWalking(true);
-          }}
-          onGuide={() => setGuideRequest((n) => n + 1)}
-          onExplore={() => void exit(paths.wilderness)}
         >
           <fieldset className="scene-tools" disabled={!!editReason}>
             <nav className="toolbar" aria-label="场景编辑工具">
