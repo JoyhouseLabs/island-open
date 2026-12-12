@@ -106,19 +106,12 @@
   letter-spacing: 0.06em;
   font-size: 0.83rem;
 }
-.reader-top,
 .reading-progress,
 .pair-form {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-.reader-top > button {
-  background: transparent;
-  border-color: transparent;
-  padding-left: 0;
-  color: var(--ink);
 }
 .reading-progress {
   margin: 12px 0;
@@ -251,10 +244,39 @@
 .source-study { width: 100%; margin-top: 12px; }
 
 .reading-workspace { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-.guided .reader-top { flex-wrap: wrap; gap: 4px; }
-.guided .reader-top > :first-child { margin-right: auto; }
-.guided .reader-top > button { margin-block: 0; font-size: .91rem; }
-.guided .reader-device-trigger { display: inline-flex; align-items: center; gap: 5px; }
+.guided:has(.reading-workspace) { padding-top: 0; }
+.guided .reader-top {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 52px;
+  background: #f4f1e8;
+  border-bottom: 1px solid #d7d9cc;
+}
+.guided .reader-top h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.15rem;
+}
+.guided .reader-top > button {
+  flex: 0 0 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+}
+.guided:has(.reader-top) { scroll-padding-top: 60px; }
 .reader-mic {
   position: fixed;
   z-index: 3;

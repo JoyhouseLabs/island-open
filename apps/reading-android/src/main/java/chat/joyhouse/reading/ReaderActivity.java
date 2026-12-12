@@ -17,6 +17,7 @@ import android.util.TypedValue;
 /** First-party web reader with Android's document picker. Voice capture requires a separate native confirmation. */
 public final class ReaderActivity extends Activity {
     private WebView reader;
+    private LinearLayout bar;
     private ValueCallback<Uri[]> pendingFile;
     private String origin;
     private static final String DEFAULT_ORIGIN = "https://island.joyhouse.chat";
@@ -31,7 +32,7 @@ public final class ReaderActivity extends Activity {
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
-        LinearLayout bar = new LinearLayout(this);
+        bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(20), 0, dp(8), 0);
         bar.setBackgroundColor(0xfff8f7f0);
@@ -51,11 +52,17 @@ public final class ReaderActivity extends Activity {
         bar.addView(settings);
         layout.addView(bar);
         reader = new WebView(this);
-        reader.getSettings().setUserAgentString(reader.getSettings().getUserAgentString()+" IslandReadingAndroid/4");
+        reader.getSettings().setUserAgentString(reader.getSettings().getUserAgentString()+" IslandReadingAndroid/5");
         reader.getSettings().setJavaScriptEnabled(true);
         reader.getSettings().setDomStorageEnabled(true);
         reader.getSettings().setAllowFileAccess(false);
         reader.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                bar.setVisibility(android.view.View.VISIBLE);
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                syncNavigation(view);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri uri = req.getUrl();
                 if ("island-reading".equals(uri.getScheme())) {
@@ -76,6 +83,9 @@ public final class ReaderActivity extends Activity {
             }
         });
         reader.setWebChromeClient(new WebChromeClient() {
+            @Override public void onReceivedTitle(WebView view, String title) {
+                syncNavigation(view);
+            }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (!ReadingFlow.isReader(origin, view.getUrl())) return false;
                 if (pendingFile != null) pendingFile.onReceiveValue(null);
@@ -90,6 +100,17 @@ public final class ReaderActivity extends Activity {
         setContentView(layout);
         reader.loadUrl(origin + "/read-along");
     }
+    // The shelf, older web readers and external sign-in pages keep the native controls.
+    private void syncNavigation(WebView view) {
+        if (!ReadingFlow.isReader(origin, view.getUrl())) {
+            bar.setVisibility(android.view.View.VISIBLE);
+            return;
+        }
+        view.evaluateJavascript("!!document.querySelector('nav.reader-top .reader-device-trigger')",
+            result -> bar.setVisibility("true".equals(result) && ReadingFlow.isReader(origin, view.getUrl())
+                ? android.view.View.GONE : android.view.View.VISIBLE));
+    }
+
     private int dp(int value) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
     }

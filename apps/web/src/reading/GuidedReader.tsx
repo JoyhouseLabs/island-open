@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, NotebookPen } from "lucide-react";
 import { readingPageRange } from "@island/contracts";
 import type { AuthConfig, Book, ReadingPassage, User } from "@island/contracts";
 import { api, RequestError } from "../api";
@@ -107,10 +108,10 @@ export default function GuidedReader() {
   }
   return (
     <main className="guided">
-      <header>
+      {!selected && <header>
         <a href="/books">林间书屋</a>
         <span>岛上精读</span>
-      </header>
+      </header>}
       {error && (
         <p role="alert">
           {error} <button onClick={() => void load()}>重试</button>
@@ -312,6 +313,12 @@ function Reader({
       working(false);
     }
   }
+  useEffect(() => {
+    if (!state?.title) return;
+    const originalTitle = document.title;
+    document.title = state.title + " · 岛上精读";
+    return () => { document.title = originalTitle; };
+  }, [state?.title]);
   if (!state)
     return (
       <section>
@@ -395,32 +402,28 @@ function Reader({
       ))}
     </>
   );
-  if (review)
-    return (
-      <article ref={top}>
-        <button onClick={back}>‹ 精读书架</button>
-        <section>
-          <small className="guided-eyebrow">读后回顾</small>
-          <h1>{state.title}</h1>
-          <h2>本书笔记 · {state.notes.length} 条</h2>
-          {bookNotes}
-          <button onClick={() => setReview(false)}>继续阅读当前段</button>
-        </section>
-      </article>
-    );
   return (
     <article ref={top} className="reading-workspace">
-      <div className="reader-top">
-        <button onClick={back}>‹ 精读书架</button>
+      <nav aria-label="本书导航" className="reader-top">
         <button
+          aria-label={review ? "继续阅读当前段" : "返回精读书架"}
+          title={review ? "继续阅读当前段" : "返回精读书架"}
+          onClick={review ? () => setReview(false) : back}
+        >
+          <ChevronLeft aria-hidden="true" />
+        </button>
+        <h1 title={state.title}>{state.title}</h1>
+        {!review && <button
+          aria-label={`本书笔记（${state.notes.length}）`}
+          title="本书笔记"
           onClick={() => {
             jumpTo(undefined);
             setReview(true);
             top.current?.scrollIntoView();
           }}
         >
-          本书笔记（{state.notes.length}）
-        </button>
+          <NotebookPen size={21} aria-hidden="true" />
+        </button>}
         <ReadingDevices
           feedback={noticeArea}
           paired={count}
@@ -453,8 +456,12 @@ function Reader({
             )
           }
         />
-      </div>
-      <h1>{state.title}</h1>
+      </nav>
+      {review ? <section>
+        <h2>本书笔记 · {state.notes.length} 条</h2>
+        {bookNotes}
+      </section> : <>
+
       {state.readerPdf && <HostedSource key={state.readerPdf}
         url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
         activePassage={passage.id} paired={count > 0} share={shareExcerpt}
@@ -580,7 +587,7 @@ function Reader({
             </div>
           ))}
       </section>
-
+      </>}
     </article>
   );
 }

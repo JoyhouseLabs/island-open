@@ -84,15 +84,15 @@ export function ReadingDevices({
   };
   return (
     <>
-      {!nativeSettings && (
+      {native?.[1] !== "4" && (
         <button
           className="reader-device-trigger"
           onClick={() => setPanel("devices")}
           aria-label="眼镜与连接设置"
+          title="眼镜与连接设置"
           aria-haspopup="dialog"
         >
           <Glasses size={19} aria-hidden="true" />
-          设备
         </button>
       )}
       <div className="reader-mic">
