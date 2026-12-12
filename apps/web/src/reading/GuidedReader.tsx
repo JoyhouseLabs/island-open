@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readingDirectory, readingPageRange } from "@island/contracts";
+import { readingPageRange } from "@island/contracts";
 import type { AuthConfig, Book, ReadingPassage, User } from "@island/contracts";
 import { api, RequestError } from "../api";
 import EmailLoginForm from "../auth/EmailLoginForm";
 import LocalSource from "./LocalSource";
 import { ReadingDevices, type ReadingVoice } from "./ReadingDevices";
 import { persistDrafts, readDrafts, type ReadingDrafts } from "./readingDrafts";
+import { PassageDirectory } from "./PassageDirectory";
 import "./guided.css";
 
 type ShelfBook = Pick<Book, "id" | "title" | "author"> & { count: number };
@@ -408,28 +409,7 @@ function Reader({
           aria-label="段落位置"
         />
       </div>
-      <label>
-        目录
-        <select
-          disabled={busy}
-          value={passage.id}
-          onChange={(e) => void move(e.target.value)}
-        >
-          {readingDirectory(state.passages).map((group) => (
-            <optgroup label={group.name} key={group.entries[0]!.passage.id}>
-              {group.entries.map(({ passage: p, number }) => (
-                <option value={p.id} key={p.id}>
-                  {number}.{" "}
-                  {p.source.includes(" · ")
-                    ? p.source.slice(p.source.indexOf(" · ") + 3) + " · "
-                    : ""}
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+      <PassageDirectory passages={state.passages} current={passage} busy={busy} onChoose={move} />
       {noticeArea}
       <section className="reading-card">
         <small className="guided-eyebrow">
