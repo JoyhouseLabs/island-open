@@ -109,7 +109,10 @@ test("explanation screens and questions stay on the same PDF page",()=>{
   const {api,calls}=screen();
   const long="判断需要结合证据。".repeat(15);
   const parts=api.splitText(long);
-  assert.equal(parts.join(""),long);assert.ok(parts.every(p=>Array.from(p).length<=42));
+  assert.equal(parts.join(""),long);
+  assert.equal(parts.length,2);
+  assert.ok(parts.every(p=>Array.from(p).length<=80));
+  assert.deepEqual(Array.from(api.splitText("读".repeat(81))),["读".repeat(80),"读"]);
   api.screens=parts.map(text=>({label:"解释",text}));
   api.questionStart=api.screens.length;api.screens.push({label:"问题",text:"你的理由是什么？"});
   api.explainScreen();api.nextScreen();assert.equal(api.screenIndex,1);

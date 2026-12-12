@@ -163,9 +163,10 @@ export default {
     const chars=Array.from((value || "本页暂时没有解释。").trim().replace(/\s+/g," "));
     const parts=[];
     while(chars.length){
-      let end=Math.min(42,chars.length);
+      // Four lines of about 20 full-width characters on the glasses.
+      let end=Math.min(80,chars.length);
       if(end<chars.length){
-        for(let i=end-1;i>=20;i--)if("。？！；，、 ".includes(chars[i])){end=i+1;break;}
+        for(let i=end-1;i>=60;i--)if("。？！；，、 ".includes(chars[i])){end=i+1;break;}
       }
       parts.push(chars.splice(0,end).join("").trim());
     }
@@ -349,25 +350,29 @@ export default {
 };
 </script>
 <page>
-  <view class="reader">
+  <view class="reader {{paired ? 'reading' : ''}}">
     <view ink:if="{{!paired}}"><text class="line">{{status}}</text><text class="title">小墨书童</text><text class="code">{{code}}</text><text>手机打开本书，在连接设置里输入八位码。</text></view>
     <view ink:if="{{paired}}">
       <view class="controls">
         <button ink:for="{{buttons}}" ink:key="id" class="action {{item.chosen ? 'chosen' : ''}}" data-action="{{item.id}}" bindtap="tapAction">{{item.chosen ? '› ' : ''}}{{item.label}}</button>
       </view>
-      <text class="meta">{{source}} · {{screenLabel}}</text>
-      <text class="line">{{screenText}}</text>
-      <text class="meta">{{status}}</text>
-      <text ink:if="{{voiceStatus && !directPhase}}" class="line">{{voiceStatus === "requested" ? (voiceTransport === "glasses" ? "等待眼镜连接" : "等待手机确认") : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>
+      <text class="location">{{source}} · {{screenLabel}}</text>
+      <text class="body">{{screenText}}</text>
+      <text ink:if="{{status && status !== '眼镜已连接'}}" class="notice">{{status}}</text>
+      <text ink:if="{{voiceStatus && !directPhase}}" class="notice">{{voiceStatus === "requested" ? (voiceTransport === "glasses" ? "等待眼镜连接" : "等待手机确认") : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>
     </view>
   </view>
 </page>
 <style>
 .reader {padding:12px;color:#00ff76;background:#000000;}
-.title,.code,.line,.meta {display:block;margin-bottom:8px;}
+.reading {padding:3px 10px;}
+.location,.body,.notice {display:block;}
+.location,.notice {font-size:16px;}
+.body {font-size:20px;}
+.title,.code,.line {display:block;margin-bottom:8px;}
 .title,.code {font-size:28px;font-weight:bold;}
 .line {font-size:20px;}
 .controls {display:flex;flex-direction:row;}
-.action {font-size:18px;padding:3px 6px;margin-right:4px;border:1px solid #00ff76;color:#00ff76;background-color:#000000;}
+.action {font-size:18px;padding:2px 6px;margin-right:4px;border:1px solid #00ff76;color:#00ff76;background-color:#000000;}
 .chosen {border:2px solid #00ff76;color:#000000;background-color:#00ff76;}
 </style>
