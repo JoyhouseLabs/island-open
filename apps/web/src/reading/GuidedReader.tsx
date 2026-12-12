@@ -348,6 +348,10 @@ function Reader({
       top.current?.scrollIntoView({ block: "start" });
     }
   };
+  const shareExcerpt = (text: string) => perform(
+    () => api(path + "/excerpt", send("PUT", { ...target, text })),
+    "摘选已发送，已配对的眼镜可在十分钟内读取。",
+  );
   const count = state.pairedDevices ?? 0;
   const noticeArea = (
     <div className="reading-feedback" aria-live="polite">
@@ -405,6 +409,7 @@ function Reader({
       <h1>{state.title}</h1>
       {state.readerPdf && <HostedSource key={state.readerPdf}
         url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
+        activePassage={passage.id} paired={count > 0} share={shareExcerpt}
         passages={state.passages} jump={jump} busy={busy} study={id => void move(id, true)} />}
       <button
         className="reading-setup"
@@ -471,17 +476,7 @@ function Reader({
           )}
         </div>
       </section>
-      <LocalSource
-        passage={passage}
-        busy={busy}
-        paired={count > 0}
-        share={(text) =>
-          perform(
-            () => api(path + "/excerpt", send("PUT", { ...target, text })),
-            "摘选已发送，已配对的眼镜可在十分钟内读取。",
-          )
-        }
-      />
+      {!state.readerPdf && <LocalSource passage={passage} busy={busy} paired={count > 0} share={shareExcerpt} />}
       <section>
         <h2>私人笔记</h2>
         <label>

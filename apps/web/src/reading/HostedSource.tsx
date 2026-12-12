@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReadingPassage } from "@island/contracts";
+import PdfExcerpt from "./PdfExcerpt";
 import { loadPdf, PdfPage } from "./PdfPages";
 
 type Props = {
@@ -8,10 +9,13 @@ type Props = {
   jump?: { page: number };
   passages: ReadingPassage[];
   busy: boolean;
+  activePassage: string;
+  paired: boolean;
+  share: (text: string) => Promise<boolean>;
   study: (id: string) => void;
 };
 
-export default function HostedSource({ url, bookmark, jump, passages, busy, study }: Props) {
+export default function HostedSource({ url, bookmark, jump, passages, busy, study, activePassage, paired, share }: Props) {
   const [book, setBook] = useState<Awaited<ReturnType<typeof loadPdf>>>();
   const [page, setPage] = useState(() => {
     try {
@@ -72,6 +76,12 @@ export default function HostedSource({ url, bookmark, jump, passages, busy, stud
         <button disabled={page >= total} onClick={() => setPage(page + 1)}>下一页</button>
       </nav>
       {stop && <button className="source-study" disabled={busy} onClick={() => study(stop.id)}>精读这一页 · {stop.title}</button>}
+      {book && paired && stop?.id === activePassage && (
+        <details key={activePassage + "/" + page}>
+          <summary>摘选本页文字给眼镜</summary>
+          <PdfExcerpt book={book} page={page} busy={busy} paired={paired} share={share} />
+        </details>
+      )}
     </>}
   </section>;
 }
