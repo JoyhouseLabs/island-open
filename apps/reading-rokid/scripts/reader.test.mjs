@@ -14,6 +14,7 @@ function screen() {
     SpeechRecognition: class {
       constructor() { recognizer = this; }
       start() {}
+      abort() { this.onend(); }
       stop() { this.onend(); }
     }
   });
@@ -77,4 +78,36 @@ test("a dictated draft can be sent to its paired phone without saving a note", a
   assert.equal(calls[0][2].passageId, "p1");
   assert.equal(calls[0][2].text, "我的练习");
   assert.equal(api.data.draft, "");
+});
+
+test("a fresh wakeup reviews the draft before an exact spoken transfer command", async () => {
+  const {api,calls}=screen();
+  const wake=()=>api.onVoiceWakeup({preventDefault() {}});
+  function result(text) {
+    api.recognition.onresult({results:[{0:{transcript:text},isFinal:true}]});
+    return api.recognition.onend();
+  }
+  wake();
+  const first=api.recognition;
+  wake();
+  assert.equal(api.recognition,first);
+  await result("我还没决定是否发到手机");
+  assert.equal(api.data.draft,"我还没决定是否发到手机");
+  wake(); await result("不要发到手机");
+  assert.equal(calls.length,0);
+  wake(); await result("发到手机。");
+  assert.equal(calls.length,1);
+  assert.match(calls[0][0],/dictations/);
+  assert.equal(calls[0][2].text,"我还没决定是否发到手机");
+});
+
+test("background and unpaired wakeups leave the host in control", () => {
+  const {api}=screen();
+  api.onHide();
+  const event={preventDefault(){assert.fail("unexpected interception");}};
+  api.onVoiceWakeup(event);
+  api.onShow();
+  api.current=null;
+  api.onVoiceWakeup(event);
+  assert.equal(api.data.recording,false);
 });
