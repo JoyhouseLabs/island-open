@@ -253,13 +253,14 @@ export function useGuideReading(
   page?: number,
   line?: string,
   question?: string,
+  bookId?: string,
 ) {
   const stream = useContext(IslandGuideContext)?.stream;
   useLayoutEffect(() => {
     if (!stream || !title) return;
-    stream.emit({ type: "reading.focused", title, page, line, question });
+    stream.emit({ type: "reading.focused", title, page, line, question, bookId });
     return () => stream.emit({ type: "reading.closed" });
-  }, [stream, title, page, line, question]);
+  }, [stream, title, page, line, question, bookId]);
 }
 
 export function IslandGuideControls() {

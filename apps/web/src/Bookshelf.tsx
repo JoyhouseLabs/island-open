@@ -212,7 +212,7 @@ export default function Bookshelf({
 
   const book = bookIndex === null ? null : (books[bookIndex] ?? null);
   const current = book?.chapters[chapter];
-  useGuideReading(book?.title ?? "书架", book ? chapter + 1 : undefined, current?.lines[lineIndex]);
+  useGuideReading(book?.title ?? "书架", book ? chapter + 1 : undefined, current?.lines[lineIndex], undefined, book?.id);
   const chapterId = current?.id ?? "";
   const lines = current?.lines ?? [];
 

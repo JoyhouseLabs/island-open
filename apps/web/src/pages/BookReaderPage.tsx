@@ -98,7 +98,7 @@ function SharedReader({ book }: { book: Book }) {
   const pageCount = book ? (book.pdf ? (pdf?.doc.numPages ?? 0) : book.chapters.length) : 0;
   const step = single ? 1 : 2;
   const leftPage = anchorPage - (anchorPage - 1) % step;
-  useGuideReading(book?.title, leftPage, book?.chapters[leftPage - 1]?.lines[0]);
+  useGuideReading(book?.title, leftPage, book?.chapters[leftPage - 1]?.lines[0], undefined, bookId);
   const rightPage = Math.min(pageCount, leftPage + step - 1);
 
   const chapterText = useCallback(

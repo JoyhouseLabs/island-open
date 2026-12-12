@@ -275,3 +275,45 @@ test("guide follows rooms every second, hides stale data, and recovers to the la
   assert.equal(api.data.canAsk,true);
   api.onHide();tick();assert.equal(attempts,3);
 });
+
+test("guide voice starts only on command, keeps the channel across pages, shows replies and releases on hide",async()=>{
+  let backend, phase="idle", notify;
+  const session={addEventListener:(_event,fn)=>{notify=fn;},removeEventListener(){},getState:()=>({lifecycle:phase}),
+    async start(){const r=await backend.createSession({});await backend.startAgent({sessionId:r.id});phase="running";},
+    async stop(){phase="stopped";notify();await backend.stopSession({sessionId:"guide-call"});}};
+  const {api,calls,finish}=screen(options=>{backend=options.backend;return session;});
+  api.call=async(path,method,body)=>{calls.push({path,method,body});return {id:"guide-call"};};
+  api.update({islandMode:true});
+  const snapshot={world:"home",revision:1,canAsk:true,voice:{enabled:true},observation:{title:"主岛",view:{area:"garden"}}};
+  api.showMap(snapshot);
+  assert.equal(calls.length,0);
+  api.onVoiceWakeup({preventDefault(){}});
+  await finish("开始对话。");
+  try{
+    assert.equal(api.data.directPhase,"active");
+    assert.equal(api.data.buttons[0].label,"结束通话");
+    const page={...snapshot,revision:2,voice:{enabled:true,id:"guide-call",synced:true,caption:{key:"one",text:"比较两种做法。"}},observation:{title:"书屋",view:{hint:"正在读书"}}};
+    api.showMap(page);
+    assert.equal(api.data.screenText,"比较两种做法。");
+    api.showMap({...page,revision:3,voice:{...page.voice,synced:false}});
+    assert.equal(api.data.screenText,"正在读书");
+    assert.deepEqual(calls.map(x=>x.path),["/island/voice/glasses","/island/voice/guide-call/glasses-start"]);
+  }finally{ api.onHide(); }
+  assert.equal(calls.at(-1).method,"DELETE");
+  assert.equal(calls.at(-1).path,"/island/voice/guide-call");
+});
+
+test("a one-shot spoken question reads its answer aloud without opening a continuous call",async()=>{
+  const spoken=[];
+  const {api,finish}=screen(null,{SpeechSynthesisUtterance:class{constructor(t){spoken.push(t);}}});
+  api.update({islandMode:true});
+  api.showMap({world:"home",revision:1,canAsk:true,observation:{title:"实验室",view:{hint:"观察"}}});
+  api.call=async(path,_,body)=>{
+    assert.equal(path,"/island/question");assert.equal(body.question,"我在哪里？");
+    return {world:"home",revision:1,answer:"你在实验室。"};
+  };
+  api.onVoiceWakeup({preventDefault(){}});
+  await finish("问小墨，我在哪里？");
+  assert.equal(api.data.screenText,"你在实验室。");
+  assert.deepEqual(spoken,["你在实验室。"]);
+});

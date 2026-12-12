@@ -386,6 +386,7 @@ function Reader({
     active?.page,
     undefined,
     active?.question,
+    bookId,
   );
   if (!state)
     return (
@@ -555,7 +556,7 @@ function Reader({
         {bookNotes}
       </section> : <>
 
-      {state.readerPdf && <HostedSource title={state.title} key={state.readerPdf}
+      {state.readerPdf && <HostedSource bookId={bookId} title={state.title} key={state.readerPdf}
         url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
         sharedPage={state.pdfPage ?? null} startPage={passage.page}
         syncPage={page => perform(() => api(path + "/position", send("PUT", { page, version: state.version, revision: state.revision })))}

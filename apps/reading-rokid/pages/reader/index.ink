@@ -10,8 +10,12 @@ const deviceKey = "island-guided-device";
 function readerActions(state) {
   if (!state.paired) return [["switchGuide",state.islandMode ? "回到读书" : "岛上向导"]];
   if (state.islandMode) {
-    const actions=[["mapOverview","岛上视野"]];
+    if(state.directPhase)return [["conversation","结束通话"],["mapOverview","岛上视野"]];
+    if(state.recording)return [["finishListening","结束聆听"]];
+    const actions=[];
+    if(state.glassesEnabled)actions.push(["conversation","开始对话"]);
     if (state.canAsk && !state.recording) actions.push(["mapAsk","问小墨"]);
+    actions.push(["mapOverview","岛上视野"]);
     if (state.mapAnswer || state.mapPages) actions.push(["nextScreen","下一屏"],["previousScreen","上一屏"]);
     actions.push(["switchGuide","回到读书"]);
     return actions;
@@ -86,7 +90,7 @@ export default {
     const key=islandMode ? deviceKey+"-map" : deviceKey;
     this.current=null;this.cardKey="";this.screens=[];this.lastArea=null;this.retryAt=0;this.failures=0;
     this.token=localStorage.getItem(key) || "";
-    this.update({islandMode,paired:false,more:false,isCard:false,mapAnswer:false,mapPages:false,canAsk:false,
+    this.lastCaption="";this.update({islandMode,glassesEnabled:false,paired:false,more:false,isCard:false,mapAnswer:false,mapPages:false,canAsk:false,
       status:this.token ? "正在检查配对…" : "正在获取配对码…",source:"",screenText:"",screenLabel:"",code:""});
   },
   async switchGuide(){
@@ -115,21 +119,34 @@ export default {
     const previous=this.current;
     this.current=s;
     const changed=!previous || s.world!==previous.world || s.revision!==previous.revision || !!s.view!==!!previous.view;
-    this.update({paired:true,code:"",canAsk:!!s.view && s.canAsk,source:s.location || "岛上向导"});
+    const voice=snapshot.voice;
+    const talking=this.direct?.guide && this.data.directPhase==="active";
+    if(talking && this.direct.id!==voice?.id && Date.now()>this.direct.started+3000)void this.endDirect();
+    const label=this.data.directPhase==="connecting" ? "连接中" : talking ? (voice?.synced ? "通话中" : "同步中") : "";
+    this.update({paired:true,code:"",glassesEnabled:!!s.view && !!voice?.enabled,canAsk:!!s.view && s.canAsk,
+      source:(label ? label+" · " : "")+(s.location || "岛上向导")});
     if(!s.view){
       this.lastArea=null;this.screens=[];
-      this.update({status:"",mapAnswer:false,mapPages:false,screenLabel:"等待视野",screenText:"请让游戏窗口保持在前台。若已刷新，在「岛上向导」点「已配对，跟随此窗口」。"});return;
+      this.update({status:"",mapAnswer:false,mapPages:false,screenLabel:"等待视野",screenText:"请将游戏窗口切回前台。换窗口后在岛上向导里选择「已配对，跟随此窗口」。"});return;
     }
     if(changed){
+      if(!this.direct)speechSynthesis.cancel();
       this.update({status:this.lastArea && this.lastArea!==s.location ? "已到"+s.location : ""});
       this.lastArea=s.location;this.mapOverview();
-    }else if(!this.recognition && !this.mapPending)this.update({status:""});
+    }else if(!this.recognition && !this.mapPending && !this.direct && Date.now()>(this.noticeUntil || 0))this.update({status:""});
+    if(talking && voice?.synced && voice.caption?.key && voice.caption.key!==this.lastCaption){
+      this.lastCaption=voice.caption.key;
+      this.screens=[{text:voice.caption.text,label:"小墨"}];
+      this.update({mapAnswer:true,status:""});this.showScreen(0);
+    }
   },
+  finishListening(){this.recognition?.stop();},
   mapAsk(){
-    if(this.data.canAsk && !this.recognition && !this.mapPending)this.listen("mapQuestion");
+    if(this.data.canAsk && !this.direct && !this.recognition && !this.mapPending)this.listen("mapQuestion");
   },
   async answerMap(state,question){
-    if(!question || !state?.view || this.mapPending)return;
+    if(!question){this.noticeUntil=Date.now()+3500;this.update({status:"没听清，请再问一次"});return;}
+    if(!state?.view || this.direct || this.mapPending)return;
     this.mapPending=true;
     this.update({status:"小墨在想…"});
     try {
@@ -138,11 +155,13 @@ export default {
       const parts=this.splitText(result.answer);
       this.screens=parts.map((text,i)=>({text,label:"回答 "+(i+1)+"/"+parts.length}));
       this.update({mapAnswer:true,status:""});this.showScreen(0);
-    }catch(e){if(this.active && this.data.islandMode)this.update({status:e.message || "暂时无法回答"});}
+      try{speechSynthesis.speak(new SpeechSynthesisUtterance(result.answer),"enqueue");}catch{}
+    }catch(e){this.noticeUntil=Date.now()+4000;if(this.active && this.data.islandMode)this.update({status:e.message || "暂时无法回答"});}
     finally{this.mapPending=false;}
   },
   onHide() {
     this.hidden=true;
+    speechSynthesis.cancel();
     void this.endDirect();
     const recognition=this.recognition;
     this.recognition=null;
@@ -151,7 +170,7 @@ export default {
   },
   onShow(){this.hidden=false;if(this.data.islandMode){this.retryAt=0;this.tick();}},
   onVoiceWakeup(event){
-    if(!this.active || this.hidden || !this.current || this.data.voiceStatus || this.direct || this.running)return;
+    if(!this.active || this.hidden || !this.current || this.data.voiceStatus || this.direct || this.mapPending || this.running)return;
     event.preventDefault();
     if(!this.recognition)this.listen("command");
   },
@@ -292,6 +311,7 @@ export default {
     }catch(e){
       await this.endDirect();
       if(this.data.islandMode && this.token){
+        if(this.direct?.guide && this.failures>=2)void this.endDirect();
         this.retryAt=Date.now()+1000*Math.pow(2,Math.min(this.failures || 0,3));
         this.failures=(this.failures || 0)+1;
         this.current=null;this.screens=[];this.lastArea=null;
@@ -329,11 +349,12 @@ export default {
     if(!this.active || this.hidden || this.running || !this.current || this.current.voice?.id ||
        this.data.draft || this.recognition || !this.data.glassesEnabled)return;
     speechSynthesis.cancel();
-    const state=this.current;
-    const target={version:state.version,passageId:state.passage.id,revision:state.revision,focusRevision:state.focus?.revision ?? 0,
+    const state=this.current,guide=this.data.islandMode;
+    if(guide && (!state.view || this.mapPending))return;
+    const target=guide ? {} : {version:state.version,passageId:state.passage.id,revision:state.revision,focusRevision:state.focus?.revision ?? 0,
       screen:{kind:this.screenIndex>=this.questionStart ? "question" : "guide",text:this.data.screenText}};
-    const path="/books/"+state.bookId+"/voice";
-    const call={id:null,revision:state.revision,focusRevision:target.focusRevision};
+    const path=guide ? "/island/voice" : "/books/"+state.bookId+"/voice";
+    const call={id:null,guide,revision:state.revision,focusRevision:target.focusRevision};
     const session=createAgoraVoiceSession({timeout:30000,backend:{
       createSession:async()=>{
         // Let an in-flight reservation resolve so SDK cleanup can release its exact id after cancellation.
@@ -346,7 +367,7 @@ export default {
     }});
     call.session=session;
     this.direct=call;
-    this.update({directPhase:"connecting",status:"正在连接眼镜麦克风与小墨…"});
+    this.update({directPhase:"connecting",selected:"conversation",status:"正在连接眼镜麦克风与小墨…"});
     const release=()=>{
       if(this.direct!==call)return;
       const {lifecycle,error}=session.getState();
@@ -354,15 +375,19 @@ export default {
       session.removeEventListener("statechange",release);
       clearTimeout(call.timer);
       this.direct=null;
+      this.noticeUntil=Date.now()+4000;
+      if(guide && this.active && this.current?.view)this.mapOverview();
       const hints={UNSUPPORTED:"眼镜运行环境缺少双向语音能力",MICROPHONE:"请检查眼镜麦克风权限",
-        MEDIA:"眼镜音频未连通，请核对网络和声网双向 WHIP 开通状态",BACKEND:"本页的眼镜通话请求未能创建",AGENT:"小墨未能加入本页通话"};
-      if(this.active)this.update({directPhase:"",voiceStatus:"",status:error ? (hints[error.code] || "眼镜语音未接通") : "眼镜通话已结束"});
+        MEDIA:"眼镜音频未连通，请核对网络和声网双向 WHIP 开通状态",BACKEND:"眼镜通话未能创建，请稍后再试",AGENT:"小墨未能加入通话"};
+      if(this.active)this.update({directPhase:"",voiceStatus:"",selected:guide ? "mapOverview" : "nextScreen",status:error ? (hints[error.code] || "眼镜语音未接通") : "眼镜通话已结束"});
     };
     session.addEventListener("statechange",release);
     try{
       await session.start();
       if(this.direct!==call || this.hidden || !this.active)return;
-      this.update({directPhase:"active",status:"眼镜已接入本页伴读，可以说话"});
+      call.started=Date.now();
+      this.lastCaption="";
+      this.update({directPhase:"active",status:guide ? "通话中 · 可直接说话，最多 5 分钟" : "眼镜已接入本页伴读，可以说话"});
       call.timer=setTimeout(()=>void this.endDirect(),300000);
     }catch{release();}
   },
@@ -415,7 +440,12 @@ export default {
         if(mode==="command"){
           const command=text.replace(/[\s，。！？、,.!?]/g,"");
           if(this.data.islandMode){
+            if(command==="开始对话" || command==="和小墨聊"){
+              if(this.data.glassesEnabled)return this.conversation();
+              this.noticeUntil=Date.now()+4000;this.update({status:"等待游戏视野或语音服务"});return;
+            }
             if(command==="问小墨")return this.mapAsk();
+            if(command.startsWith("问小墨") && this.data.canAsk)return this.answerMap(state,text.replace(/^\s*问小墨[\s，。！？、,.!?]*/,""));
             if(command==="回到读书")return this.switchGuide();
             if(command==="下一屏")return this.nextScreen();
             if(command==="上一屏")return this.previousScreen();
@@ -442,7 +472,7 @@ export default {
         this.update({draft:text,status:"正在同步口述草稿"});
         return this.deliverDraft();
       };
-      this.update({recording:true,status:mode==="mapQuestion" ? "请说你想问的岛上问题" : this.data.islandMode ? "可说「岛上视野」或「问小墨」" : mode==="note" ? "请说感想，停顿后草稿将同步到手机" : (this.data.draft ? "请说「重试」或「取消口述」" : "请说「口述感想」")});
+      this.update({recording:true,status:mode==="mapQuestion" ? "请说你想问的岛上问题" : this.data.islandMode ? "可说「开始对话」或「问小墨」" : mode==="note" ? "请说感想，停顿后草稿将同步到手机" : (this.data.draft ? "请说「重试」或「取消口述」" : "请说「口述感想」")});
       recognition.start();
     } catch(e){this.recognition=null;this.update({recording:false,status:e.message || "麦克风未启动，请检查眼镜权限"});}
   },

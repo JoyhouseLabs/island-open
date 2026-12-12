@@ -10,6 +10,7 @@ export type GuideEvent =
       page?: number;
       line?: string;
       question?: string;
+      bookId?: string;
     }
   | { type: "reading.closed" }
   | { type: "partner.selected"; name: string | null }
@@ -42,6 +43,7 @@ function bookView(
   return {
     area: "room",
     room: "library",
+    ...(event.bookId && page ? { reading: { book: event.bookId, page } } : {}),
     spot: clip(title, Math.min(10, 23 - suffix.length)) + suffix,
     hint: event.question?.trim()
       ? clip(event.question, 79)

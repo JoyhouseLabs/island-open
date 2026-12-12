@@ -32,7 +32,18 @@ export const islandViewSchema = z.discriminatedUnion("area", [
     })
     .strict(),
   z
-    .object({ ...common, area: z.literal("room"), room: z.enum(subSceneIds) })
+    .object({
+      ...common,
+      area: z.literal("room"),
+      room: z.enum(subSceneIds),
+      reading: z
+        .object({
+          book: z.string().regex(/^[a-z0-9-]{2,40}$/),
+          page: z.number().int().positive().max(100000),
+        })
+        .strict()
+        .optional(),
+    })
     .strict(),
   z.object({ ...common, area: z.literal("wilderness") }).strict(),
   z
@@ -75,7 +86,15 @@ export function islandViewEvents(
       previous.placeId !== view.placeId)
   )
     events.push("areaChanged");
-  if (previous && previous.hint !== view.hint) events.push("hintChanged");
+  if (
+    previous &&
+    (previous.hint !== view.hint ||
+      (view.area === "room" &&
+        previous.area === "room" &&
+        (view.reading?.book !== previous.reading?.book ||
+          view.reading?.page !== previous.reading?.page)))
+  )
+    events.push("hintChanged");
   for (const field of ["facing", "nearby"] as const) {
     if (
       previous?.[field]?.id !== view[field]?.id ||
