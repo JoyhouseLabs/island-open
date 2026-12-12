@@ -2,7 +2,7 @@ package chat.joyhouse.reading;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.media.AudioDeviceCallback;
 import android.content.pm.PackageManager;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -10,12 +10,12 @@ import android.net.Uri;
 import android.os.*;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
-import android.widget.*;
+
 import io.agora.rtc2.*;
 import java.net.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+
 import java.util.concurrent.*;
 import org.json.JSONObject;
 
@@ -33,9 +33,12 @@ public final class ConversationActivity extends Activity {
     private AudioManager audio;
     private AudioDeviceInfo selected;
     private boolean phone=false;
-    private TextView status;
-    private Button start;
-    private static final int PERMISSION=21;
+    private ConversationScreen screen;
+    private static final int MICROPHONE_PERMISSION = 21, BLUETOOTH_PERMISSION = 22;
+    private final AudioDeviceCallback deviceChanges = new AudioDeviceCallback() {
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added) { showDevices(); }
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) { showDevices(); }
+    };
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -49,42 +52,97 @@ public final class ConversationActivity extends Activity {
         base=origin+"/api/guided/books/"+Uri.encode(book)+"/voice";
         cookie=CookieManager.getInstance().getCookie(origin);
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
-        LinearLayout layout=new LinearLayout(this);layout.setOrientation(1);layout.setPadding(36,80,36,40);
-        setTitle("和小墨聊本段");status=new TextView(this);status.setTextSize(19);
-        status.setText("麦克风音频将由声网及所配置的语音、模型服务处理。每次最多 5 分钟。对话不会自动写进笔记。");
-        TextView heading=new TextView(this);heading.setTextSize(24);heading.setText(passageTitle==null?"和小墨聊本段":passageTitle);layout.addView(heading);
-        start=new Button(this);start.setText("选择音频设备并开始");start.setOnClickListener(v->permission());
-        Button end=new Button(this);end.setText("返回书页");end.setOnClickListener(v->finish());
-        layout.addView(status);layout.addView(start);
-        Button note=new Button(this);note.setText("回到本段写感想");note.setOnClickListener(v->{setResult(RESULT_OK,new android.content.Intent().putExtra("book",book).putExtra("passage",passage).putExtra("edition",edition));finish();});layout.addView(note);layout.addView(end);setContentView(layout);
+        screen = new ConversationScreen(this, passageTitle, this::finish, () -> {
+            setResult(RESULT_OK, new android.content.Intent().putExtra("book", book)
+                    .putExtra("passage", passage).putExtra("edition", edition));
+            finish();
+        }, this::primaryAction);
+        audio.registerAudioDeviceCallback(deviceChanges, main);
+        showDevices();
     }
-    private void permission(){
-        ArrayList<String> list=new ArrayList<>();
-        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)list.add(Manifest.permission.RECORD_AUDIO);
-        if(Build.VERSION.SDK_INT>=31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED)list.add(Manifest.permission.BLUETOOTH_CONNECT);
-        if(list.isEmpty())choose();else requestPermissions(list.toArray(new String[0]),PERMISSION);
+
+    @Override protected void onResume() {
+        super.onResume();
+        showDevices();
     }
-    @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){
-        super.onRequestPermissionsResult(r,p,g);
-        if(r!=PERMISSION || stopped)return;
-        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){status.setText("没有麦克风权限，未启动声网会话。");return;}
-        choose();
+
+    private void showDevices() {
+        if (screen == null || starting || stopped) return;
+        screen.clearDevices();
+        boolean found = false;
+        boolean selectedAvailable = false;
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED) {
+            screen.device("查找蓝牙眼镜", "允许访问附近设备", false, true, () -> {
+                showDevices();
+                requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, BLUETOOTH_PERMISSION);
+            });
+        } else if (Build.VERSION.SDK_INT >= 31) {
+            for (AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
+                if (device.getType() != AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                        && device.getType() != AudioDeviceInfo.TYPE_BLE_HEADSET) continue;
+                found = true;
+                boolean checked = selected != null && selected.getId() == device.getId();
+                selectedAvailable |= checked;
+                screen.device(device.getProductName().toString(), "蓝牙通话", checked, true, () -> {
+                    selected = device;
+                    phone = false;
+                    screen.clearMessage();
+                    showDevices();
+                });
+            }
+            if (!found) screen.device("未发现可通话的眼镜", "请检查系统蓝牙里的通话音频", false, false, () -> {});
+        }
+        if (!selectedAvailable) selected = null;
+        screen.device("手机", "使用手机麦克风和扬声器", phone, true, () -> {
+            selected = null;
+            phone = true;
+            screen.clearMessage();
+            showDevices();
+        });
+        screen.ready(phone || selected != null);
     }
-    private void choose(){
-        ArrayList<AudioDeviceInfo> devices=new ArrayList<>();
-        ArrayList<String> labels=new ArrayList<>();
-        if(Build.VERSION.SDK_INT>=31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED)
-            for(AudioDeviceInfo d:audio.getAvailableCommunicationDevices())
-                if(d.getType()==AudioDeviceInfo.TYPE_BLUETOOTH_SCO || d.getType()==AudioDeviceInfo.TYPE_BLE_HEADSET){devices.add(d);labels.add("蓝牙通话设备 · "+d.getProductName());}
-        labels.add("使用手机通话设备（仅联调）");
-        new AlertDialog.Builder(this).setTitle("选择实际收音和播放设备").setItems(labels.toArray(new String[0]),(a,i)->{
-            selected=i<devices.size()?devices.get(i):null;phone=selected==null;
-            if(starting)return;
-            if(!route()){audio.setMode(AudioManager.MODE_NORMAL);status.setText("无法选择这个通话设备，请确认眼镜蓝牙支持通话音频。");return;}
-            starting=true;start.setEnabled(false);status.setText("正在连接声网…");
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            network.execute(this::begin);
-        }).setNegativeButton("取消",null).show();
+
+    private void primaryAction() {
+        if (stopped) { finish(); return; }
+        if (starting) { fail("对话已结束，麦克风已关闭。"); return; }
+        if (!phone && selected == null) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MICROPHONE_PERMISSION);
+        } else {
+            startSelectedDevice();
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(request, permissions, grants);
+        if (stopped || starting) return;
+        if (request == BLUETOOTH_PERMISSION) {
+            showDevices();
+            if (grants.length == 0 || grants[0] != PackageManager.PERMISSION_GRANTED)
+                screen.message("要使用眼镜，请在系统设置中允许「附近设备」。也可以选择手机。");
+        } else if (request == MICROPHONE_PERMISSION) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                startSelectedDevice();
+            else screen.message("请在系统设置中允许使用麦克风，再开始对话。");
+        }
+    }
+
+    private void startSelectedDevice() {
+        if (stopped || starting || (!phone && selected == null)) return;
+        if (!route()) {
+            audio.setMode(AudioManager.MODE_NORMAL);
+            selected = null;
+            phone = false;
+            showDevices();
+            screen.message("这个设备暂时无法通话，请重新选择。");
+            return;
+        }
+        starting = true;
+        screen.calling(phone ? "手机通话" : selected.getProductName().toString());
+        screen.message("正在连接小墨…");
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        network.execute(this::begin);
     }
     private boolean route(){
         audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
@@ -127,8 +185,8 @@ public final class ConversationActivity extends Activity {
             expectedAgent=j.getInt("agentUid");
             RtcEngineConfig cfg=new RtcEngineConfig();cfg.mContext=getApplicationContext();cfg.mAppId=j.getString("appId");
             cfg.mEventHandler=new IRtcEngineEventHandler(){
-                @Override public void onJoinChannelSuccess(String channel,int uid,int elapsed){main.post(()->{if(!stopped){if(!route()){fail("通话设备已断开。");return;}if(!joined)status.setText("已进入语音频道，等待小墨。");}});}
-                @Override public void onUserJoined(int uid,int elapsed){if(uid==expectedAgent)main.post(()->{if(!stopped){joined=true;status.setText("小墨已进入频道，可以说话，也可以在它说话时插话。");}});}
+                @Override public void onJoinChannelSuccess(String channel,int uid,int elapsed){main.post(()->{if(!stopped){if(!route()){fail("通话设备已断开。");return;}if(!joined)screen.message("已进入语音频道，等待小墨。");}});}
+                @Override public void onUserJoined(int uid,int elapsed){if(uid==expectedAgent)main.post(()->{if(!stopped){joined=true;screen.message("小墨已进入频道，可以说话，也可以在它说话时插话。");}});}
                 @Override public void onUserOffline(int uid,int reason){if(uid==expectedAgent)main.post(()->fail("小墨已离开本次会话。"));}
                 @Override public void onError(int err){main.post(()->fail("声网音频连接出错（"+err+"）。"));}
             };
@@ -151,7 +209,7 @@ public final class ConversationActivity extends Activity {
             main.post(()->{if(stopped)return;if(!id.equals(s.optString("id"))||!"active".equals(s.optString("status")))fail("会话已结束。");else main.postDelayed(this::poll,3000);});
         }catch(Exception e){main.post(()->fail("和 Island 的连接已中断，已停止录音。"));}});
     }
-    private void fail(String s){if(stopped)return;status.setText(s);stopCall();}
+    private void fail(String s){if(stopped)return;screen.message(s);stopCall();screen.finished();}
     private void stopCall(){
         if(stopped)return;stopped=true;main.removeCallbacksAndMessages(null);
         if(rtc!=null){rtc.leaveChannel();RtcEngine.destroy();rtc=null;}
@@ -161,5 +219,5 @@ public final class ConversationActivity extends Activity {
         network.shutdown();
     }
     @Override protected void onStop(){super.onStop();if(starting && !stopped){fail("离开通话页面，麦克风已关闭。");}}
-    @Override protected void onDestroy(){stopCall();super.onDestroy();}
+    @Override protected void onDestroy(){if(audio!=null)audio.unregisterAudioDeviceCallback(deviceChanges);stopCall();super.onDestroy();}
 }

@@ -9,6 +9,10 @@ import android.webkit.*;
 import android.widget.LinearLayout;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.TextView;
+import android.graphics.Typeface;
+import android.view.Gravity;
+import android.util.TypedValue;
 
 /** First-party web reader with Android's document picker. Voice capture requires a separate native confirmation. */
 public final class ReaderActivity extends Activity {
@@ -27,10 +31,25 @@ public final class ReaderActivity extends Activity {
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
-        Button settings = new Button(this);
-        settings.setText("岛上精读 · 连接设置");
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(20), 0, dp(8), 0);
+        bar.setBackgroundColor(0xfff8f7f0);
+        TextView brand = new TextView(this);
+        brand.setText("岛上精读");
+        brand.setTextSize(16);
+        brand.setTextColor(0xff193b32);
+        brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        bar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        Button settings = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        settings.setText("连接设置");
+        settings.setTextSize(14);
+        settings.setTextColor(0xff50665b);
+        settings.setLetterSpacing(0);
+        settings.setMinHeight(dp(48));
         settings.setOnClickListener(v -> configure());
-        layout.addView(settings);
+        bar.addView(settings);
+        layout.addView(bar);
         reader = new WebView(this);
         reader.getSettings().setUserAgentString(reader.getSettings().getUserAgentString()+" IslandReadingAndroid/2");
         reader.getSettings().setJavaScriptEnabled(true);
@@ -66,6 +85,10 @@ public final class ReaderActivity extends Activity {
         setContentView(layout);
         reader.loadUrl(origin + "/read-along");
     }
+    private int dp(int value) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    }
+
     private static boolean isLocal(String host) {
         return "localhost".equals(host) || "127.0.0.1".equals(host);
     }
