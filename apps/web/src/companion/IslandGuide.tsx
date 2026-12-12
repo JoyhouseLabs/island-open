@@ -14,15 +14,26 @@ import { IslandGuideStream } from "./guide-events";
 import { animalDetails } from "../animals/detailsStore";
 import { observeActivity } from "../progress/store";
 import { api, RequestError } from "../api";
+import {
+  claimGuide,
+  forgetGuide,
+  rememberGuide,
+  savedGuide,
+  type GuidePublisher,
+} from "./guide-session";
 
-export function useIslandGuide(world: string | null, path: string) {
+export function useIslandGuide(
+  owner: string | null,
+  world: string | null,
+  path: string,
+) {
   const [active, setActive] = useState(false),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
   // A delayed frame from the previous room can only reach its old stream.
   const stream = useMemo(
-    () => (active && world ? new IslandGuideStream() : null),
-    [active, path, world],
+    () => (active && owner && world ? new IslandGuideStream() : null),
+    [active, owner, path, world],
   );
   const live = useRef(stream);
   useLayoutEffect(() => {
@@ -48,36 +59,74 @@ export function useIslandGuide(world: string | null, path: string) {
       detach();
     };
   }, [stream]);
-  const current = useRef<{
-    world: string;
-    producer: string;
-    seq: number;
-  } | null>(null);
+  const current = useRef<GuidePublisher | null>(null);
+  const unlock = useRef<(() => void) | null>(null);
   const generation = useRef(0);
-  const stop = useCallback(() => {
+
+  const release = useCallback(() => {
     generation.current++;
     const source = current.current;
     current.current = null;
-    if (source)
-      void api("/guided/island/" + source.world + "/events", {
-        method: "PUT",
-        body: JSON.stringify({
-          producer: source.producer,
-          sequence: ++source.seq,
-          view: null,
-        }),
-      }).catch(() => {});
+    unlock.current?.();
+    unlock.current = null;
     setActive(false);
     setBusy(false);
     setNotice("");
+    return source;
   }, []);
-  // Lazy routes hide the tree and clean up layout effects during travel.
-  // Only release the producer on an actual owner change or unmount.
+  const pause = useCallback(() => {
+    const source = release();
+    if (!source) return;
+    source.seq++;
+    if (savedGuide(source.owner, source.world)?.tab === source.tab)
+      rememberGuide(source);
+    void api("/guided/island/" + source.world + "/events", {
+      method: "PUT",
+      body: JSON.stringify({
+        producer: source.producer,
+        sequence: source.seq,
+        view: null,
+      }),
+    }).catch(() => {});
+  }, [release]);
+
+  function stop() {
+    forgetGuide();
+    pause();
+  }
+
+  const attach = useCallback(
+    async (source: GuidePublisher, ticket: number, restoring: boolean) => {
+      const free = await claimGuide(source.tab);
+      if (ticket !== generation.current) {
+        free?.();
+        return;
+      }
+      if (!free) {
+        forgetGuide();
+        // Without exclusive ownership, only an explicit new connection is safe.
+        if (restoring) return;
+      }
+      unlock.current = free;
+      current.current = source;
+      if (restoring) setNotice("正在恢复跟随…");
+      if (free) rememberGuide(source);
+      setActive(true);
+    },
+    [],
+  );
+
   useEffect(() => {
-    return stop;
-  }, [world, stop]);
+    if (!owner || !world) return;
+    const saved = savedGuide(owner, world);
+    if (saved) void attach(saved, ++generation.current, true);
+    // Route changes inside HomeSession keep the publisher. Leaving it clears
+    // the display, but only an explicit stop forgets the session.
+    return pause;
+  }, [owner, world, attach, pause]);
+
   async function follow(code?: string) {
-    if (!world || busy) return;
+    if (!owner || !world || busy) return;
     const ticket = ++generation.current;
     setBusy(true);
     setNotice("");
@@ -87,8 +136,17 @@ export function useIslandGuide(world: string | null, path: string) {
         { method: "POST", body: JSON.stringify({ code }) },
       );
       if (ticket !== generation.current) return;
-      current.current = { world, producer: result.producer, seq: 0 };
-      setActive(true);
+      await attach(
+        {
+          owner,
+          world,
+          producer: result.producer,
+          seq: 0,
+          tab: crypto.randomUUID(),
+        },
+        ticket,
+        false,
+      );
     } catch (e) {
       if (ticket === generation.current)
         setNotice(e instanceof Error ? e.message : "连接失败");
@@ -116,13 +174,16 @@ export function useIslandGuide(world: string | null, path: string) {
       const view = document.hidden ? null : (live.current?.snapshot() ?? null);
       if (!view && paused) return;
       pending = true;
+      // Reserve before sending. An older in-flight heartbeat may arrive after reload.
+      source.seq++;
+      if (unlock.current) rememberGuide(source);
       try {
         await api("/guided/island/" + source.world + "/events", {
           method: "PUT",
           signal: AbortSignal.timeout(4000),
           body: JSON.stringify({
             producer: source.producer,
-            sequence: ++source.seq,
+            sequence: source.seq,
             view,
           }),
         });
@@ -138,9 +199,13 @@ export function useIslandGuide(world: string | null, path: string) {
           e instanceof RequestError &&
           [400, 401, 403, 409].includes(e.status)
         ) {
-          current.current = null;
-          setActive(false);
-          setNotice(e.message);
+          release();
+          forgetGuide();
+          setNotice(
+            e.status === 409
+              ? "跟随已切换窗口或配对已到期，请检查连接。"
+              : e.message,
+          );
           return;
         }
         retryAt = Date.now() + delay;
@@ -155,17 +220,20 @@ export function useIslandGuide(world: string | null, path: string) {
       if (!document.hidden) paused = false;
       void flush();
     }
+    if (!document.hidden) void flush();
     const timer = setInterval(() => void flush(), 1000);
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", resume);
+    window.addEventListener("pageshow", resume);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", resume);
+      window.removeEventListener("pageshow", resume);
     };
-  }, [active]);
+  }, [active, release]);
   return {
-    available: !!world,
+    available: !!owner && !!world,
     active,
     busy,
     notice,

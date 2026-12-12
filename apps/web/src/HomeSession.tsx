@@ -104,7 +104,11 @@ export default function HomeSession() {
   // is never asked, and a question asked on one island does not follow to
   // another. Nothing asks over a chat or a panel that is already open.
   const studyOwner = !!world.user && world.user.provider !== "guest";
-  const guide = useIslandGuide(studyOwner ? recordId ?? null : null, location.pathname);
+  const guide = useIslandGuide(
+    studyOwner && world.user ? world.user.id : null,
+    recordId ?? null,
+    location.pathname,
+  );
   const studyPlayer = world.user?.id;
   const studyWorld = world.record?.id;
   useEffect(() => {

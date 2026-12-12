@@ -1,3 +1,4 @@
+import { forgetGuide } from "./companion/guide-session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BUILDING_CAPABILITIES,
@@ -656,6 +657,7 @@ export function useWorld(scope?: SceneScope) {
     try {
       // Every request carries a JSON content type; an empty body is not JSON.
       await api("/auth/logout", { method: "POST", body: "{}" });
+      forgetGuide();
     } catch (e) {
       notify(e instanceof Error ? e.message : "退出没有成功，请再试一次。");
       return;
