@@ -100,7 +100,7 @@ export default function HostedSource({ url, bookmark, jump, passages, busy, stud
           精读这一页 · {stop.title}
         </button>
       )}
-      {book && paired && stop?.id === activePassage && (
+      {showGuide && book && paired && stop?.id === activePassage && (
         <details key={activePassage + "/" + page}>
           <summary>摘选本页文字给眼镜</summary>
           <PdfExcerpt book={book} page={page} busy={busy} paired={paired} share={share} />

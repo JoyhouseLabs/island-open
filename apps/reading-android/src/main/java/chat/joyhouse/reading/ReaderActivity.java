@@ -37,7 +37,7 @@ public final class ReaderActivity extends Activity {
         bar.setPadding(dp(20), 0, dp(8), 0);
         bar.setBackgroundColor(0xfff8f7f0);
         TextView brand = new TextView(this);
-        brand.setText("岛上精读");
+        brand.setText("小墨书童");
         brand.setTextSize(16);
         brand.setTextColor(0xff193b32);
         brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -52,7 +52,7 @@ public final class ReaderActivity extends Activity {
         bar.addView(settings);
         layout.addView(bar);
         reader = new WebView(this);
-        reader.getSettings().setUserAgentString(reader.getSettings().getUserAgentString()+" IslandReadingAndroid/5");
+        reader.getSettings().setUserAgentString(reader.getSettings().getUserAgentString()+" IslandReadingAndroid/6");
         reader.getSettings().setJavaScriptEnabled(true);
         reader.getSettings().setDomStorageEnabled(true);
         reader.getSettings().setAllowFileAccess(false);

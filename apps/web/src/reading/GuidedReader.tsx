@@ -112,7 +112,7 @@ export default function GuidedReader() {
     <main className="guided">
       {!selected && <header>
         <a href="/books">林间书屋</a>
-        <span>岛上精读</span>
+        <span>小墨书童</span>
       </header>}
       {error && (
         <p role="alert">
@@ -123,7 +123,7 @@ export default function GuidedReader() {
         <p>正在打开书架…</p>
       ) : !user || user.provider === "guest" ? (
         <section>
-          <small className="guided-eyebrow">林间书屋 · 小墨伴读</small>
+          <small className="guided-eyebrow">林间书屋 · 小墨书童</small>
           <h1>读一段，记下自己的想法</h1>
           <p>
             登录后可在手机上读原书、查看导读和保存笔记。
@@ -158,7 +158,7 @@ export default function GuidedReader() {
         />
       ) : (
         <section>
-          <small className="guided-eyebrow">林间书屋 · 小墨伴读</small>
+          <small className="guided-eyebrow">林间书屋 · 小墨书童</small>
           <h1>精读书架</h1>
           <p>
             选一本书，从一个问题开始。翻到的段落和确认保存的笔记会留在你的账号里。
@@ -320,7 +320,7 @@ function Reader({
   useEffect(() => {
     if (!state?.title) return;
     const originalTitle = document.title;
-    document.title = state.title + " · 岛上精读";
+    document.title = state.title + " · 小墨书童";
     return () => { document.title = originalTitle; };
   }, [state?.title]);
   if (!state)

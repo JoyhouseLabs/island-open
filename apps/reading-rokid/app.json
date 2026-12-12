@@ -2,5 +2,5 @@
   "pages": ["pages/reader/index"],
   "engine": "^0.21.0",
   "permissions": ["INTERNET", "RECORD_AUDIO"],
-  "window": { "navigationBarTitleText": "岛上精读" }
+  "window": { "navigationBarTitleText": "小墨书童" }
 }

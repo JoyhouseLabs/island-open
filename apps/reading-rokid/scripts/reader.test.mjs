@@ -67,12 +67,12 @@ test("glasses only request voice, leaving the paid start and microphone consent 
 });
 test("a tap while the glasses refresh is executed once after the poll",async()=>{
   const {api,calls}=screen();let finish;
-  api.current.next="p2";api.current.revision=2;
+  api.current.pageCount=240;api.current.passage.page=104;api.current.revision=2;
   api.refresh=()=>new Promise(resolve=>{finish=resolve;});
   const poll=api.tick();const tap=api.next();
   await api.next();assert.equal(calls.length,0);
   api.refresh=async()=>{};finish();await poll;await tap;
-  assert.equal(calls.length,1);assert.equal(calls[0][2].passageId,"p2");
+  assert.equal(calls.length,1);assert.equal(calls[0][2].page,105);
 });
 
 test("a wakeup waits for the exact dictation command before collecting a draft", async () => {
@@ -101,4 +101,16 @@ test("background and unpaired wakeups leave the host in control", () => {
   api.current=null;
   api.onVoiceWakeup(event);
   assert.equal(api.data.recording,false);
+});
+
+test("explanation screens and questions stay on the same PDF page",()=>{
+  const {api,calls}=screen();
+  const long="判断需要结合证据。".repeat(15);
+  const parts=api.splitText(long);
+  assert.equal(parts.join(""),long);assert.ok(parts.every(p=>Array.from(p).length<=42));
+  api.screens=parts.map(text=>({label:"解释",text}));
+  api.questionStart=api.screens.length;api.screens.push({label:"问题",text:"你的理由是什么？"});
+  api.explainScreen();api.nextScreen();assert.equal(api.screenIndex,1);
+  api.questionScreen();assert.equal(api.data.screenLabel,"问题");
+  api.nextScreen();assert.equal(api.data.screenLabel,"问题");assert.equal(calls.length,0);
 });

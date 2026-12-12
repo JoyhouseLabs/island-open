@@ -144,7 +144,7 @@ export function ReadingDevices({
                   <span>{paired ? `已配对 ${paired} 台` : "未配对"}</span>
                 </div>
                 <p>
-                  打开眼镜里的「岛上精读」，把八位码填到这里。配对码五分钟有效。手机也可以独立阅读。
+                  打开眼镜里的「小墨书童」，把八位码填到这里。配对码五分钟有效。手机也可以独立阅读。
                 </p>
                 <form
                   className="pair-form"
