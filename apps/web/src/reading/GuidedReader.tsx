@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readingDirectory, readingPageRange } from "@island/contracts";
 import type { AuthConfig, Book, ReadingPassage, User } from "@island/contracts";
 import { api, RequestError } from "../api";
 import EmailLoginForm from "../auth/EmailLoginForm";
 import LocalSource from "./LocalSource";
+import { ReadingDevices, type ReadingVoice } from "./ReadingDevices";
+import { persistDrafts, readDrafts, type ReadingDrafts } from "./readingDrafts";
 import "./guided.css";
 
-type ShelfBook = Pick<Book, "id" | "title" | "author"> & {count:number};
+type ShelfBook = Pick<Book, "id" | "title" | "author"> & { count: number };
 type Note = {
   id: string;
   version: number;
@@ -20,10 +23,13 @@ type Reading = {
   passageId: string;
   revision: number;
   notes: Note[];
-  voice?: { enabled: boolean; id?: string; status?: string };
+  pairedDevices?: number;
+  voice?: ReadingVoice;
 };
 const message = (e: unknown) =>
-  e instanceof Error ? e.message : "读取失败，请重试。";
+  e instanceof RequestError
+    ? e.message
+    : "暂时连接不上 Island，请检查网络后重试。";
 const send = (method: string, data: unknown) => ({
   method,
   body: JSON.stringify(data),
@@ -50,9 +56,16 @@ export default function GuidedReader() {
       setConfig(auth);
       setUser(me);
       if (me && me.provider !== "guest") {
-        const {books:shelf} = await api<{ books: ShelfBook[] }>("/guided/books");
+        const { books: shelf } = await api<{ books: ShelfBook[] }>(
+          "/guided/books",
+        );
         setBooks(shelf);
-        const last = localStorage.getItem("guided-book:" + me.id);
+        let last: string | null = null;
+        try {
+          last = localStorage.getItem("guided-book:" + me.id);
+        } catch {
+          /* Reading still works when storage is unavailable. */
+        }
         select(shelf.some((b) => b.id === last) ? last! : "");
       }
     } catch (e) {
@@ -65,7 +78,15 @@ export default function GuidedReader() {
     void load();
   }, []);
   function choose(id: string) {
-    if (user) localStorage.setItem("guided-book:" + user.id, id);
+    if (user) {
+      try {
+        const key = "guided-book:" + user.id;
+        if (id) localStorage.setItem(key, id);
+        else localStorage.removeItem(key);
+      } catch {
+        /* Continue in memory. */
+      }
+    }
     select(id);
   }
   return (
@@ -83,8 +104,12 @@ export default function GuidedReader() {
         <p>正在打开书架…</p>
       ) : !user || user.provider === "guest" ? (
         <section>
-          <h1>登录你的精读书架</h1>
-          <p>阅读位置和私人笔记只对你可见。</p>
+          <small className="guided-eyebrow">林间书屋 · 小墨伴读</small>
+          <h1>读一段，记下自己的想法</h1>
+          <p>
+            登录后选书，按页码读纸书或本机
+            PDF。手机可以独立使用，眼镜可以稍后连接。
+          </p>
           {config?.joyhouse && (
             <a href="/api/auth/joyhouse/start?returnTo=%2Fread-along">
               使用微信登录
@@ -108,12 +133,18 @@ export default function GuidedReader() {
       ) : selected ? (
         <Reader
           key={user.id + selected}
+          userId={user.id}
+          reauthenticate={() => void load()}
           bookId={selected}
           back={() => choose("")}
         />
       ) : (
         <section>
+          <small className="guided-eyebrow">林间书屋 · 小墨伴读</small>
           <h1>精读书架</h1>
+          <p>
+            选一本书，从一个问题开始。翻到的段落和确认保存的笔记会留在你的账号里。
+          </p>
           {books.map((b) => (
             <button
               key={b.id}
@@ -133,56 +164,133 @@ export default function GuidedReader() {
   );
 }
 
-function Reader({ bookId, back }: { bookId: string; back: () => void }) {
+function Reader({
+  bookId,
+  userId,
+  back,
+  reauthenticate,
+}: {
+  bookId: string;
+  userId: string;
+  back: () => void;
+  reauthenticate: () => void;
+}) {
   const path = "/guided/books/" + encodeURIComponent(bookId);
+  const draftStore = "island:reading-draft:" + userId + ":" + bookId;
   const [state, setState] = useState<Reading>();
-  const [notice, say] = useState("");
-  const [busy, working] = useState(false);
-  const [code, setCode] = useState("");
-  const [drafts, setDrafts] = useState<
-    Record<string, { id: string; text: string }>
-  >({});
-  const seq = useRef(0),
-    writing = useRef(false);
-  const refresh = useCallback(async () => {
-    const ticket = ++seq.current;
-    const next = await api<Reading>(path);
-    if (ticket === seq.current) setState(next);
+  const [notice, say] = useState(""),
+    [problem, fail] = useState(""),
+    [connection, network] = useState("");
+  const [expired, expire] = useState(false),
+    [busy, working] = useState(false),
+    [review, setReview] = useState(false);
+  const [drafts, setDrafts] = useState<ReadingDrafts>(() => {
+    try {
+      return readDrafts(sessionStorage, draftStore);
+    } catch {
+      return {};
+    }
+  });
+  const [draftStored, stored] = useState(true);
+  const devices = useRef<HTMLDivElement>(null);
+  const cursor = useRef(0),
+    writing = useRef(false),
+    notebook = useRef<HTMLTextAreaElement>(null),
+    top = useRef<HTMLElement>(null);
+  const currentReading = useRef<Reading | undefined>(undefined);
+  useEffect(() => {
+    currentReading.current = state;
+  }, [state]);
+  const focusNote = useCallback(() => {
+    setReview(false);
+    requestAnimationFrame(() => {
+      notebook.current?.focus();
+      notebook.current?.scrollIntoView({ block: "center" });
+    });
+  }, []);
+  useEffect(() => {
+    try {
+      stored(persistDrafts(sessionStorage, draftStore, drafts));
+    } catch {
+      stored(false);
+    }
+  }, [drafts, draftStore]);
+  const update = useCallback(async () => {
+    const ticket = ++cursor.current;
+    try {
+      const next = await api<Reading>(path);
+      if (ticket !== cursor.current) return;
+      setState(next);
+      network("");
+      expire(false);
+    } catch (e) {
+      if (ticket !== cursor.current) return;
+      if (e instanceof RequestError && [401, 403, 404].includes(e.status)) {
+        setState(undefined);
+        expire(e.status === 401 || e.status === 403);
+      }
+      network(message(e));
+    }
   }, [path]);
   useEffect(() => {
-    const update = () => {
-      if (!document.hidden && !writing.current)
-        void refresh().catch((e) => {
-          if (e instanceof RequestError && [401, 403, 404].includes(e.status))
-            setState(undefined);
-          say(message(e));
+    let polling = false;
+    const poll = () => {
+      if (!document.hidden && !writing.current && !polling) {
+        polling = true;
+        void update().finally(() => {
+          polling = false;
         });
+      }
     };
-    update();
-    const timer = setInterval(update, 5000);
-    window.addEventListener("focus", update);
-    document.addEventListener("visibilitychange", update);
+    poll();
+    const timer = setInterval(poll, 5000);
+    window.addEventListener("focus", poll);
+    window.addEventListener("online", poll);
+    document.addEventListener("visibilitychange", poll);
+    const returnToNote = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ book: string; passage: string; version: number }>
+      ).detail;
+      const current = currentReading.current;
+      if (!detail || !current) return;
+      if (
+        detail.book !== bookId ||
+        current.passageId !== detail.passage ||
+        current.version !== detail.version
+      ) {
+        setReview(false);
+        fail("阅读位置已经改变。请打开刚才对话的书和段落，再保存感想。");
+        return;
+      }
+      focusNote();
+    };
+    window.addEventListener("island-reading-note", returnToNote);
     return () => {
       clearInterval(timer);
-      seq.current++;
-      window.removeEventListener("focus", update);
-      document.removeEventListener("visibilitychange", update);
+      cursor.current++;
+      window.removeEventListener("focus", poll);
+      window.removeEventListener("online", poll);
+      document.removeEventListener("visibilitychange", poll);
+      window.removeEventListener("island-reading-note", returnToNote);
     };
-  }, [refresh]);
+  }, [update, focusNote, bookId]);
   async function perform(action: () => Promise<unknown>, success = "") {
-    if (writing.current) return;
+    if (writing.current) return false;
     writing.current = true;
     working(true);
-    seq.current++;
+    cursor.current++;
+    fail("");
     say("");
     try {
       await action();
-      await refresh();
       say(success);
+      await update();
+      return true;
     } catch (e) {
-      say(message(e));
-      if (e instanceof RequestError && e.status === 409)
-        await refresh().catch(() => {});
+      fail(message(e));
+      if (e instanceof RequestError && [401, 403, 404, 409].includes(e.status))
+        await update();
+      return false;
     } finally {
       writing.current = false;
       working(false);
@@ -192,25 +300,114 @@ function Reader({ bookId, back }: { bookId: string; back: () => void }) {
     return (
       <section>
         <button onClick={back}>回到精读书架</button>
-        <p role="status">{notice || "正在读取…"}</p>
+        <p role="status">{connection || "正在读取…"}</p>
+        {connection && (
+          <button onClick={expired ? reauthenticate : () => void update()}>
+            {expired ? "重新登录" : "重新连接"}
+          </button>
+        )}
       </section>
     );
-  const index = state.passages.findIndex((p) => p.id === state.passageId);
-  const passage = state.passages[index]!;
-  const key = state.version + "/" + passage.id;
-  const draft = drafts[key];
-  const target = { version: state.version, passageId: passage.id };
-  const move = (id: string) =>
-    perform(() =>
-      api(
-        path + "/position",
-        send("PUT", { ...target, passageId: id, revision: state.revision }),
-      ),
+  const index = state.passages.findIndex((p) => p.id === state.passageId),
+    passage = state.passages[index];
+  if (!passage)
+    return (
+      <section>
+        <p>这本书的导读发生变化。</p>
+        <button onClick={back}>返回书架</button>
+      </section>
+    );
+  const key = state.version + "/" + passage.id,
+    draft = drafts[key],
+    target = { version: state.version, passageId: passage.id };
+  const move = async (id: string) => {
+    if (
+      await perform(() =>
+        api(
+          path + "/position",
+          send("PUT", { ...target, passageId: id, revision: state.revision }),
+        ),
+      )
+    )
+      top.current?.scrollIntoView({ block: "start" });
+  };
+  const count = state.pairedDevices ?? 0;
+  const noticeArea = (
+    <div className="reading-feedback" aria-live="polite">
+      {problem && <p role="alert">{problem}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {connection && (
+        <p role="alert">
+          {connection} <button onClick={() => void update()}>重新连接</button>
+        </p>
+      )}
+    </div>
+  );
+  const bookNotes = (
+    <>
+      {!state.notes.length && (
+        <p>还没有已保存的笔记。可以回到任一段，记下一件想亲自尝试的事。</p>
+      )}
+      {state.notes.map((n) => (
+        <div className="reading-note" key={n.id}>
+          <small>
+            {n.title} · 版本 {n.version}
+          </small>
+          <p>{n.body}</p>
+        </div>
+      ))}
+    </>
+  );
+  if (review)
+    return (
+      <article ref={top}>
+        <button onClick={back}>‹ 精读书架</button>
+        <section>
+          <small className="guided-eyebrow">读后回顾</small>
+          <h1>{state.title}</h1>
+          <h2>本书笔记 · {state.notes.length} 条</h2>
+          {bookNotes}
+          <button onClick={() => setReview(false)}>继续阅读当前段</button>
+        </section>
+      </article>
     );
   return (
-    <article>
-      <button onClick={back}>‹ 精读书架</button>
+    <article ref={top}>
+      <div className="reader-top">
+        <button onClick={back}>‹ 精读书架</button>
+        <button
+          onClick={() => {
+            setReview(true);
+            top.current?.scrollIntoView();
+          }}
+        >
+          本书笔记（{state.notes.length}）
+        </button>
+      </div>
       <h1>{state.title}</h1>
+      <button
+        className="reading-setup"
+        onClick={() => {
+          const d = devices.current?.querySelector("details");
+          if (d) {
+            d.open = true;
+            d.scrollIntoView({ block: "start" });
+            d.querySelector("summary")?.focus({ preventScroll: true });
+          }
+        }}
+      >
+        {count ? "眼镜已配对 · 管理连接" : "使用眼镜？连接设备"}
+      </button>
+      <div className="reading-progress">
+        <span>
+          第 {index + 1} / {state.passages.length} 段
+        </span>
+        <progress
+          max={state.passages.length}
+          value={index + 1}
+          aria-label="段落位置"
+        />
+      </div>
       <label>
         目录
         <select
@@ -218,33 +415,34 @@ function Reader({ bookId, back }: { bookId: string; back: () => void }) {
           value={passage.id}
           onChange={(e) => void move(e.target.value)}
         >
-          {state.passages.map((p, i) => (
-            <option key={p.id} value={p.id}>
-              {i + 1}. {p.title}
-            </option>
+          {readingDirectory(state.passages).map((group) => (
+            <optgroup label={group.name} key={group.entries[0]!.passage.id}>
+              {group.entries.map(({ passage: p, number }) => (
+                <option value={p.id} key={p.id}>
+                  {number}.{" "}
+                  {p.source.includes(" · ")
+                    ? p.source.slice(p.source.indexOf(" · ") + 3) + " · "
+                    : ""}
+                  {p.title}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
-      <section>
-        <small>
-          {passage.source} · PDF 第 {passage.page} 页
+      {noticeArea}
+      <section className="reading-card">
+        <small className="guided-eyebrow">
+          {passage.source} · PDF 第 {readingPageRange(passage)} 页
         </small>
         <h2>{passage.title}</h2>
         {passage.text && <blockquote>{passage.text}</blockquote>}
         <p>{passage.guide}</p>
-        <h3>小墨问</h3>
-        <p>{passage.question}</p>
-        {state.voice?.enabled && <aside aria-label="声网实时伴读">
-          <strong>和小墨聊本段</strong>
-          <p>{state.voice.status==="requested" ? "已收到对话请求，请在安卓应用里确认使用麦克风。" :
-            state.voice.status==="active" ? "声网会话已创建。" : "确认后，麦克风音频将由声网和配置的语音、模型服务处理。私人笔记需另行确认保存。"}
-          </p>
-          {navigator.userAgent.includes("IslandReadingAndroid/2") && (!state.voice.status || state.voice.status==="requested")
-            ? <a href={"island-reading://voice?"+new URLSearchParams({book:bookId,passage:passage.id,version:String(state.version),...(state.voice.id?{request:state.voice.id}:{})})}>打开安卓语音对话</a>
-            : !navigator.userAgent.includes("IslandReadingAndroid/2") && <small>请在新版 Island 安卓应用里使用实时语音。</small>}
-          {state.voice.id && <button disabled={busy} onClick={()=>void perform(()=>api(path+"/voice/"+state.voice!.id,{method:"DELETE"}))}>结束或取消对话</button>}
-        </aside>}
-
+        <div className="reading-prompt">
+          <h3>小墨问</h3>
+          <p>{passage.question}</p>
+          <button onClick={focusNote}>记下我的想法</button>
+        </div>
         <div className="reading-actions">
           <button
             disabled={busy || index === 0}
@@ -252,21 +450,34 @@ function Reader({ bookId, back }: { bookId: string; back: () => void }) {
           >
             上一段
           </button>
-          <button
-            disabled={busy || index === state.passages.length - 1}
-            onClick={() => void move(state.passages[index + 1]!.id)}
-          >
-            下一段
-          </button>
+          {index + 1 === state.passages.length ? (
+            <button
+              onClick={() => {
+                setReview(true);
+                top.current?.scrollIntoView();
+              }}
+            >
+              回顾本书笔记
+            </button>
+          ) : (
+            <button
+              className="guided-primary"
+              disabled={busy}
+              onClick={() => void move(state.passages[index + 1]!.id)}
+            >
+              下一段
+            </button>
+          )}
         </div>
       </section>
       <LocalSource
         passage={passage}
         busy={busy}
+        paired={count > 0}
         share={(text) =>
           perform(
             () => api(path + "/excerpt", send("PUT", { ...target, text })),
-            "已发送到配对眼镜，十分钟内可朗读。",
+            "摘选已发送，已配对的眼镜可在十分钟内读取。",
           )
         }
       />
@@ -275,82 +486,93 @@ function Reader({ bookId, back }: { bookId: string; back: () => void }) {
         <label>
           这一段让我想到
           <textarea
+            data-passage={passage.id}
+            data-version={state.version}
+            ref={notebook}
             maxLength={1000}
+            disabled={busy}
             value={draft?.text ?? ""}
-            onChange={(e) =>
-              setDrafts({
-                ...drafts,
-                [key]: { id: crypto.randomUUID(), text: e.target.value },
-              })
-            }
+            onChange={(e) => {
+              const text = e.target.value;
+              setDrafts((d) => {
+                const next = { ...d };
+                if (text) next[key] = { id: crypto.randomUUID(), text };
+                else delete next[key];
+                return next;
+              });
+            }}
           />
         </label>
+        <small>
+          {draft?.text
+            ? draftStored
+              ? "草稿保留在本标签页，刷新后可以继续。"
+              : "暂时只能在当前页面保留草稿，请先保存。"
+            : "点击保存后才会写入你的账号。"}
+        </small>
         <button
           disabled={busy || !draft?.text.trim()}
           onClick={() =>
             void perform(async () => {
               await api(
                 path + "/notes",
-                send("POST", { ...target, id: draft!.id, text: draft!.text }),
+                send("POST", { ...target, ...draft! }),
               );
-              setDrafts((d) => ({
-                ...d,
-                [key]: { id: crypto.randomUUID(), text: "" },
-              }));
+              setDrafts((d) => {
+                if (d[key]?.id !== draft!.id) return d;
+                const next = { ...d };
+                delete next[key];
+                return next;
+              });
             }, "已保存私人笔记。")
           }
         >
           保存感想
         </button>
-        {state.notes.map((n) => (
-          <div className="reading-note" key={n.id}>
-            <small>
-              {n.title} · 版本 {n.version}
-            </small>
-            <p>{n.body}</p>
-          </div>
-        ))}
+        {state.notes
+          .filter(
+            (n) => n.version === state.version && n.passage_id === passage.id,
+          )
+          .map((n) => (
+            <div key={n.id} className="reading-note">
+              <small>本段已保存</small>
+              <p>{n.body}</p>
+            </div>
+          ))}
       </section>
-      <details>
-        <summary>连接 Rokid 眼镜</summary>
-        <p>
-          打开眼镜里的「岛上精读」，输入屏幕上的八位配对码。眼镜将能读取这本书、同步段落和保存你的感想。
-        </p>
-        <label>
-          配对码
-          <input
-            inputMode="numeric"
-            maxLength={8}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-          />
-        </label>
-        <button
-          disabled={busy || code.length !== 8}
-          onClick={() =>
-            void perform(async () => {
-              await api(path + "/pair", send("POST", { code }));
-              setCode("");
-            }, "眼镜已连接此书。")
-          }
-        >
-          确认配对
-        </button>
-        <button
-          disabled={busy}
-          onClick={() =>
-            void perform(
-              () => api(path + "/devices", send("DELETE", {})),
-              "此书的眼镜连接已解除。",
+      <div ref={devices}>
+        <ReadingDevices
+          paired={count}
+          title={passage.title}
+          voice={state.voice}
+          busy={busy}
+          book={bookId}
+          passage={passage.id}
+          version={state.version}
+          pair={(code) =>
+            perform(
+              () => api(path + "/pair", send("POST", { code })),
+              "配对成功，可以从眼镜翻段。",
             )
           }
-        >
-          断开此书的眼镜
-        </button>
-      </details>
-      <p role="status" aria-live="polite">
-        {notice}
-      </p>
+          disconnect={() =>
+            perform(
+              () => api(path + "/devices", send("DELETE", {})),
+              "已断开本次登录配对的眼镜。",
+            )
+          }
+          stop={(id) =>
+            perform(
+              () =>
+                api(
+                  path + "/voice/" + encodeURIComponent(id),
+                  send("DELETE", {}),
+                ),
+              "已提交结束请求。",
+            )
+          }
+        />
+      </div>
     </article>
   );
 }

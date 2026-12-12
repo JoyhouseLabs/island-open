@@ -41,9 +41,9 @@ public final class ReaderActivity extends Activity {
                 Uri uri = req.getUrl();
                 if ("island-reading".equals(uri.getScheme())) {
                     if(req.isForMainFrame() && req.hasGesture() && "voice".equals(uri.getHost()) &&
-                       (origin+"/read-along").equals(view.getUrl())) {
+                       ReadingFlow.isReader(origin, view.getUrl())) {
                         Intent call = new Intent(ReaderActivity.this,ConversationActivity.class);
-                        call.setData(uri); call.putExtra("origin",origin); startActivity(call);
+                        call.setData(uri); call.putExtra("origin",origin); startActivityForResult(call,2);
                     }
                     return true;
                 }
@@ -53,7 +53,7 @@ public final class ReaderActivity extends Activity {
         });
         reader.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-                if (view.getUrl() == null || !view.getUrl().startsWith(origin + "/read-along")) return false;
+                if (!ReadingFlow.isReader(origin, view.getUrl())) return false;
                 if (pendingFile != null) pendingFile.onReceiveValue(null);
                 pendingFile = callback;
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -91,6 +91,10 @@ public final class ReaderActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==2 && result==RESULT_OK && data!=null && reader!=null && ReadingFlow.isReader(origin, reader.getUrl())){
+            String target=data.getStringExtra("passage"), book=data.getStringExtra("book");
+            if(target!=null && book!=null)reader.evaluateJavascript("window.dispatchEvent(new CustomEvent('island-reading-note',{detail:{book:"+org.json.JSONObject.quote(book)+",passage:"+org.json.JSONObject.quote(target)+",version:"+data.getIntExtra("edition",-1)+"}}))",null);
+        }
         if (request == 1 && pendingFile != null) {
             Uri uri = data == null ? null : data.getData();
             pendingFile.onReceiveValue(result == RESULT_OK && uri != null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);

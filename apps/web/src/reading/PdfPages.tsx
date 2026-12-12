@@ -1,10 +1,15 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
-let pdfjsPromise: Promise<typeof import("pdfjs-dist/legacy/build/pdf.mjs")> | null = null;
+let pdfjsPromise: Promise<
+  typeof import("pdfjs-dist/legacy/build/pdf.mjs")
+> | null = null;
 function pdfjs() {
   return (pdfjsPromise ??= (async () => {
     const lib = await import("pdfjs-dist/legacy/build/pdf.mjs");
-    const workerUrl = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).href;
+    const workerUrl = new URL(
+      "pdfjs-dist/legacy/build/pdf.worker.min.mjs",
+      import.meta.url,
+    ).href;
     lib.GlobalWorkerOptions.workerSrc = workerUrl;
     return lib;
   })());
@@ -13,7 +18,9 @@ function pdfjs() {
 type LoadedBook = {
   close: () => Promise<void>;
   lib: Awaited<ReturnType<typeof pdfjs>>;
-  doc: Awaited<ReturnType<Awaited<ReturnType<typeof pdfjs>>["getDocument"]>["promise"]>;
+  doc: Awaited<
+    ReturnType<Awaited<ReturnType<typeof pdfjs>>["getDocument"]>["promise"]
+  >;
 };
 
 /**
@@ -30,7 +37,12 @@ export function PdfPage({
   width: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [failed, fail] = useState(false);
   useEffect(() => {
+    fail(false);
+    let task:
+      | ReturnType<Awaited<ReturnType<typeof book.doc.getPage>>["render"]>
+      | undefined;
     let cancelled = false;
     const canvasEl = canvas.current;
     if (!canvasEl) return;
@@ -45,21 +57,32 @@ export function PdfPage({
         canvasEl.height = viewport.height * dpr;
         canvasEl.style.width = `${viewport.width}px`;
         canvasEl.style.height = `${viewport.height}px`;
-        await page.render({
+        task = page.render({
           canvas: canvasEl,
           canvasContext: canvasEl.getContext("2d")!,
           viewport,
           transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
-        }).promise;
+        });
+        await task.promise;
       } catch {
-        /* a failed page shows a blank sheet; flipping again usually heals */
+        if (!cancelled) fail(true);
       }
     })();
     return () => {
       cancelled = true;
+      task?.cancel();
     };
   }, [book, pageNumber, width]);
-  return <canvas ref={canvas} className="pdf-page" />;
+  return (
+    <>
+      {failed && <p role="alert">本页图像无法显示，可以换页或重新选择 PDF。</p>}
+      <canvas
+        ref={canvas}
+        aria-label={`PDF 第 ${pageNumber} 页`}
+        className="pdf-page"
+      />
+    </>
+  );
 }
 
 /** Loads a PDF document from raw bytes (fetched by the caller). */

@@ -26,7 +26,7 @@ export default {
     });
     const result = await response.json();
     if(!response.ok) {
-      if([401,403,404].includes(response.status)) this.resetDevice();
+      if(result?.error?.code==="DEVICE_EXPIRED" || (path==="/device" && [401,403,404].includes(response.status))) this.resetDevice();
       throw new Error(result.error?.message || "连接失败，请重试");
     }
     return result;
@@ -49,7 +49,7 @@ export default {
       this.token=pair.token;
       localStorage.setItem(deviceKey,pair.token);
       localStorage.setItem(deviceKey+"-code",pair.code);
-      this.setData({code:pair.code,status:""});
+      this.setData({code:pair.code,status:"请在五分钟内配对，过期会自动换码。"});
       return;
     }
     const state=await this.call("/device");
@@ -65,17 +65,20 @@ export default {
       guide:passage.guide,question:passage.question,excerpt:state.excerpt || passage.text || "",code:""});
   },
   async tick() {
-    if(!this.active || this.running) return;
-    this.running=true;
-    try{await this.refresh();}
-    catch(e){if(this.active)this.setData({status:e.message});}
-    finally{this.running=false;}
+    if(!this.active || this.polling || this.running) return;
+    this.polling=this.refresh();
+    try{await this.polling;}
+    catch(e){if(this.active)this.setData({status:e.message || "连接暂时中断，正在重试"});}
+    finally{this.polling=null;}
   },
   async perform(action, status) {
     if(this.running || !this.current)return;
     this.running=true;
-    try{await action();await this.refresh();this.setData({status});}
-    catch(e){this.setData({status:e.message});}
+    try{
+      if(this.polling)await this.polling;
+      if(!this.active || !this.current)return;
+      await action();await this.refresh();if(this.active)this.setData({status});
+    }catch(e){if(this.active)this.setData({status:e.message || "操作未完成，请重试"});}
     finally{this.running=false;}
   },
   move(delta) {
@@ -137,7 +140,7 @@ export default {
   <view class="reader">
     <text class="meta">{{source}}</text>
     <text class="title">{{title}}</text>
-    <view ink:if="{{!paired}}"><text class="code">{{code}}</text><text>在手机上打开精读，选择「连接 Rokid 眼镜」。</text></view>
+    <view ink:if="{{!paired}}"><text class="code">{{code}}</text><text>手机打开本书，点「使用眼镜？连接设备」，输入上面的八位码。</text></view>
     <view ink:if="{{draft}}"><text class="line">核对私人笔记</text><text class="line">{{draft}}</text><button bindtap="save">确认保存</button><button bindtap="discard">取消</button></view>
     <view ink:if="{{paired && !draft}}">
       <text ink:if="{{excerpt}}" class="line">{{excerpt}}</text>
