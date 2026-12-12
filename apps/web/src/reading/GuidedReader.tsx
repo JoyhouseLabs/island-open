@@ -26,6 +26,7 @@ type Reading = {
   passageId: string;
   revision: number;
   notes: Note[];
+  dictations?: { id: string; version: number; passageId: string; text: string }[];
   pairedDevices?: number;
   voice?: ReadingVoice;
 };
@@ -353,6 +354,22 @@ function Reader({
     "摘选已发送，已配对的眼镜可在十分钟内读取。",
   );
   const count = state.pairedDevices ?? 0;
+  const incoming = state.dictations?.find(item => item.version === state.version && item.passageId === passage.id);
+  const alreadyImported = !!incoming && draft?.received?.includes(incoming.id);
+  const combined = incoming && !alreadyImported
+    ? [draft?.text, incoming.text].filter(Boolean).join("\n")
+    : draft?.text ?? "";
+  const clearIncoming = () => incoming && api(path + "/dictations/" + incoming.id, { method: "DELETE" });
+  const receive = () => {
+    if (!incoming || combined.length > 1000) return;
+    void perform(async () => {
+      if (!alreadyImported) {
+        setDrafts(d => ({ ...d, [key]: { id: crypto.randomUUID(), text: combined,
+          received: [...(draft?.received ?? []), incoming.id] } }));
+      }
+      await clearIncoming();
+    }, "口述已填入，核对后点「保存感想」。");
+  };
   const noticeArea = (
     <div className="reading-feedback" aria-live="polite">
       {problem && <p role="alert">{problem}</p>}
@@ -479,6 +496,19 @@ function Reader({
       {!state.readerPdf && <LocalSource passage={passage} busy={busy} paired={count > 0} share={shareExcerpt} />}
       <section>
         <h2>私人笔记</h2>
+        {count > 0 && <details>
+          <summary>用眼镜口述</summary>
+          <p>在眼镜的「岛上精读」点「口述感想」，说完点「发到手机修改」。回到本段接收文字，十分钟内有效。</p>
+        </details>}
+        {incoming && <div className="reading-note" aria-live="polite">
+          <small>眼镜发来的口述</small>
+          <p>{incoming.text}</p>
+          {combined.length > 1000 && <p>合并后超过 1000 字，请先保存或缩短输入框中的文字。</p>}
+          <button disabled={busy || combined.length > 1000} onClick={receive}>
+            {alreadyImported ? "确认已接收" : draft?.text ? "追加到草稿" : "填入私人笔记"}
+          </button>
+          <button disabled={busy} onClick={() => void perform(async () => { await clearIncoming(); })}>忽略这条口述</button>
+        </div>}
         <label>
           这一段让我想到
           <textarea
@@ -492,7 +522,7 @@ function Reader({
               const text = e.target.value;
               setDrafts((d) => {
                 const next = { ...d };
-                if (text) next[key] = { id: crypto.randomUUID(), text };
+                if (text) next[key] = { ...d[key], id: crypto.randomUUID(), text };
                 else delete next[key];
                 return next;
               });

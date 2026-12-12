@@ -1,5 +1,5 @@
 // Tab-local drafts are kept separate from confirmed account notes.
-export type ReadingDraft = { id: string; text: string };
+export type ReadingDraft = { id: string; text: string; received?: string[] };
 export type ReadingDrafts = Record<string, ReadingDraft>;
 export function readDrafts(storage: Storage, key: string): ReadingDrafts {
   try {
@@ -15,6 +15,7 @@ export function readDrafts(storage: Storage, key: string): ReadingDrafts {
           /^[\da-f-]{36}$/i.test(d.id) &&
           typeof d.text === "string" &&
           d.text.length > 0 &&
+          (!d.received || (Array.isArray(d.received) && d.received.every(id => typeof id === "string"))) &&
           d.text.length <= 1000
         );
       }),

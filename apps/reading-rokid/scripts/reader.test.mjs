@@ -66,3 +66,15 @@ test("a tap while the glasses refresh is executed once after the poll",async()=>
   api.refresh=async()=>{};finish();await poll;await tap;
   assert.equal(calls.length,1);assert.equal(calls[0][2].passageId,"p2");
 });
+
+test("a dictated draft can be sent to its paired phone without saving a note", async () => {
+  const {api,calls,dictate} = screen();
+  dictate();
+  api.current.passage.id = "another";
+  await api.sendToPhone();
+  assert.match(calls[0][0], /^\/books\/a\/dictations\//);
+  assert.equal(calls[0][1], "PUT");
+  assert.equal(calls[0][2].passageId, "p1");
+  assert.equal(calls[0][2].text, "我的练习");
+  assert.equal(api.data.draft, "");
+});

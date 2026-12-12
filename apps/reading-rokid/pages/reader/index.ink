@@ -113,19 +113,36 @@ export default {
       this.recognition=recognition;
       recognition.lang="zh-CN";
       recognition.interimResults=false;
-      this.draftTarget={bookId:state.bookId,version:state.version,passageId:state.passage.id,title:this.data.title,id:crypto.randomUUID()};
+      this.draftTarget={bookId:state.bookId,version:state.version,passageId:state.passage.id,title:this.data.title,id:state.noteId || crypto.randomUUID()};
       recognition.onresult=event=>{
         if(!this.active || this.recognition!==recognition)return;
         const result=event.results[event.resultIndex || 0];
-        if(result && result.isFinal!==false) this.setData({draft:result[0].transcript.slice(0,1000),status:"核对后保存到「"+this.draftTarget.title+"」"});
+        if(result && result.isFinal!==false) this.setData({draft:result[0].transcript.slice(0,1000),status:"核对「"+this.draftTarget.title+"」的口述"});
       };
-      recognition.onerror=e=>{this.setData({status:e.message || "语音识别失败，可重试",recording:false});this.recognition=null;};
-      recognition.onend=()=>{this.recognition=null;this.setData({recording:false});};
+      recognition.onerror=e=>{
+        if(!this.active || this.recognition!==recognition)return;
+        this.setData({status:e.message || "语音识别失败，请重试",recording:false});this.recognition=null;
+      };
+      recognition.onend=()=>{
+        if(!this.active || this.recognition!==recognition)return;
+        this.recognition=null;this.setData({recording:false});
+        if(!this.data.draft)this.setData({status:"没有识别到文字，请再点一次口述感想"});
+      };
       this.setData({recording:true,status:"正在听，再点一次结束"});
       recognition.start();
     } catch(e){this.recognition=null;this.setData({recording:false,status:e.message});}
   },
   discard(){this.draftTarget=null;this.setData({draft:"",status:"已取消"});},
+  sendToPhone(){
+    const target=this.draftTarget, text=this.data.draft;
+    if(!target || !text || this.data.recording)return;
+    return this.perform(async()=>{
+      await this.call("/books/"+target.bookId+"/dictations/"+target.id,"PUT",{
+        passageId:target.passageId,version:target.version,text
+      });
+      this.setData({draft:""});this.draftTarget=null;
+    },"已发送。请在手机本段的私人笔记中核对。");
+  },
   save(){
     const target=this.draftTarget;
     if(!target || !this.data.draft)return;
@@ -141,14 +158,14 @@ export default {
     <text class="meta">{{source}}</text>
     <text class="title">{{title}}</text>
     <view ink:if="{{!paired}}"><text class="code">{{code}}</text><text>手机打开本书，点「使用眼镜？连接设备」，输入上面的八位码。</text></view>
-    <view ink:if="{{draft}}"><text class="line">核对私人笔记</text><text class="line">{{draft}}</text><button bindtap="save">确认保存</button><button bindtap="discard">取消</button></view>
+    <view ink:if="{{draft}}"><text class="line">核对私人笔记</text><text class="line">{{draft}}</text><button bindtap="sendToPhone" disabled="{{recording}}">发到手机修改</button><button bindtap="save" disabled="{{recording}}">直接保存笔记</button><button bindtap="discard">取消</button></view>
     <view ink:if="{{paired && !draft}}">
+      <button ink:if="{{!voiceStatus}}" bindtap="dictate">{{recording ? "结束口述" : "口述感想"}}</button>
       <text ink:if="{{excerpt}}" class="line">{{excerpt}}</text>
       <text class="line">{{guide}}</text><text class="line">{{question}}</text>
       <button ink:if="{{voiceEnabled}}" bindtap="conversation">{{voiceStatus ? "结束或取消对话" : "和小墨聊本段"}}</button>
       <text ink:if="{{voiceStatus}}" class="line">{{voiceStatus === "requested" ? "等待手机确认" : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>
       <view ink:if="{{!voiceStatus}}" class="controls"><button bindtap="previous">上一段</button><button bindtap="speak">朗读</button><button bindtap="next">下一段</button></view>
-      <button ink:if="{{!voiceStatus}}" bindtap="dictate">{{recording ? "结束口述" : "口述感想"}}</button>
     </view>
     <text class="line">{{status}}</text>
   </view>
