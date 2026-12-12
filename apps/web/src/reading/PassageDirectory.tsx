@@ -116,7 +116,7 @@ export function PassageDirectory({ passages, current, busy, onChoose }: Props) {
                         disabled={busy}
                         onClick={() => {
                           close();
-                          if (!selected) onChoose(passage.id);
+                          onChoose(passage.id);
                         }}
                       >
                         <span className="directory-number">{number}</span>

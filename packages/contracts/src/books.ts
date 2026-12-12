@@ -9,6 +9,8 @@ export type BookChapter = {
   media?: ChapterMedia[];
 };
 export type Book = {
+  /** Reader API metadata for books with a hosted guided-reading copy. */
+  hasGuidedPdf?: boolean;
   id: string;
   title: string;
   author: string;

@@ -251,3 +251,13 @@
 .directory-number { width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .directory-current { color: var(--leaf); white-space: nowrap; }
 .passage-directory button:focus-visible, .passage-directory summary:focus-visible { outline-offset: -3px; }
+
+.guided .hosted-source { padding: 12px; }
+.source-heading, .source-pages { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.source-heading { margin-bottom: 12px; }
+.source-heading h2 { font-size: 1.1rem; margin: 0; }
+.hosted-source .pdf-page { display: block; }
+.source-pages { margin-top: 12px; }
+.guided .source-pages label { display: inline-flex; align-items: center; gap: 3px; margin: 0; font-size: .88rem; }
+.guided .source-pages input { width: 3.2em; margin: 0; padding: 7px 2px; text-align: center; }
+.source-study { width: 100%; margin-top: 12px; }

@@ -24,7 +24,7 @@ export default function BooksPage() {
         <div>
           <h1>共读书架</h1>
           <p>
-            选一本书，慢慢翻。你写的笔记，读同一本书的人都能看到——像一起坐在灯下读书。
+            选一本书开始阅读。共读笔记会与同书读者分享。
           </p>
         </div>
         <Link to="/read-along" className="small-button">眼镜精读</Link>
@@ -44,7 +44,7 @@ export default function BooksPage() {
             <div className={`book-spine-preview${book.pdf ? " pdf" : ""}`}>
               {book.pdf ? <FileText size={22} /> : <BookOpen size={22} />}
               <span>
-                {book.chapters.length > 0 ? `${book.chapters.length} 页` : "PDF"}
+                {book.hasGuidedPdf ? "原书 PDF" : book.chapters.length > 0 ? `${book.chapters.length} 页` : "PDF"}
               </span>
             </div>
             <strong>{book.title}</strong>

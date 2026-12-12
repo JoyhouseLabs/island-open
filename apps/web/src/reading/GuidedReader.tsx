@@ -3,6 +3,7 @@ import { readingPageRange } from "@island/contracts";
 import type { AuthConfig, Book, ReadingPassage, User } from "@island/contracts";
 import { api, RequestError } from "../api";
 import EmailLoginForm from "../auth/EmailLoginForm";
+import HostedSource from "./HostedSource";
 import LocalSource from "./LocalSource";
 import { ReadingDevices, type ReadingVoice } from "./ReadingDevices";
 import { persistDrafts, readDrafts, type ReadingDrafts } from "./readingDrafts";
@@ -18,6 +19,7 @@ type Note = {
   body: string;
 };
 type Reading = {
+  readerPdf?: string | null;
   title: string;
   version: number;
   passages: ReadingPassage[];
@@ -43,6 +45,7 @@ export default function GuidedReader() {
   const [selected, select] = useState("");
   const [error, fail] = useState("");
   const [ready, setReady] = useState(false);
+  const linkedBook = useRef(new URLSearchParams(location.search).get("book"));
   const load = async () => {
     setReady(false);
     fail("");
@@ -67,7 +70,14 @@ export default function GuidedReader() {
         } catch {
           /* Reading still works when storage is unavailable. */
         }
-        select(shelf.some((b) => b.id === last) ? last! : "");
+        let linked = linkedBook.current;
+        try {
+          linked ??= sessionStorage.getItem("guided-open-book");
+          sessionStorage.removeItem("guided-open-book");
+        } catch { /* Links also work when already signed in without storage. */ }
+        linkedBook.current = null;
+        const initial = linked ?? last;
+        choose(shelf.some(b => b.id === initial) ? initial! : "", me);
       }
     } catch (e) {
       fail(message(e));
@@ -76,12 +86,16 @@ export default function GuidedReader() {
     }
   };
   useEffect(() => {
+    if (linkedBook.current) {
+      try { sessionStorage.setItem("guided-open-book", linkedBook.current); } catch { /* Keep in memory. */ }
+      history.replaceState(history.state, "", location.pathname);
+    }
     void load();
   }, []);
-  function choose(id: string) {
-    if (user) {
+  function choose(id: string, account = user) {
+    if (account) {
       try {
-        const key = "guided-book:" + user.id;
+        const key = "guided-book:" + account.id;
         if (id) localStorage.setItem(key, id);
         else localStorage.removeItem(key);
       } catch {
@@ -108,8 +122,7 @@ export default function GuidedReader() {
           <small className="guided-eyebrow">林间书屋 · 小墨伴读</small>
           <h1>读一段，记下自己的想法</h1>
           <p>
-            登录后选书，按页码读纸书或本机
-            PDF。手机可以独立使用，眼镜可以稍后连接。
+            登录后可在手机上读原书、查看导读和保存笔记。
           </p>
           {config?.joyhouse && (
             <a href="/api/auth/joyhouse/start?returnTo=%2Fread-along">
@@ -192,6 +205,8 @@ function Reader({
       return {};
     }
   });
+  const [jump, jumpTo] = useState<{ page: number }>();
+  const guideCard = useRef<HTMLElement>(null);
   const [draftStored, stored] = useState(true);
   const devices = useRef<HTMLDivElement>(null);
   const cursor = useRef(0),
@@ -321,16 +336,17 @@ function Reader({
   const key = state.version + "/" + passage.id,
     draft = drafts[key],
     target = { version: state.version, passageId: passage.id };
-  const move = async (id: string) => {
-    if (
-      await perform(() =>
-        api(
-          path + "/position",
-          send("PUT", { ...target, passageId: id, revision: state.revision }),
-        ),
-      )
-    )
+  const move = async (id: string, study = false) => {
+    const next = state.passages.find(p => p.id === id);
+    if (!next) return;
+    if (id !== passage.id && !await perform(() =>
+      api(path + "/position", send("PUT", { ...target, passageId: id, revision: state.revision })),
+    )) return;
+    if (study) guideCard.current?.scrollIntoView({ block: "start" });
+    else {
+      jumpTo({ page: next.page });
       top.current?.scrollIntoView({ block: "start" });
+    }
   };
   const count = state.pairedDevices ?? 0;
   const noticeArea = (
@@ -378,6 +394,7 @@ function Reader({
         <button onClick={back}>‹ 精读书架</button>
         <button
           onClick={() => {
+            jumpTo(undefined);
             setReview(true);
             top.current?.scrollIntoView();
           }}
@@ -386,6 +403,9 @@ function Reader({
         </button>
       </div>
       <h1>{state.title}</h1>
+      {state.readerPdf && <HostedSource key={state.readerPdf}
+        url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
+        passages={state.passages} jump={jump} busy={busy} study={id => void move(id, true)} />}
       <button
         className="reading-setup"
         onClick={() => {
@@ -411,7 +431,7 @@ function Reader({
       </div>
       <PassageDirectory passages={state.passages} current={passage} busy={busy} onChoose={move} />
       {noticeArea}
-      <section className="reading-card">
+      <section ref={guideCard} className="reading-card">
         <small className="guided-eyebrow">
           {passage.source} · PDF 第 {readingPageRange(passage)} 页
         </small>
@@ -433,6 +453,7 @@ function Reader({
           {index + 1 === state.passages.length ? (
             <button
               onClick={() => {
+                jumpTo(undefined);
                 setReview(true);
                 top.current?.scrollIntoView();
               }}

@@ -94,8 +94,10 @@ function shelfBooks(scope: IslandConfigScope) {
   if (current) return current;
   const pending = api<{ books: unknown[] }>(`/content/books${contentQuery(scope)}`)
     .then(({ books }) => books.flatMap(book => {
-      const parsed = bookSchema.safeParse(book);
-      return parsed.success ? [parsed.data] : [];
+      if (!book || typeof book !== "object") return [];
+      const { hasGuidedPdf, ...definition } = book as Record<string, unknown>;
+      const parsed = bookSchema.safeParse(definition);
+      return parsed.success ? [{ ...parsed.data, hasGuidedPdf: hasGuidedPdf === true }] : [];
     }))
     .catch(() => builtinBooks)
     .finally(() => bookRequests.delete(key));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import {
   ChevronLeft,
   ChevronRight,
@@ -36,7 +36,14 @@ export default function BookReaderPage() {
   const shelf = useShelfBooks();
   const book = shelf?.find((b) => b.id === bookId) ?? null;
   const [pdf, setPdf] = useState<PdfBook>(null);
-  const [spread, setSpread] = useState(0); // spread index (2 pages each)
+  const [anchorPage, setAnchorPage] = useState(1);
+  const [single, setSingle] = useState(() => matchMedia("(max-width: 700px)").matches);
+  useEffect(() => {
+    const query = matchMedia("(max-width: 700px)");
+    const resize = () => setSingle(query.matches);
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
   const [flipping, setFlipping] = useState<"fwd" | "back" | null>(null);
   const [notes, setNotes] = useState<BookNote[]>([]);
   const [noteCursor,setNoteCursor]=useState<string|null>(null);
@@ -56,7 +63,7 @@ export default function BookReaderPage() {
   // PDF books load their document once.
   useEffect(() => {
     setPdf(null);
-    setSpread(0);
+    setAnchorPage(1);
     if (!book?.pdf) return;
     let alive = true;
     void contentAssetBytes(book.pdf)
@@ -69,9 +76,9 @@ export default function BookReaderPage() {
   }, [book?.pdf, bookId]);
 
   const pageCount = book ? (book.pdf ? (pdf?.doc.numPages ?? 0) : book.chapters.length) : 0;
-  const spreadCount = Math.max(1, Math.ceil(pageCount / 2));
-  const leftPage = spread * 2 + 1;
-  const rightPage = Math.min(pageCount, spread * 2 + 2);
+  const step = single ? 1 : 2;
+  const leftPage = anchorPage - (anchorPage - 1) % step;
+  const rightPage = Math.min(pageCount, leftPage + step - 1);
 
   const chapterText = useCallback(
     (page: number) => {
@@ -99,7 +106,7 @@ export default function BookReaderPage() {
   }, [book, refresh]);
 
   useEffect(() => {
-    if (!book || pageCount === 0) return;
+    if (!book || book.hasGuidedPdf || pageCount === 0) return;
     emitGrowth({ type: "book.opened", detail: book.id });
     if (progressTimer.current) clearTimeout(progressTimer.current);
     progressTimer.current = setTimeout(() => {
@@ -112,11 +119,11 @@ export default function BookReaderPage() {
 
   const turn = (dir: 1 | -1) => {
     if (flipping) return;
-    const next = spread + dir;
-    if (next < 0 || next >= spreadCount) return;
+    const next = leftPage + dir * step;
+    if (next < 1 || next > pageCount) return;
     setFlipping(dir === 1 ? "fwd" : "back");
     window.setTimeout(() => {
-      setSpread(next);
+      setAnchorPage(next);
       emitGrowth({ type: "book.page_read", detail: bookId });
       window.setTimeout(() => setFlipping(null), 320);
     }, 260);
@@ -213,6 +220,7 @@ export default function BookReaderPage() {
   };
   useEffect(() => () => explainAbort.current?.abort(), []);
 
+  if (book?.hasGuidedPdf) return <Navigate replace to={"/read-along?book=" + encodeURIComponent(bookId)} />;
   const myId = world.user?.id;
   if (book === null)
     return (
@@ -257,10 +265,10 @@ export default function BookReaderPage() {
           <button
             className="page-turn left"
             onClick={() => turn(-1)}
-            disabled={spread === 0}
+            disabled={leftPage <= 1}
             aria-label="上一页"
           >
-            <ChevronLeft size={20} />
+            <ChevronLeft size={20} />{single && "上一页"}
           </button>
           <div className={`book-spread${flipping ? ` flipping-${flipping}` : ""}`}>
             <div className="book-page left-page">
@@ -277,6 +285,7 @@ export default function BookReaderPage() {
               )}
               <span className="folio">{leftPage}</span>
             </div>
+            {!single && <>
             <div className="book-spine" />
             <div className="book-page right-page">
               {book?.pdf ? (
@@ -290,14 +299,15 @@ export default function BookReaderPage() {
               ) : null}
               {rightPage > leftPage && <span className="folio">{rightPage}</span>}
             </div>
+            </>}
           </div>
           <button
             className="page-turn right"
             onClick={() => turn(1)}
-            disabled={spread + 1 >= spreadCount}
+            disabled={rightPage >= pageCount}
             aria-label="下一页"
           >
-            <ChevronRight size={20} />
+            {single && "下一页"}<ChevronRight size={20} />
           </button>
         </section>
 
