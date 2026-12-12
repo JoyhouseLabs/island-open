@@ -94,3 +94,122 @@
   cursor: pointer;
   font-weight: 600;
 }
+.guided {
+  box-sizing: border-box;
+  scroll-padding: 16px;
+  --ink: #214d41;
+  --leaf: #215c49;
+}
+.guided header > span,
+.guided-eyebrow {
+  color: #526758;
+  letter-spacing: 0.06em;
+  font-size: 0.83rem;
+}
+.reader-top,
+.reading-progress,
+.pair-form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.reader-top button {
+  background: transparent;
+  border-color: transparent;
+  padding-left: 0;
+  color: var(--ink);
+}
+.reading-progress {
+  margin: 12px 0;
+  font-size: 0.9rem;
+  color: #486257;
+}
+.reading-progress progress {
+  flex: 1;
+  height: 0.5rem;
+  accent-color: var(--leaf);
+}
+.guided button,
+.guided summary,
+.guided-cta {
+  min-height: 44px;
+}
+.guided summary {
+  display: list-item;
+  align-content: center;
+}
+.guided button:focus-visible,
+.guided a:focus-visible,
+.guided summary:focus-visible {
+  outline: 3px solid #397956;
+  outline-offset: 3px;
+}
+.guided .reading-card {
+  padding: clamp(16px, 4vw, 30px);
+}
+.reading-prompt {
+  background: #edf4e8;
+  border-left: 3px solid #539070;
+  padding: 12px 16px;
+  margin: 20px 0;
+}
+.reading-prompt h3,
+.reading-prompt p,
+.reading-voice p {
+  margin: 0 0 8px;
+}
+.guided .guided-primary,
+.guided .guided-cta {
+  background: var(--leaf);
+  color: white;
+}
+.guided .guided-cta {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 7px;
+  padding: 0 14px;
+  text-decoration: none;
+}
+.reading-feedback:not(:empty) {
+  position: sticky;
+  top: 4px;
+  z-index: 2;
+  box-shadow: 0 2px 6px #2343;
+  border-radius: 8px;
+  background: #f8f9ed;
+}
+.reading-feedback p {
+  padding: 8px 12px;
+  margin: 0;
+}
+.reading-feedback [role="alert"] {
+  color: #822f29;
+}
+.reading-voice {
+  margin: 16px 0 32px;
+  padding: 16px 18px;
+  border: 1px solid #bbcbbd;
+  border-radius: 12px;
+}
+.reading-badge {
+  font-size: 0.8rem;
+  color: #476258;
+  float: right;
+}
+.pair-form {
+  align-items: end;
+  justify-content: start;
+  flex-wrap: wrap;
+}
+.pair-form label {
+  flex: 1;
+  min-width: 10em;
+}
+.pair-form input {
+  margin: 3px 0;
+}
+.guided canvas {
+  display: block;
+  max-width: 100%;
+}

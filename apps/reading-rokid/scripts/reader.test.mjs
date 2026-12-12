@@ -57,3 +57,12 @@ test("glasses only request voice, leaving the paid start and microphone consent 
   api.dictate();assert.equal(api.recognition,undefined);
   await api.conversation();assert.equal(calls[1][1],"DELETE");assert.equal(calls[1][0],"/books/a/voice/session");
 });
+test("a tap while the glasses refresh is executed once after the poll",async()=>{
+  const {api,calls}=screen();let finish;
+  api.current.next="p2";api.current.revision=2;
+  api.refresh=()=>new Promise(resolve=>{finish=resolve;});
+  const poll=api.tick();const tap=api.next();
+  await api.next();assert.equal(calls.length,0);
+  api.refresh=async()=>{};finish();await poll;await tap;
+  assert.equal(calls.length,1);assert.equal(calls[0][2].passageId,"p2");
+});

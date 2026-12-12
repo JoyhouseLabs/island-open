@@ -16,4 +16,7 @@ android {
     }
 }
 
-dependencies { implementation "io.agora.rtc:voice-rtc-basic:4.6.4" }
+dependencies {
+    implementation "io.agora.rtc:voice-rtc-basic:4.6.4"
+    testImplementation "junit:junit:4.13.2"
+}

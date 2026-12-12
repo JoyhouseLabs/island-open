@@ -28,6 +28,7 @@ public final class ConversationActivity extends Activity {
     private int edition, expectedAgent=1;
     private volatile boolean stopped=false;
     private boolean starting=false, joined=false;
+    private String passageTitle;
     private RtcEngine rtc;
     private AudioManager audio;
     private AudioDeviceInfo selected;
@@ -44,15 +45,18 @@ public final class ConversationActivity extends Activity {
         book=args.getQueryParameter("book");passage=args.getQueryParameter("passage");id=args.getQueryParameter("request");
         try{edition=Integer.parseInt(args.getQueryParameter("version"));}catch(Exception e){finish();return;}
         if(origin==null||book==null||passage==null||edition<1){finish();return;}
+        passageTitle=args.getQueryParameter("title");
         base=origin+"/api/guided/books/"+Uri.encode(book)+"/voice";
         cookie=CookieManager.getInstance().getCookie(origin);
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(1);layout.setPadding(36,80,36,40);
         setTitle("和小墨聊本段");status=new TextView(this);status.setTextSize(19);
         status.setText("麦克风音频将由声网及所配置的语音、模型服务处理。每次最多 5 分钟。对话不会自动写进笔记。");
+        TextView heading=new TextView(this);heading.setTextSize(24);heading.setText(passageTitle==null?"和小墨聊本段":passageTitle);layout.addView(heading);
         start=new Button(this);start.setText("选择音频设备并开始");start.setOnClickListener(v->permission());
-        Button end=new Button(this);end.setText("结束并回到书页");end.setOnClickListener(v->finish());
-        layout.addView(status);layout.addView(start);layout.addView(end);setContentView(layout);
+        Button end=new Button(this);end.setText("返回书页");end.setOnClickListener(v->finish());
+        layout.addView(status);layout.addView(start);
+        Button note=new Button(this);note.setText("回到本段写感想");note.setOnClickListener(v->{setResult(RESULT_OK,new android.content.Intent().putExtra("book",book).putExtra("passage",passage).putExtra("edition",edition));finish();});layout.addView(note);layout.addView(end);setContentView(layout);
     }
     private void permission(){
         ArrayList<String> list=new ArrayList<>();
@@ -99,7 +103,9 @@ public final class ConversationActivity extends Activity {
             if(body!=null){c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
                 try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}}
             int code=c.getResponseCode();
-            if(code<200||code>=300)throw new IOException("服务返回 "+code+"，请回到书页检查登录、段落或声网配置。");
+            if(code<200||code>=300){
+                throw new IOException(ReadingFlow.responseHint(code));
+            }
             try(BufferedReader in=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){
                 StringBuilder b=new StringBuilder();String line;while((line=in.readLine())!=null)b.append(line);
                 return new JSONObject(b.toString());

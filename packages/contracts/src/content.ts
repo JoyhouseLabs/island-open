@@ -42,10 +42,12 @@ export const readingPassageSchema = z.object({
   title: z.string().trim().min(1).max(80),
   source: z.string().trim().min(1).max(160),
   page: z.number().int().positive().max(20000),
+  endPage: z.number().int().positive().max(20000).optional(),
   text: z.string().trim().max(600).optional(),
   guide: z.string().trim().min(1).max(360),
   question: z.string().trim().min(1).max(200),
-}).strict();
+}).strict().refine(p => p.endPage === undefined || p.endPage >= p.page,
+  { message: "结束页不能早于起始页", path: ["endPage"] });
 export type ReadingPassage = z.infer<typeof readingPassageSchema>;
 
 export const bookSchema = z

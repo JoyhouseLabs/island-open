@@ -9,6 +9,7 @@ import { constructionSchema, deviceSchema, entityPlacementSchema, buildingOps, B
 export * from "./building.js";
 import { subSceneIds } from "./scenes.js";
 export * from "./books.js";
+export * from "./reading-directory.js";
 export * from "./cards.js";
 export * from "./content.js";
 export * from "./interactions.js";
