@@ -13,7 +13,7 @@ if (origin.href !== origin.origin + "/" || !(origin.protocol === "https:" ||
 const output = resolve(process.argv[3] || join(app,"dist/island-reading.aix"));
 const temp = await mkdtemp(join(tmpdir(),"island-reading-"));
 try {
-  for (const file of ["app.js","app.json","AGENTS.md","pages",".aix",".aixignore"])
+  for (const file of ["app.js","app.json","AGENTS.md","pages","lib",".aix",".aixignore"])
     await cp(join(app,file),join(temp,file),{recursive:true});
   const page=join(temp,"pages/reader/index.ink");
   const source=await readFile(page,"utf8");

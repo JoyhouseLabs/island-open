@@ -5,6 +5,7 @@ export type ReadingVoice = {
   enabled: boolean;
   id?: string;
   status?: string;
+  transport?: "glasses";
   passageId?: string;
   version?: number;
 };
@@ -60,6 +61,7 @@ export function ReadingDevices({
   const startUrl =
     voice?.enabled &&
     canStart &&
+    voice.transport !== "glasses" &&
     !differentPassage &&
     (!voice.status || voice.status === "requested")
       ? "island-reading://voice?" +
@@ -72,15 +74,15 @@ export function ReadingDevices({
         })
       : undefined;
   const micTitle =
-    voice?.status === "requested"
+    voice?.transport === "glasses" ? "查看眼镜通话" : voice?.status === "requested"
       ? "确认通话请求"
       : voice?.status
         ? "查看通话状态"
         : "和小墨聊本段";
   const voiceText: Record<string, string> = {
-    requested: "等待安卓确认麦克风和播放设备。",
+    requested: voice?.transport === "glasses" ? "眼镜正在连接语音。" : "等待安卓确认麦克风和播放设备。",
     starting: "小墨正在加入频道。",
-    active: "声网会话已创建。声音接通后，安卓会提示小墨已入会。",
+    active: voice?.transport === "glasses" ? "小墨正在眼镜端通话。" : "声网会话已创建。声音接通后，安卓会提示小墨已入会。",
     closing: "正在结束会话，请稍候。",
   };
   return (

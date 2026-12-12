@@ -1,6 +1,7 @@
 {
   "pages": ["pages/reader/index"],
   "engine": "^0.21.0",
+  "lifetime": "scene",
   "permissions": ["INTERNET", "RECORD_AUDIO"],
   "window": { "navigationBarTitleText": "小墨书童" }
 }

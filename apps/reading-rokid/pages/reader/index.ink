@@ -2,10 +2,11 @@
 {"target":"_blank","navigationBarTitleText":"小墨书童","description":"打开已配对的书，逐段阅读并记录私人感想"}
 </script>
 <script setup>
+import { createAgoraVoiceSession } from "../../lib/agora-aiui/session.js";
 const base = "https://island.joyhouse.chat/api/guided";
 const deviceKey = "island-guided-device";
 export default {
-  data: { screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, voiceStatus:"" },
+  data: { screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", voiceStatus:"", voiceTransport:"" },
   onLoad() {
     this.active = true;
     this.token = localStorage.getItem(deviceKey) || "";
@@ -15,6 +16,7 @@ export default {
   },
   onHide() {
     this.hidden=true;
+    void this.endDirect();
     const recognition=this.recognition;
     this.recognition=null;
     this.setData({recording:false});
@@ -22,19 +24,20 @@ export default {
   },
   onShow(){this.hidden=false;},
   onVoiceWakeup(event){
-    if(!this.active || this.hidden || !this.current || this.data.voiceStatus || this.running)return;
+    if(!this.active || this.hidden || !this.current || this.data.voiceStatus || this.direct || this.running)return;
     event.preventDefault();
     if(!this.recognition)this.listen("command");
   },
   onUnload() {
     this.active=false;
+    void this.endDirect();
     clearInterval(this.timer);
     this.recognition?.abort();
     speechSynthesis.cancel();
   },
-  async call(path, method="GET", body) {
+  async call(path, method="GET", body, signal) {
     const response = await fetch(base+path, {
-      method, headers:{ ...(body ? {"Content-Type":"application/json"} : {}), ...(this.token ? {Authorization:"Bearer "+this.token} : {}) },
+      method, signal, headers:{ ...(body ? {"Content-Type":"application/json"} : {}), ...(this.token ? {Authorization:"Bearer "+this.token} : {}) },
       ...(body ? {body:JSON.stringify(body)} : {})
     });
     const result = await response.json();
@@ -45,7 +48,8 @@ export default {
     return result;
   },
   resetDevice() {
-    this.setData({voiceEnabled:false,voiceStatus:""});
+    void this.endDirect();
+    this.setData({voiceEnabled:false,glassesEnabled:false,voiceStatus:""});
     this.cardKey="";this.screens=[];
     this.token="";
     this.current=null;
@@ -66,13 +70,16 @@ export default {
       this.setData({code:pair.code,status:"请在五分钟内配对，过期会自动换码。"});
       return;
     }
+    const checkedId=this.direct?.id;
     const state=await this.call("/device");
     if (!this.active || !state.paired) return;
     const passage=state.passage;
     this.current=state;
     const voice=state.voice || {};
     if(voice.status && !this.data.voiceStatus){const recognition=this.recognition;this.recognition=null;recognition?.abort();this.setData({recording:false});speechSynthesis.cancel();}
-    this.setData({voiceEnabled:!!voice.enabled,voiceStatus:voice.status || ""});
+    if(checkedId && this.direct?.id===checkedId &&
+       (voice.id!==checkedId || voice.status==="closing" || this.direct.revision!==state.revision)) void this.endDirect();
+    this.setData({voiceEnabled:!!voice.enabled,glassesEnabled:!!voice.glassesEnabled,voiceStatus:voice.status || "",voiceTransport:voice.transport || ""});
 
     if(!this.data.paired)this.setData({status:"眼镜已连接"});
     this.setData({paired:true,title:passage.title,source:"原书第 "+passage.page+" 页",code:""});
@@ -117,7 +124,7 @@ export default {
     if(!this.active || this.polling || this.running) return;
     this.polling=this.refresh();
     try{await this.polling;}
-    catch(e){if(this.active)this.setData({status:e.message || "连接暂时中断，正在重试"});}
+    catch(e){await this.endDirect();if(this.active)this.setData({status:e.message || "连接暂时中断，正在重试"});}
     finally{this.polling=null;}
   },
   async perform(action, status) {
@@ -131,7 +138,7 @@ export default {
     finally{this.running=false;}
   },
   move(delta) {
-    if(!this.current || this.data.draft || this.recognition || this.data.voiceStatus)return;
+    if(!this.current || this.data.draft || this.recognition || this.data.voiceStatus || this.direct)return;
     const state=this.current;
     const page=state.passage.page+delta;
     if(!state.pageCount){this.setData({status:"本书暂未建立原书页码索引"});return;}
@@ -140,22 +147,66 @@ export default {
   },
   previous(){return this.move(-1);},
   next(){return this.move(1);},
-  conversation(){
-    if(!this.current || this.data.draft || this.recognition || !this.data.voiceEnabled)return;
+  async conversation(){
+    if(this.direct)return this.endDirect();
+    if(!this.active || this.hidden || this.running || !this.current || this.current.voice?.id ||
+       this.data.draft || this.recognition || !this.data.glassesEnabled)return;
+    speechSynthesis.cancel();
+    const state=this.current;
+    const target={version:state.version,passageId:state.passage.id,revision:state.revision};
+    const path="/books/"+state.bookId+"/voice";
+    const call={id:null,revision:state.revision};
+    const session=createAgoraVoiceSession({timeout:30000,backend:{
+      createSession:async()=>{
+        // Let an in-flight reservation resolve so SDK cleanup can release its exact id after cancellation.
+        const reservation=await this.call(path+"/glasses","POST",target);
+        call.id=reservation.id;
+        return reservation;
+      },
+      startAgent:({sessionId,signal})=>this.call(path+"/"+sessionId+"/glasses-start","POST",target,signal),
+      stopSession:({sessionId,signal})=>this.call(path+"/"+sessionId,"DELETE",undefined,signal),
+    }});
+    call.session=session;
+    this.direct=call;
+    this.setData({directPhase:"connecting",status:"正在连接眼镜麦克风与小墨…"});
+    const release=()=>{
+      if(this.direct!==call)return;
+      const {lifecycle,error}=session.getState();
+      if(lifecycle!=="failed" && lifecycle!=="stopped")return;
+      session.removeEventListener("statechange",release);
+      clearTimeout(call.timer);
+      this.direct=null;
+      const hints={UNSUPPORTED:"眼镜运行环境缺少双向语音能力",MICROPHONE:"请检查眼镜麦克风权限",
+        MEDIA:"眼镜音频未连通，请核对网络和声网双向 WHIP 开通状态",BACKEND:"本页的眼镜通话请求未能创建",AGENT:"小墨未能加入本页通话"};
+      if(this.active)this.setData({directPhase:"",voiceStatus:"",status:error ? (hints[error.code] || "眼镜语音未接通") : "眼镜通话已结束"});
+    };
+    session.addEventListener("statechange",release);
+    try{
+      await session.start();
+      if(this.direct!==call || this.hidden || !this.active)return;
+      this.setData({directPhase:"active",status:"眼镜已接入本页伴读，可以说话"});
+      call.timer=setTimeout(()=>void this.endDirect(),300000);
+    }catch{release();}
+  },
+  endDirect(){
+    return this.direct?.session.stop();
+  },
+  androidConversation(){
+    if(this.direct || !this.current || this.data.draft || this.recognition || !this.data.voiceEnabled)return;
     const s=this.current, path="/books/"+s.bookId+"/voice";
     if(s.voice?.id)return this.perform(()=>this.call(path+"/"+s.voice.id,"DELETE"),"已请求结束对话");
     speechSynthesis.cancel();
     return this.perform(()=>this.call(path+"/request","POST",{version:s.version,passageId:s.passage.id}),"请在安卓应用确认麦克风与播放设备");
   },
   speak(){
-    if(!this.current || this.recognition || this.data.voiceStatus)return;
+    if(!this.current || this.recognition || this.data.voiceStatus || this.direct)return;
     const text=this.data.screenText;
     speechSynthesis.cancel();
     speechSynthesis.speak(new SpeechSynthesisUtterance(text),"enqueue");
   },
   dictate(){
     if(this.recognition){this.recognition.stop();return;}
-    if(!this.current || this.running || this.data.draft || this.data.voiceStatus)return;
+    if(!this.current || this.running || this.data.draft || this.data.voiceStatus || this.direct)return;
     this.listen("note");
   },
   listen(mode){
@@ -181,7 +232,7 @@ export default {
       recognition.onend=()=>{
         if(!this.active || this.hidden || this.recognition!==recognition)return;
         this.recognition=null;this.setData({recording:false});
-        if(!this.current || this.data.voiceStatus)return;
+        if(!this.current || this.data.voiceStatus || this.direct)return;
         if(mode==="command"){
           const command=text.replace(/[\s，。！？、,.!?]/g,"");
           if(this.data.draft){
@@ -214,7 +265,7 @@ export default {
   },
   deliverDraft(){
     const target=this.draftTarget, text=this.data.draft;
-    if(!target || !text || this.running || this.data.recording || this.data.voiceStatus)return;
+    if(!target || !text || this.running || this.data.recording || this.data.voiceStatus || this.direct)return;
     this.setData({retryAvailable:false});
     return this.perform(async()=>{
       await this.call("/books/"+target.bookId+"/dictations/"+target.id,"PUT",{
@@ -237,12 +288,13 @@ export default {
       <text class="line">{{screenText}}</text>
       <view class="controls"><button bindtap="previousScreen">上一屏</button><button bindtap="nextScreen">下一屏</button><button bindtap="tools">工具</button></view>
       <view ink:if="{{!more && !draft && !recording}}" class="controls"><button bindtap="previous">原书上一页</button><button bindtap="next">原书下一页</button></view>
+      <button ink:if="{{glassesEnabled && !draft && !recording && (!voiceStatus || directPhase)}}" bindtap="conversation">{{directPhase ? "结束眼镜通话" : "在眼镜上和小墨聊"}}</button>
       <view ink:if="{{more || draft || recording || voiceStatus}}">
       <button bindtap="speak">朗读本屏</button>
-      <button ink:if="{{!voiceStatus && !draft}}" bindtap="dictate">{{recording ? "结束聆听" : "口述感想"}}</button>
+      <button ink:if="{{!directPhase && !voiceStatus && !draft}}" bindtap="dictate">{{recording ? "结束聆听" : "口述感想"}}</button>
       <view ink:if="{{draft && !voiceStatus && retryAvailable}}"><button bindtap="deliverDraft">重试</button><button bindtap="discard">取消口述</button></view>
-      <button ink:if="{{voiceEnabled && !draft}}" bindtap="conversation">{{voiceStatus ? "结束或取消对话" : "和小墨聊本段"}}</button>
-      <text ink:if="{{voiceStatus}}" class="line">{{voiceStatus === "requested" ? "等待手机确认" : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>
+      <button ink:if="{{voiceEnabled && !directPhase && !draft}}" bindtap="androidConversation">{{voiceStatus ? "结束或取消对话" : "用安卓通话"}}</button>
+      <text ink:if="{{voiceStatus && !directPhase}}" class="line">{{voiceStatus === "requested" ? (voiceTransport === "glasses" ? "等待眼镜连接" : "等待手机确认") : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>
       </view>
     </view>
   </view>

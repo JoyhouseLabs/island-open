@@ -6,11 +6,11 @@ import { randomUUID } from "node:crypto";
 
 const ink = await readFile(new URL("../pages/reader/index.ink", import.meta.url), "utf8");
 const script = ink.match(/<script setup>([\s\S]*?)<\/script>/)[1];
-function screen() {
+function screen(createAgoraVoiceSession) {
   const calls = [];
   let recognizer;
-  const api = vm.runInNewContext(script.replace("export default", "globalThis.page ="), {
-    crypto: { randomUUID }, speechSynthesis: { cancel() {} },
+  const api = vm.runInNewContext(script.replace(/^import .*;$/m, "").replace("export default", "globalThis.page ="), {
+    createAgoraVoiceSession, clearTimeout, setTimeout, crypto: { randomUUID }, speechSynthesis: { cancel() {} },
     SpeechRecognition: class {
       constructor() { recognizer = this; }
       start() {}
@@ -55,15 +55,15 @@ test("a failed transfer keeps the draft and retry reuses the exact target", asyn
   await api.deliverDraft();
   assert.deepEqual(calls[0],calls[1]);assert.equal(api.data.draft,"");
 });
-test("glasses only request voice, leaving the paid start and microphone consent to Android", async()=>{
+test("the explicit Android option requests a phone handoff", async()=>{
   const {api,calls}=screen();
   api.data.voiceEnabled=true; api.current.voice={enabled:true};
-  await api.conversation();
+  await api.androidConversation();
   assert.equal(calls[0][0],"/books/a/voice/request");
   assert.equal(calls[0][2].passageId,"p1");
   api.data.voiceStatus="active";api.current.voice.id="session";
   api.dictate();assert.equal(api.recognition,undefined);
-  await api.conversation();assert.equal(calls[1][1],"DELETE");assert.equal(calls[1][0],"/books/a/voice/session");
+  await api.androidConversation();assert.equal(calls[1][1],"DELETE");assert.equal(calls[1][0],"/books/a/voice/session");
 });
 test("a tap while the glasses refresh is executed once after the poll",async()=>{
   const {api,calls}=screen();let finish;
@@ -113,4 +113,22 @@ test("explanation screens and questions stay on the same PDF page",()=>{
   api.explainScreen();api.nextScreen();assert.equal(api.screenIndex,1);
   api.questionScreen();assert.equal(api.data.screenLabel,"问题");
   api.nextScreen();assert.equal(api.data.screenLabel,"问题");assert.equal(calls.length,0);
+});
+
+test("a direct call reserves on the glasses, starts the agent after media and releases on hide",async()=>{
+  let backend, phase="idle", notify;
+  const session={addEventListener:(_event,fn)=>{notify=fn;},removeEventListener(){},getState:()=>({lifecycle:phase}),
+    async start(){const r=await backend.createSession({});await backend.startAgent({sessionId:r.id});phase="running";},
+    async stop(){phase="stopped";notify();await backend.stopSession({sessionId:"direct-call"});}};
+  const {api,calls}=screen(options=>{backend=options.backend;return session;});
+  api.data.glassesEnabled=true; api.current.revision=3;
+  api.call=async(path,method,body)=>{calls.push({path,method,body});return {id:"direct-call"};};
+  await api.conversation();
+  assert.equal(api.data.directPhase,"active");
+  assert.deepEqual(calls.map(c=>c.path),["/books/a/voice/glasses","/books/a/voice/direct-call/glasses-start"]);
+  assert.equal(calls[1].body.revision,3);
+  api.dictate();assert.equal(api.recognition,undefined);
+  api.onHide();
+  assert.equal(api.direct,null);
+  assert.equal(calls.at(-1).method,"DELETE");
 });
