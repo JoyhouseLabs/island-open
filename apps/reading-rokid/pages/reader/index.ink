@@ -5,12 +5,66 @@
 import { createAgoraVoiceSession } from "../../lib/agora-aiui/session.js";
 const base = "https://island.joyhouse.chat/api/guided";
 const deviceKey = "island-guided-device";
+// Keep touch, temple navigation, and the displayed actions in the same order.
+function readerActions(state) {
+  if (!state.paired) return [];
+  const screens=[["previousScreen","上一屏"],["nextScreen","下一屏"]];
+  if (state.directPhase) return [...screens,["conversation","结束眼镜通话"]];
+  if (state.voiceStatus) return [...screens,["androidConversation","结束或取消对话"]];
+  if (state.recording) return [...screens,["dictate","结束聆听"]];
+  if (state.draft) return state.retryAvailable ? [...screens,["deliverDraft","重试"],["discard","取消口述"]] : screens;
+  if (state.more) {
+    const tools=[["tools","返回"],["speak","朗读本屏"],["dictate","口述感想"]];
+    if (state.voiceEnabled) tools.push(["androidConversation","用安卓通话"]);
+    return tools;
+  }
+  const actions=[...screens,["tools","工具"],
+    ["previous","原书上一页"],["next","原书下一页"]];
+  if (state.glassesEnabled) actions.push(["conversation","在眼镜上和小墨聊"]);
+  return actions;
+}
 export default {
-  data: { screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", voiceStatus:"", voiceTransport:"" },
+  data: { selected:"nextScreen", buttons:[], screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", voiceStatus:"", voiceTransport:"" },
+  update(patch) {
+    if (["selected","paired","more","directPhase","voiceStatus","recording","draft","retryAvailable","voiceEnabled","glassesEnabled"].some(key=>key in patch)) {
+      const state={...this.data,...patch};
+      const actions=readerActions(state);
+      const index=actions.findIndex(([id])=>id===state.selected);
+      const cursor=index>=0 ? index : Math.max(0,actions.findIndex(([id])=>id==="nextScreen"));
+      const start=Math.floor(cursor/3)*3;
+      patch.selected=actions[cursor]?.[0] || "";
+      patch.buttons=actions.slice(start,start+3).map(([id,label])=>({
+        id, label, chosen:id===patch.selected
+      }));
+    }
+    this.setData(patch);
+  },
+  onKeyUp(event) {
+    if (!this.active || this.hidden || !this.data.paired) return;
+    const actions=readerActions(this.data);
+    if (!actions.length) return;
+    const index=actions.findIndex(([id])=>id===this.data.selected);
+    if (event.code==="Enter") {
+      event.preventDefault();
+      if (index>=0) return this[actions[index][0]]();
+      return;
+    }
+    const backwards=event.code==="ArrowUp" || event.code==="ArrowLeft";
+    if (!backwards && event.code!=="ArrowDown" && event.code!=="ArrowRight") return;
+    event.preventDefault();
+    const next=(Math.max(0,index)+(backwards ? -1 : 1)+actions.length)%actions.length;
+    this.update({selected:actions[next][0]});
+  },
+  tapAction(event) {
+    const id=event.currentTarget.dataset.action;
+    if (!this.data.buttons.some(button=>button.id===id)) return;
+    this.update({selected:id});
+    return this[id]();
+  },
   onLoad() {
     this.active = true;
     this.token = localStorage.getItem(deviceKey) || "";
-    this.setData({code:localStorage.getItem(deviceKey+"-code") || ""});
+    this.update({code:localStorage.getItem(deviceKey+"-code") || ""});
     this.tick();
     this.timer = setInterval(()=>this.tick(),4000);
   },
@@ -19,7 +73,7 @@ export default {
     void this.endDirect();
     const recognition=this.recognition;
     this.recognition=null;
-    this.setData({recording:false});
+    this.update({recording:false});
     recognition?.abort();
   },
   onShow(){this.hidden=false;},
@@ -57,7 +111,7 @@ export default {
   },
   resetDevice() {
     void this.endDirect();
-    this.setData({voiceEnabled:false,glassesEnabled:false,voiceStatus:""});
+    this.update({voiceEnabled:false,glassesEnabled:false,voiceStatus:""});
     this.cardKey="";this.screens=[];
     this.token="";
     this.current=null;
@@ -66,7 +120,7 @@ export default {
     this.recognition?.abort();
     this.recognition=null;
     this.draftTarget=null;
-    this.setData({paired:false,recording:false,draft:"",code:"",guide:"",excerpt:"",source:"",question:"",title:"小墨书童"});
+    this.update({paired:false,recording:false,draft:"",code:"",guide:"",excerpt:"",source:"",question:"",title:"小墨书童"});
   },
   async refresh() {
     if (!this.token) {
@@ -75,7 +129,7 @@ export default {
       this.token=pair.token;
       localStorage.setItem(deviceKey,pair.token);
       localStorage.setItem(deviceKey+"-code",pair.code);
-      this.setData({code:pair.code,status:"请在五分钟内配对，过期会自动换码。"});
+      this.update({code:pair.code,status:"请在五分钟内配对，过期会自动换码。"});
       return;
     }
     const checkedId=this.direct?.id;
@@ -84,13 +138,13 @@ export default {
     const passage=state.passage;
     this.current=state;
     const voice=state.voice || {};
-    if(voice.status && !this.data.voiceStatus){const recognition=this.recognition;this.recognition=null;recognition?.abort();this.setData({recording:false});speechSynthesis.cancel();}
+    if(voice.status && !this.data.voiceStatus){const recognition=this.recognition;this.recognition=null;recognition?.abort();this.update({recording:false});speechSynthesis.cancel();}
     if(checkedId && this.direct?.id===checkedId &&
        (voice.id!==checkedId || voice.status==="closing" || this.direct.revision!==state.revision)) void this.endDirect();
-    this.setData({voiceEnabled:!!voice.enabled,glassesEnabled:!!voice.glassesEnabled,voiceStatus:voice.status || "",voiceTransport:voice.transport || ""});
+    this.update({voiceEnabled:!!voice.enabled,glassesEnabled:!!voice.glassesEnabled,voiceStatus:voice.status || "",voiceTransport:voice.transport || ""});
 
-    if(!this.data.paired)this.setData({status:"眼镜已连接"});
-    this.setData({paired:true,title:passage.title,source:"原书第 "+passage.page+" 页",code:""});
+    if(!this.data.paired)this.update({status:"眼镜已连接"});
+    this.update({paired:true,title:passage.title,source:"原书第 "+passage.page+" 页",code:""});
     const key=[state.bookId,state.version,passage.page,passage.guide,passage.question,state.pagePrepared].join("|");
     if(key!==this.cardKey){
       this.cardKey=key;
@@ -121,25 +175,25 @@ export default {
     if(!this.screens?.length)return;
     this.screenIndex=Math.max(0,Math.min(index,this.screens.length-1));
     const screen=this.screens[this.screenIndex];
-    this.setData({screenText:screen.text,screenLabel:screen.label,more:false});
+    this.update({screenText:screen.text,screenLabel:screen.label,more:false});
   },
   previousScreen(){this.showScreen(this.screenIndex-1);},
   nextScreen(){this.showScreen(this.screenIndex+1);},
   questionScreen(){this.showScreen(this.questionStart);},
   explainScreen(){this.showScreen(0);},
-  tools(){this.setData({more:!this.data.more});},
+  tools(){this.update({more:!this.data.more});},
   async tick() {
     if(!this.active || this.polling || this.running) return;
     this.polling=this.refresh();
     try{
       await this.polling;
       if(this.active && this.pollError && this.data.status===this.pollError)
-        this.setData({status:this.data.paired ? "眼镜已连接" : "请在手机输入配对码。"});
+        this.update({status:this.data.paired ? "眼镜已连接" : "请在手机输入配对码。"});
       this.pollError="";
     }catch(e){
       await this.endDirect();
       this.pollError=(e.message || "连接暂时中断")+" 正在重试。";
-      if(this.active)this.setData({status:this.pollError});
+      if(this.active)this.update({status:this.pollError});
     }
     finally{this.polling=null;}
   },
@@ -149,16 +203,16 @@ export default {
     try{
       if(this.polling)await this.polling;
       if(!this.active || !this.current)return;
-      await action();await this.refresh();if(this.active)this.setData({status});
-    }catch(e){if(this.active)this.setData({status:e.message || "操作未完成，请重试"});}
+      await action();await this.refresh();if(this.active)this.update({status});
+    }catch(e){if(this.active)this.update({status:e.message || "操作未完成，请重试"});}
     finally{this.running=false;}
   },
   move(delta) {
     if(!this.current || this.data.draft || this.recognition || this.data.voiceStatus || this.direct)return;
     const state=this.current;
     const page=state.passage.page+delta;
-    if(!state.pageCount){this.setData({status:"本书暂未建立原书页码索引"});return;}
-    if(page<1 || page>state.pageCount){this.setData({status:page<1?"已是第一页":"已是最后一页"});return;}
+    if(!state.pageCount){this.update({status:"本书暂未建立原书页码索引"});return;}
+    if(page<1 || page>state.pageCount){this.update({status:page<1?"已是第一页":"已是最后一页"});return;}
     return this.perform(()=>this.call("/books/"+state.bookId+"/position","PUT",{page,version:state.version,revision:state.revision}),"");
   },
   previous(){return this.move(-1);},
@@ -184,7 +238,7 @@ export default {
     }});
     call.session=session;
     this.direct=call;
-    this.setData({directPhase:"connecting",status:"正在连接眼镜麦克风与小墨…"});
+    this.update({directPhase:"connecting",status:"正在连接眼镜麦克风与小墨…"});
     const release=()=>{
       if(this.direct!==call)return;
       const {lifecycle,error}=session.getState();
@@ -194,13 +248,13 @@ export default {
       this.direct=null;
       const hints={UNSUPPORTED:"眼镜运行环境缺少双向语音能力",MICROPHONE:"请检查眼镜麦克风权限",
         MEDIA:"眼镜音频未连通，请核对网络和声网双向 WHIP 开通状态",BACKEND:"本页的眼镜通话请求未能创建",AGENT:"小墨未能加入本页通话"};
-      if(this.active)this.setData({directPhase:"",voiceStatus:"",status:error ? (hints[error.code] || "眼镜语音未接通") : "眼镜通话已结束"});
+      if(this.active)this.update({directPhase:"",voiceStatus:"",status:error ? (hints[error.code] || "眼镜语音未接通") : "眼镜通话已结束"});
     };
     session.addEventListener("statechange",release);
     try{
       await session.start();
       if(this.direct!==call || this.hidden || !this.active)return;
-      this.setData({directPhase:"active",status:"眼镜已接入本页伴读，可以说话"});
+      this.update({directPhase:"active",status:"眼镜已接入本页伴读，可以说话"});
       call.timer=setTimeout(()=>void this.endDirect(),300000);
     }catch{release();}
   },
@@ -243,11 +297,11 @@ export default {
       recognition.onerror=e=>{
         if(!this.active || this.recognition!==recognition)return;
         this.recognition=null;
-        this.setData({status:e.message || "没听清，请重试",recording:false});
+        this.update({status:e.message || "没听清，请重试",recording:false});
       };
       recognition.onend=()=>{
         if(!this.active || this.hidden || this.recognition!==recognition)return;
-        this.recognition=null;this.setData({recording:false});
+        this.recognition=null;this.update({recording:false});
         if(!this.current || this.data.voiceStatus || this.direct)return;
         if(mode==="command"){
           const command=text.replace(/[\s，。！？、,.!?]/g,"");
@@ -263,55 +317,48 @@ export default {
             if(command==="原书下一页" || command==="下一页")return this.next();
             if(command==="原书上一页" || command==="上一页")return this.previous();
           }
-          this.setData({status:this.data.draft ? "可说「重试」或「取消口述」" : "要记下想法，请说「乐奇」，再说「口述感想」"});
+          this.update({status:this.data.draft ? "可说「重试」或「取消口述」" : "要记下想法，请说「乐奇」，再说「口述感想」"});
           return;
         }
-        if(!text){this.setData({status:"没听清，请重新口述"});return;}
+        if(!text){this.update({status:"没听清，请重新口述"});return;}
         this.draftTarget=target;
-        this.setData({draft:text,status:"正在同步口述草稿"});
+        this.update({draft:text,status:"正在同步口述草稿"});
         return this.deliverDraft();
       };
-      this.setData({recording:true,status:mode==="note" ? "请说感想，停顿后草稿将同步到手机" : (this.data.draft ? "请说「重试」或「取消口述」" : "请说「口述感想」")});
+      this.update({recording:true,status:mode==="note" ? "请说感想，停顿后草稿将同步到手机" : (this.data.draft ? "请说「重试」或「取消口述」" : "请说「口述感想」")});
       recognition.start();
-    } catch(e){this.recognition=null;this.setData({recording:false,status:e.message || "麦克风未启动，请检查眼镜权限"});}
+    } catch(e){this.recognition=null;this.update({recording:false,status:e.message || "麦克风未启动，请检查眼镜权限"});}
   },
   discard(){
     if(this.running)return;
-    this.draftTarget=null;this.setData({draft:"",status:"已取消口述"});
+    this.draftTarget=null;this.update({draft:"",status:"已取消口述"});
   },
   deliverDraft(){
     const target=this.draftTarget, text=this.data.draft;
     if(!target || !text || this.running || this.data.recording || this.data.voiceStatus || this.direct)return;
-    this.setData({retryAvailable:false});
+    this.update({retryAvailable:false});
     return this.perform(async()=>{
       await this.call("/books/"+target.bookId+"/dictations/"+target.id,"PUT",{
         passageId:target.passageId,version:target.version,text
       });
-      this.draftTarget=null;this.setData({draft:""});
+      this.draftTarget=null;this.update({draft:""});
     },"草稿已到手机，可继续阅读").then(()=>{
-      if(this.active && this.data.draft)this.setData({retryAvailable:true});
+      if(this.active && this.data.draft)this.update({retryAvailable:true});
     });
   }
 };
 </script>
 <page>
   <view class="reader">
-    <text class="line">{{status}}</text>
-    <text class="meta">{{source}}</text>
-    <view ink:if="{{!paired}}"><text class="title">小墨书童</text><text class="code">{{code}}</text><text>手机打开本书，在连接设置里输入八位码。</text></view>
+    <view ink:if="{{!paired}}"><text class="line">{{status}}</text><text class="title">小墨书童</text><text class="code">{{code}}</text><text>手机打开本书，在连接设置里输入八位码。</text></view>
     <view ink:if="{{paired}}">
-      <text class="meta">{{screenLabel}}</text>
-      <text class="line">{{screenText}}</text>
-      <view class="controls"><button bindtap="previousScreen">上一屏</button><button bindtap="nextScreen">下一屏</button><button bindtap="tools">工具</button></view>
-      <view ink:if="{{!more && !draft && !recording}}" class="controls"><button bindtap="previous">原书上一页</button><button bindtap="next">原书下一页</button></view>
-      <button ink:if="{{glassesEnabled && !draft && !recording && (!voiceStatus || directPhase)}}" bindtap="conversation">{{directPhase ? "结束眼镜通话" : "在眼镜上和小墨聊"}}</button>
-      <view ink:if="{{more || draft || recording || voiceStatus}}">
-      <button bindtap="speak">朗读本屏</button>
-      <button ink:if="{{!directPhase && !voiceStatus && !draft}}" bindtap="dictate">{{recording ? "结束聆听" : "口述感想"}}</button>
-      <view ink:if="{{draft && !voiceStatus && retryAvailable}}"><button bindtap="deliverDraft">重试</button><button bindtap="discard">取消口述</button></view>
-      <button ink:if="{{voiceEnabled && !directPhase && !draft}}" bindtap="androidConversation">{{voiceStatus ? "结束或取消对话" : "用安卓通话"}}</button>
-      <text ink:if="{{voiceStatus && !directPhase}}" class="line">{{voiceStatus === "requested" ? (voiceTransport === "glasses" ? "等待眼镜连接" : "等待手机确认") : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>
+      <view class="controls">
+        <button ink:for="{{buttons}}" ink:key="id" class="action {{item.chosen ? 'chosen' : ''}}" data-action="{{item.id}}" bindtap="tapAction">{{item.chosen ? '› ' : ''}}{{item.label}}</button>
       </view>
+      <text class="meta">{{source}} · {{screenLabel}}</text>
+      <text class="line">{{screenText}}</text>
+      <text class="meta">{{status}}</text>
+      <text ink:if="{{voiceStatus && !directPhase}}" class="line">{{voiceStatus === "requested" ? (voiceTransport === "glasses" ? "等待眼镜连接" : "等待手机确认") : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>
     </view>
   </view>
 </page>
@@ -321,5 +368,6 @@ export default {
 .title,.code {font-size:28px;font-weight:bold;}
 .line {font-size:20px;}
 .controls {display:flex;flex-direction:row;}
-button {font-size:18px;border:1px solid #00ff76;color:#00ff76;background:#000000;}
+.action {font-size:18px;padding:3px 6px;margin-right:4px;border:1px solid #00ff76;color:#00ff76;background-color:#000000;}
+.chosen {border:2px solid #00ff76;color:#000000;background-color:#00ff76;}
 </style>

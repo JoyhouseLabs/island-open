@@ -170,3 +170,21 @@ test("invalid successful pairing responses cannot be saved and a new code can be
   assert.equal(saved.get("island-guided-device"),"fresh");
   assert.equal(api.data.code,"87654321");
 });
+
+test("temple swipes highlight one available action and confirmation runs it once",()=>{
+  const {api}=screen();
+  const key=code=>{let handled=false;api.onKeyUp({code,preventDefault(){handled=true;}});return handled;};
+  api.update({paired:true,glassesEnabled:true,voiceEnabled:true});
+  const selected=()=>Array.from(api.data.buttons).filter(b=>b.chosen).map(b=>b.label);
+  assert.deepEqual(selected(),["下一屏"]);
+  key("ArrowDown");assert.deepEqual(selected(),["工具"]);
+  key("Enter");assert.deepEqual(selected(),["返回"]);
+  key("ArrowUp");assert.deepEqual(selected(),["用安卓通话"]);
+  key("ArrowDown");key("Enter");assert.equal(api.data.more,false);
+  key("ArrowDown");key("ArrowDown");assert.deepEqual(selected(),["原书下一页"]);
+  let turns=0;api.next=()=>{turns++;};key("Enter");assert.equal(turns,1);
+  api.update({voiceStatus:"active"});
+  assert.ok(!api.data.buttons.some(b=>b.id==="next"));
+  assert.equal(key("Backspace"),false);
+  api.hidden=true;assert.equal(key("Enter"),false);
+});
