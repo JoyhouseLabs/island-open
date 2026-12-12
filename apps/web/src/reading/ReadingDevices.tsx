@@ -10,6 +10,8 @@ export type ReadingVoice = {
   version?: number;
 };
 type Props = {
+  focusTools?: ReactNode;
+  focusRevision?: number;
   androidVersion: number;
   feedback: ReactNode;
   paired: number;
@@ -24,6 +26,8 @@ type Props = {
   stop: (id: string) => Promise<boolean>;
 };
 export function ReadingDevices({
+  focusTools,
+  focusRevision,
   androidVersion,
   feedback,
   paired,
@@ -46,6 +50,7 @@ export function ReadingDevices({
   const nativeSettings = androidVersion >= 4;
   const [panel, setPanel] = useState<"devices" | "voice" | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.close(); }, [focusRevision]);
   useEffect(() => {
     const showSettings = (event: Event) => {
       event.preventDefault();
@@ -140,6 +145,7 @@ export function ReadingDevices({
             </div>
             {panel === "devices" ? (
               <>
+                {focusTools}
                 <div className="reader-pair-state">
                   <Glasses size={20} aria-hidden="true" />
                   Rokid 眼镜

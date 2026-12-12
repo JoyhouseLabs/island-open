@@ -14,19 +14,20 @@ function readerActions(state) {
   if (state.recording) return [...screens,["dictate","结束聆听"]];
   if (state.draft) return state.retryAvailable ? [...screens,["deliverDraft","重试"],["discard","取消口述"]] : screens;
   if (state.more) {
-    const tools=[["tools","返回"],["speak","朗读本屏"],["dictate","口述感想"]];
-    if (state.voiceEnabled) tools.push(["androidConversation","用安卓通话"]);
+    const tools=[["tools","返回"],["speak","朗读本屏"]];
+    if (!state.isCard) tools.push(["dictate","口述感想"]);
+    if (state.voiceEnabled && !state.isCard) tools.push(["androidConversation","用安卓通话"]);
     return tools;
   }
-  const actions=[...screens,["tools","工具"],
-    ["previous","原书上一页"],["next","原书下一页"]];
+  const actions=[...screens,["tools","工具"]];
+  if (!state.isCard) actions.push(["previous","原书上一页"],["next","原书下一页"]);
   if (state.glassesEnabled) actions.push(["conversation","在眼镜上和小墨聊"]);
   return actions;
 }
 export default {
-  data: { selected:"nextScreen", buttons:[], screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", voiceStatus:"", voiceTransport:"" },
+  data: { isCard:false, selected:"nextScreen", buttons:[], screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", voiceStatus:"", voiceTransport:"" },
   update(patch) {
-    if (["selected","paired","more","directPhase","voiceStatus","recording","draft","retryAvailable","voiceEnabled","glassesEnabled"].some(key=>key in patch)) {
+    if (["isCard","selected","paired","more","directPhase","voiceStatus","recording","draft","retryAvailable","voiceEnabled","glassesEnabled"].some(key=>key in patch)) {
       const state={...this.data,...patch};
       const actions=readerActions(state);
       const index=actions.findIndex(([id])=>id===state.selected);
@@ -135,21 +136,22 @@ export default {
     const checkedId=this.direct?.id;
     const state=await this.call("/device");
     if (!this.active || !state.paired) return;
-    const passage=state.passage;
+    const card=state.focus?.card;
+    const passage=state.observation || state.passage;
     this.current=state;
     const voice=state.voice || {};
     if(voice.status && !this.data.voiceStatus){const recognition=this.recognition;this.recognition=null;recognition?.abort();this.update({recording:false});speechSynthesis.cancel();}
     if(checkedId && this.direct?.id===checkedId &&
-       (voice.id!==checkedId || voice.status==="closing" || this.direct.revision!==state.revision)) void this.endDirect();
+       (voice.id!==checkedId || voice.status==="closing" || this.direct.revision!==state.revision || this.direct.focusRevision!==(state.focus?.revision ?? 0))) void this.endDirect();
     this.update({voiceEnabled:!!voice.enabled,glassesEnabled:!!voice.glassesEnabled,voiceStatus:voice.status || "",voiceTransport:voice.transport || ""});
 
     if(!this.data.paired)this.update({status:"眼镜已连接"});
-    this.update({paired:true,title:passage.title,source:"原书第 "+passage.page+" 页",code:""});
-    const key=[state.bookId,state.version,passage.page,passage.guide,passage.question,state.pagePrepared].join("|");
+    this.update({paired:true,isCard:!!card,title:passage.title,source:state.observation?.source || ("原书第 "+state.passage.page+" 页"),code:""});
+    const key=[state.focus?.revision,card?.code,state.bookId,state.version,state.observation?.objectId,state.passage.page,passage.guide,passage.question,state.pagePrepared].join("|");
     if(key!==this.cardKey){
       this.cardKey=key;
       this.parts=this.splitText(passage.guide);
-      const kind=state.pagePrepared ? "解释" : "本段导读";
+      const kind=card || state.pagePrepared ? "解释" : "本段导读";
       this.screens=this.parts.map((text,i)=>({text,label:kind+" "+(i+1)+"/"+this.parts.length}));
       this.questionStart=this.screens.length;
       if(passage.question){
@@ -211,6 +213,7 @@ export default {
   move(delta) {
     if(!this.current || this.data.draft || this.recognition || this.data.voiceStatus || this.direct)return;
     const state=this.current;
+    if(state.focus?.card)return;
     const page=state.passage.page+delta;
     if(!state.pageCount){this.update({status:"本书暂未建立原书页码索引"});return;}
     if(page<1 || page>state.pageCount){this.update({status:page<1?"已是第一页":"已是最后一页"});return;}
@@ -224,9 +227,10 @@ export default {
        this.data.draft || this.recognition || !this.data.glassesEnabled)return;
     speechSynthesis.cancel();
     const state=this.current;
-    const target={version:state.version,passageId:state.passage.id,revision:state.revision};
+    const target={version:state.version,passageId:state.passage.id,revision:state.revision,focusRevision:state.focus?.revision ?? 0,
+      screen:{kind:this.screenIndex>=this.questionStart ? "question" : "guide",text:this.data.screenText}};
     const path="/books/"+state.bookId+"/voice";
-    const call={id:null,revision:state.revision};
+    const call={id:null,revision:state.revision,focusRevision:target.focusRevision};
     const session=createAgoraVoiceSession({timeout:30000,backend:{
       createSession:async()=>{
         // Let an in-flight reservation resolve so SDK cleanup can release its exact id after cancellation.
@@ -278,7 +282,7 @@ export default {
   dictate(){
     if(this.recognition){this.recognition.stop();return;}
     if(!this.current || this.running || this.data.draft || this.data.voiceStatus || this.direct)return;
-    this.listen("note");
+    if(!this.data.isCard)this.listen("note");
   },
   listen(mode){
     try {

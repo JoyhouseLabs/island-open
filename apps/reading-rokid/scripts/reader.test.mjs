@@ -191,3 +191,23 @@ test("temple swipes highlight one available action and confirmation runs it once
   assert.equal(key("Backspace"),false);
   api.hidden=true;assert.equal(key("Enter"),false);
 });
+
+test("a registered observation replaces the book screen, keeps the question and restores the page", async () => {
+  const {api, refreshState}=screen();
+  const book={kind:"book",objectId:"naval/1/104",source:"原书第 104 页",title:"书",guide:"书页讲解",question:"书页问题？"};
+  const card={kind:"card",objectId:"XM-001",source:"观察卡 XM-001",title:"观察叶序",guide:"找连续几个节。",question:"叶片从哪长出？"};
+  let focus={revision:0,card:null}, observation=book;
+  api.token="paired";
+  api.call=async()=>({paired:true,bookId:"naval",version:1,passage:{page:104},focus,observation});
+  await refreshState();
+  focus={revision:1,card:{code:"XM-001"}};observation=card;
+  await refreshState();
+  assert.equal(api.data.screenText,card.guide);
+  api.questionScreen();await refreshState();
+  assert.equal(api.data.screenText,card.question);
+  api.next();assert.equal(api.running,undefined);
+  focus={revision:2,card:null};observation=book;
+  await refreshState();
+  assert.equal(api.data.screenText,book.guide);
+  assert.equal(api.data.source,"原书第 104 页");
+});

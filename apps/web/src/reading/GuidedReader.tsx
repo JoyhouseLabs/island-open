@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, NotebookPen } from "lucide-react";
 import { readingPageRange } from "@island/contracts";
-import type { AuthConfig, Book, ReadingPassage, User } from "@island/contracts";
+import type { CompanionFocus, AuthConfig, Book, ReadingPassage, User } from "@island/contracts";
 import { api, RequestError } from "../api";
 import EmailLoginForm from "../auth/EmailLoginForm";
 import HostedSource from "./HostedSource";
@@ -30,6 +30,7 @@ type Reading = {
   revision: number;
   notes: Note[];
   dictations?: { id: string; version: number; passageId: string; text: string }[];
+  focus?: CompanionFocus;
   pairedDevices?: number;
   voice?: ReadingVoice;
 };
@@ -365,6 +366,10 @@ function Reader({
     () => api(path + "/excerpt", send("PUT", { ...target, text })),
     "摘选已发送，已配对的眼镜可在十分钟内读取。",
   );
+  const card = state.focus?.card;
+  const chooseCard = (code: string | null) => perform(() => api(path + "/focus", send("PUT", {
+    card: code, revision: state.focus?.revision ?? 0,
+  })));
   const count = state.pairedDevices ?? 0;
   const incoming = state.dictations?.find(item => item.version === state.version && item.passageId === passage.id);
   const alreadyImported = !!incoming && draft?.received?.includes(incoming.id);
@@ -418,8 +423,8 @@ function Reader({
         >
           <ChevronLeft aria-hidden="true" />
         </button>
-        <h1 title={state.title}>{state.title}</h1>
-        {!review && <button
+        <h1 title={card?.title || state.title}>{card?.title || state.title}</h1>
+        {!card && !review && <button
           aria-label={`本书笔记（${state.notes.length}）`}
           title="本书笔记"
           onClick={() => {
@@ -432,10 +437,20 @@ function Reader({
         </button>}
         <ReadingDevices
           androidVersion={androidVersion}
+          focusRevision={state.focus?.revision}
+          focusTools={state.focus && <form className="pair-form" onSubmit={event => {
+            event.preventDefault();
+            const value = new FormData(event.currentTarget).get("cardCode");
+            if (typeof value === "string" && value.trim()) void chooseCard(value.trim().toUpperCase());
+          }}>
+            <label>实体卡编号<input name="cardCode" placeholder="XM-001" maxLength={32} required /></label>
+            <button disabled={busy || !!state.voice?.status}>打开卡片</button>
+            <a href="/cards/XM-001.html" download="XM-001.html">下载可打印示例卡</a>
+          </form>}
           feedback={noticeArea}
           paired={count}
-          title={passage.title}
-          voice={state.unguided ? { enabled: false } : state.voice}
+          title={card?.title || passage.title}
+          voice={!card && state.unguided ? { enabled: false } : state.voice}
           busy={busy}
           book={bookId}
           passage={passage.id}
@@ -464,7 +479,15 @@ function Reader({
           }
         />
       </nav>
-      {review ? <section>
+      {card ? <section className="reading-card">
+        <small>{card.source}</small>
+        <h2>{card.title}</h2><p>{card.evidence}</p>
+        <p>{card.guide}</p><div className="reading-prompt"><h3>小墨问</h3><p>{card.question}</p></div>
+        <button disabled={busy || !!state.voice?.status} onClick={() => void chooseCard(null)}>
+          回到《{state.title}》{state.pdfPage ? `第 ${state.pdfPage} 页` : ""}
+        </button>
+        {noticeArea}
+      </section> : review ? <section>
         <h2>本书笔记 · {state.notes.length} 条</h2>
         {bookNotes}
       </section> : <>
