@@ -70,6 +70,12 @@ class PortraitBoundary extends Component<
  * player wherever they go; sent home, it waits where it used to live until
  * called.
  */
+/** The course entry's label: where the reader is in the book, once known. */
+function courseLabel(course: { step: number; total: number } | null) {
+  if (!course || course.step === 0) return "从头读《千字文》";
+  if (course.step >= course.total) return "《千字文》读完啦";
+  return `接着读《千字文》 ${course.step} / ${course.total}`;
+}
 function CompanionToggle({ animal }: { animal: AnimalSelection }) {
   const target = animal.companion!;
   const home = useCompanionMode(target) === "home";
@@ -152,6 +158,9 @@ function Details({ animal }: { animal: AnimalSelection }) {
     playerChat = usePlayerChat();
   const talking = !!open || !!npc || !!playerChat;
   const study = useStudy();
+  useEffect(() => {
+    void study.loadCourse();
+  }, [study, study.canPractice]);
   const mount = useRidingBird();
   const canRide = useRideAvailable();
   const team = useBirdSession();
@@ -268,6 +277,22 @@ function Details({ animal }: { animal: AnimalSelection }) {
           >
             <BookOpen size={17} />
             学一学
+          </button>
+        )}
+        {study.canPractice && animal.pet && (
+          <button
+            className="animal-action-study"
+            disabled={talking || study.pending}
+            onClick={() => study.readCourse(
+              { animalId: animal.id, name: displayName, species: animal.species },
+              () => animalDetails.selected === animal && !dialogue.open &&
+                !dialogue.npc && !dialogue.playerChat && !menus.panel,
+              animalDetails.close,
+              setFeedback,
+            )}
+          >
+            <BookOpen size={17} />
+            {courseLabel(study.course)}
           </button>
         )}
         {canMountBird && (

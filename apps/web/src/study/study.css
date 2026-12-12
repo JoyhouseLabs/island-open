@@ -411,3 +411,41 @@
     font-size: 18px;
   }
 }
+
+/* Reading a classic from the start: how far through the book, and the line
+   that says so after a right answer. Still, no motion beyond the bar growing. */
+.study-course {
+  margin: 10px 0 2px;
+}
+.study-course-line {
+  margin: 0 0 4px;
+  font-size: 0.86rem;
+  color: #6b8071;
+}
+.study-course-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e3ead8;
+}
+.study-course-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #6fa77a;
+  transition: width 0.5s ease-out;
+}
+.study-course-step {
+  margin: 6px 0 0;
+  font-weight: 600;
+  color: #3f7a52;
+  animation: study-arrive 0.3s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-course-bar span {
+    transition: none;
+  }
+  .study-course-step {
+    animation: none;
+  }
+}

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   classicTexts,
+  courseItem,
+  courseLength,
+  courseProgress,
+  courseStep,
+  studyCourses,
   qianziwenText,
   recitePhrases,
   shapeNameIds,
@@ -461,5 +466,57 @@ describe("the shape name list is consistent", () => {
     expect(shapeNameIds.sort()).toEqual(Object.keys(shapeNames).sort());
     expect(shapeNames.triangle.sides).toBe(3);
     expect(shapeNames.circle.sides).toBe(0);
+  });
+});
+
+describe("a course reads a classic straight through", () => {
+  const phrases = classicTexts.qianziwen!;
+  const steps = courseLength("qianziwen");
+
+  it("has one step for each phrase that has another after it", () => {
+    expect(steps).toBe(phrases.length - 1);
+    expect(courseStep("qianziwen", steps - 1)).not.toBeNull();
+    expect(courseStep("qianziwen", steps)).toBeNull();
+    expect(courseStep("qianziwen", -1)).toBeNull();
+    // The last star is the last step: reading to the end is what earns it.
+    expect(Math.max(...studyCourses.qianziwen.marks)).toBe(steps);
+  });
+
+  it("asks what really follows each phrase, in order, from the first", () => {
+    expect(courseStep("qianziwen", 0)).toMatchObject({ given: phrases[0], answer: phrases[1] });
+    for (let i = 0; i < steps; i++) {
+      const step = courseStep("qianziwen", i)!;
+      expect(step.given).toBe(phrases[i]);
+      expect(step.answer).toBe(phrases[i + 1]);
+    }
+  });
+
+  it("makes every step a question the shared rules accept, with three wrong lines that are not the answer", () => {
+    for (let i = 0; i < steps; i++) {
+      const step = courseStep("qianziwen", i)!;
+      const item = courseItem(step);
+      expect(studyIssues(item), `step ${i}`).toEqual([]);
+      expect(studyItemSchema.safeParse(item).success, `step ${i}`).toBe(true);
+      expect(step.wrong).toHaveLength(3);
+      expect(step.wrong).not.toContain(step.answer);
+      expect(step.wrong).not.toContain(step.given);
+      expect(new Set(step.wrong).size).toBe(3);
+    }
+  });
+
+  it("is shown without its answer, whichever place the answer takes", () => {
+    const item = courseItem(courseStep("qianziwen", 7)!);
+    const shown = studyPresent(item, () => 0.5);
+    expect(shown.shown.options).toHaveLength(4);
+    expect(shown.shown.options).toContain(shown.key);
+    expect(JSON.stringify(shown.shown)).not.toContain('"answer"');
+  });
+
+  it("says how far a reader has got, and which stars that has passed", () => {
+    expect(courseProgress("qianziwen", 0)).toMatchObject({ step: 0, total: steps, marks: [] });
+    expect(courseProgress("qianziwen", 49).marks).toEqual([]);
+    expect(courseProgress("qianziwen", 50).marks).toEqual([50]);
+    expect(courseProgress("qianziwen", 125).marks).toEqual([50, 125]);
+    expect(courseProgress("qianziwen", steps).marks).toEqual([50, 125, steps]);
   });
 });
