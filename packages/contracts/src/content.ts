@@ -37,6 +37,20 @@ export const bookChapterSchema = z
     media: z.array(chapterMediaSchema).max(8).optional(),
   })
   .strict();
+const discussionPointSchema = z.object({
+  page: z.number().int().positive(),
+  endPage: z.number().int().positive().optional(),
+  anchor: z.string().trim().min(1).max(120),
+  question: z.string().trim().min(1).max(200),
+}).strict();
+
+export const readingFocusSchema = z.object({
+  page: z.number().int().positive().max(20000),
+  pageText: z.string().max(4000),
+  selection: z.string().max(600),
+}).strict();
+export type ReadingFocus = z.infer<typeof readingFocusSchema>;
+
 export const readingPassageSchema = z.object({
   id: slug,
   title: z.string().trim().min(1).max(80),
@@ -46,8 +60,12 @@ export const readingPassageSchema = z.object({
   text: z.string().trim().max(600).optional(),
   guide: z.string().trim().min(1).max(360),
   question: z.string().trim().min(1).max(200),
+  discussion: z.array(discussionPointSchema).max(60).optional(),
 }).strict().refine(p => p.endPage === undefined || p.endPage >= p.page,
-  { message: "结束页不能早于起始页", path: ["endPage"] });
+  { message: "结束页不能早于起始页", path: ["endPage"] }).refine(p => p.discussion?.every(point =>
+    point.page >= p.page && (point.endPage ?? point.page) >= point.page &&
+    (point.endPage ?? point.page) <= (p.endPage ?? p.page)) ?? true,
+  { message: "讨论的起止页应当位于本节之内", path: ["discussion"] });
 export type ReadingPassage = z.infer<typeof readingPassageSchema>;
 
 export const bookSchema = z

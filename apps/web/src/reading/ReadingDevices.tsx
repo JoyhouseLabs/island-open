@@ -10,6 +10,9 @@ export type ReadingVoice = {
 };
 type Props = {
   feedback: ReactNode;
+  startPage?: () => Promise<string | undefined>;
+  pageKey?: string;
+  pageUnavailable?: boolean;
   paired: number;
   voice?: ReadingVoice;
   busy: boolean;
@@ -23,6 +26,9 @@ type Props = {
 };
 export function ReadingDevices({
   feedback,
+  startPage,
+  pageKey,
+  pageUnavailable,
   paired,
   voice,
   busy,
@@ -60,6 +66,7 @@ export function ReadingDevices({
     voice?.enabled &&
     canStart &&
     !differentPassage &&
+    !pageUnavailable &&
     (!voice.status || voice.status === "requested")
       ? "island-reading://voice?" +
         new URLSearchParams({
@@ -70,12 +77,20 @@ export function ReadingDevices({
           ...(voice.id ? { request: voice.id } : {}),
         })
       : undefined;
+  const [prepared, setPrepared] = useState<{ url: string; key?: string }>();
+  const preparedUrl = prepared && prepared.key === pageKey &&
+    voice?.status === "requested" && new URL(prepared.url).searchParams.get("request") === voice.id ? prepared.url : undefined;
+  async function prepare() {
+    setPanel("voice");
+    const url = await startPage?.();
+    if (url) setPrepared({ url, key: pageKey });
+  }
   const micTitle =
     voice?.status === "requested"
       ? "确认通话请求"
       : voice?.status
         ? "查看通话状态"
-        : "和小墨聊本段";
+        : startPage ? "和小墨聊这一页" : "和小墨聊本段";
   const voiceText: Record<string, string> = {
     requested: "等待安卓确认麦克风和播放设备。",
     starting: "小墨正在加入频道。",
@@ -96,7 +111,9 @@ export function ReadingDevices({
         </button>
       )}
       <div className="reader-mic">
-        {startUrl && !voice?.status ? (
+        {startUrl && startPage && !voice?.status ? (
+          <button disabled={busy} onClick={() => void prepare()} aria-label={micTitle} title={micTitle}><Mic aria-hidden="true" /></button>
+        ) : startUrl && !voice?.status ? (
           <a href={startUrl} aria-label={micTitle} title={micTitle}>
             <Mic aria-hidden="true" />
           </a>
@@ -120,6 +137,7 @@ export function ReadingDevices({
           aria-labelledby="reader-tools-title"
           onClose={() => {
             setPanel(null);
+            setPrepared(undefined);
             confirm(false);
           }}
           onClick={(e) => {
@@ -200,6 +218,8 @@ export function ReadingDevices({
                 <p>
                   {!voice?.enabled
                     ? "实时语音暂未开放。你可以先回答小墨的问题，保存私人笔记。"
+                    : pageUnavailable && !voice.status
+                      ? "本页的伴读材料暂未就绪，请稍后重试或从目录选择精读页。"
                     : differentPassage
                       ? "还有另一段的对话请求或会话。回到那一段继续，或在这里取消后重新开始。"
                       : voice.status
@@ -208,8 +228,9 @@ export function ReadingDevices({
                           ? "可以用眼镜或手机交谈。下一步会请你确认麦克风和播放设备。"
                           : "请在 Island 安卓应用打开本书，即可选择眼镜或手机通话。"}
                 </p>
-                {startUrl && (
-                  <a className="guided-cta" href={startUrl}>
+                {startUrl && startPage && !preparedUrl && <button className="guided-cta" disabled={busy} onClick={() => void prepare()}>准备当前书页</button>}
+                {startUrl && (!startPage || preparedUrl) && (
+                  <a className="guided-cta" href={preparedUrl ?? startUrl}>
                     打开安卓语音对话
                   </a>
                 )}

@@ -1,21 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReadingPassage } from "@island/contracts";
-import PdfExcerpt from "./PdfExcerpt";
+import PdfExcerpt, { type ReportFocus } from "./PdfExcerpt";
 import { loadPdf, PdfPage } from "./PdfPages";
 
 export default function LocalSource({
   passage,
   busy,
   share,
+  report,
   paired,
 }: {
   passage: ReadingPassage;
   busy: boolean;
+  report: ReportFocus;
   share: (s: string) => Promise<boolean>;
   paired: boolean;
 }) {
   const [book, setBook] = useState<Awaited<ReturnType<typeof loadPdf>>>();
   const [page, turn] = useState(passage.page);
+  const [opened, setOpened] = useState(false);
   const [error, fail] = useState("");
   const loadId = useRef(0);
   const [loading, setLoading] = useState(false);
@@ -46,7 +49,7 @@ export default function LocalSource({
     turn(passage.page);
   }, [passage.id, passage.page]);
   return (
-    <details>
+    <details onToggle={event => setOpened(event.currentTarget.open)}>
       <summary>对照原书 · 本机 PDF</summary>
       <label>
         选择此书的 PDF
@@ -83,6 +86,7 @@ export default function LocalSource({
           <label>
             文件页码
             <input
+              disabled={busy}
               type="number"
               min="1"
               max={book.doc.numPages}
@@ -98,19 +102,19 @@ export default function LocalSource({
             />
           </label>
           <div className="reading-actions">
-            <button disabled={page <= 1} onClick={() => turn(page - 1)}>
+            <button disabled={busy || page <= 1} onClick={() => turn(page - 1)}>
               上一页
             </button>
             <button
               disabled={
-                page === passage.page || passage.page > book.doc.numPages
+                busy || page === passage.page || passage.page > book.doc.numPages
               }
               onClick={() => turn(passage.page)}
             >
               回到导读页
             </button>
             <button
-              disabled={page >= book.doc.numPages}
+              disabled={busy || page >= book.doc.numPages}
               onClick={() => turn(page + 1)}
             >
               下一页
@@ -126,8 +130,8 @@ export default function LocalSource({
               <p>此文件没有导读对应的页码，请核对版本或手动选页。</p>
             )}
           </div>
-          <PdfExcerpt key={passage.id + "/" + page} book={book} page={page} paired={paired} busy={busy} share={share} />
-          <small>PDF 留在本机。仅将确认的摘选发给本次登录配对的眼镜。</small>
+          {opened && page <= book.doc.numPages && <PdfExcerpt key={loadId.current + "/" + passage.id + "/" + page} report={report} book={book} page={page} paired={paired && page >= passage.page && page <= (passage.endPage ?? passage.page)} busy={busy} share={share} />}
+          <small>PDF 留在本机。可选一句或勾选本页文字供小墨伴读。</small>
         </>
       )}
       {error && <p role="alert">{error}</p>}

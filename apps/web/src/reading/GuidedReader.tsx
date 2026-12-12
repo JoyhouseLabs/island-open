@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, NotebookPen } from "lucide-react";
-import { readingPageRange } from "@island/contracts";
+import { discussionOnPage, readingOpening, readingPageRange } from "@island/contracts";
 import type { AuthConfig, Book, ReadingPassage, User } from "@island/contracts";
 import { api, RequestError } from "../api";
 import EmailLoginForm from "../auth/EmailLoginForm";
 import HostedSource from "./HostedSource";
+import type { PageFocus } from "./PdfExcerpt";
 import LocalSource from "./LocalSource";
 import { ReadingDevices, type ReadingVoice } from "./ReadingDevices";
 import { persistDrafts, readDrafts, type ReadingDrafts } from "./readingDrafts";
@@ -208,6 +209,8 @@ function Reader({
     }
   });
   const [jump, jumpTo] = useState<{ page: number }>();
+  const [pdfUnavailable, setPdfUnavailable] = useState(false);
+  const [pageFocus, setPageFocus] = useState<PageFocus>();
   const guideCard = useRef<HTMLElement>(null);
   const [draftStored, stored] = useState(true);
   const cursor = useRef(0),
@@ -355,6 +358,31 @@ function Reader({
       top.current?.scrollIntoView({ block: "start" });
     }
   };
+  const pagePassage = pageFocus && state.passages.find(p =>
+    p.page <= pageFocus.page && pageFocus.page <= (p.endPage ?? p.page));
+  const inPassage = pagePassage?.id === passage.id && pageFocus;
+  const points = inPassage ? discussionOnPage(passage, inPassage.page) : [];
+  const usePage = pageFocus && pagePassage && (!state.voice?.status || pagePassage.id === passage.id);
+  const startPage = usePage ? async () => {
+    let link: string | undefined;
+    const ok = await perform(async () => {
+      if (!pageFocus.ready) return;
+      const { page, pageText, selection } = pageFocus;
+      const pageTarget = { version: state.version, passageId: pagePassage.id };
+      if (pagePassage.id !== passage.id) {
+        await api(path + "/position", send("PUT", { ...pageTarget, revision: state.revision }));
+      }
+      const result = await api<{ id: string }>(path + "/voice/request", send("POST", {
+        ...pageTarget, focus: { page, pageText, selection }, requestId: state.voice?.id,
+      }));
+      const title = "第 " + page + " 页 · " + (discussionOnPage(pagePassage, page)[0]?.anchor ?? pagePassage.source);
+      link = "island-reading://voice?" + new URLSearchParams({
+        book: bookId, passage: pagePassage.id, version: String(state.version),
+        title: title.slice(0, 80), request: result.id,
+      });
+    });
+    return ok ? link : undefined;
+  } : undefined;
   const shareExcerpt = (text: string) => perform(
     () => api(path + "/excerpt", send("PUT", { ...target, text })),
     "摘选已发送，已配对的眼镜可在十分钟内读取。",
@@ -426,12 +454,15 @@ function Reader({
         </button>}
         <ReadingDevices
           feedback={noticeArea}
+          startPage={startPage}
+          pageKey={pageFocus && JSON.stringify([state.version, pageFocus.page, pageFocus.pageText, pageFocus.selection])}
+          pageUnavailable={!review && !state.voice?.status && Boolean((pageFocus && (!pagePassage || !pageFocus.ready)) || (state.readerPdf && !pageFocus && !pdfUnavailable))}
           paired={count}
-          title={passage.title}
+          title={pagePassage?.title ?? passage.title}
           voice={state.voice}
           busy={busy}
           book={bookId}
-          passage={passage.id}
+          passage={pagePassage?.id ?? passage.id}
           version={state.version}
           pair={(code) =>
             perform(
@@ -462,8 +493,8 @@ function Reader({
         {bookNotes}
       </section> : <>
 
-      {state.readerPdf && <HostedSource key={state.readerPdf}
-        url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
+      {state.readerPdf && <HostedSource report={setPageFocus} key={state.version + "/" + state.readerPdf}
+        unavailable={setPdfUnavailable} url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
         activePassage={passage.id} paired={count > 0} share={shareExcerpt}
         passages={state.passages} jump={jump} busy={busy} study={id => void move(id, true)} />}
       <div className="reading-progress">
@@ -480,14 +511,19 @@ function Reader({
       {noticeArea}
       <section ref={guideCard} className="reading-card">
         <small className="guided-eyebrow">
-          {passage.source} · PDF 第 {readingPageRange(passage)} 页
+          {passage.source} · PDF 第 {inPassage ? inPassage.page : readingPageRange(passage)} 页
         </small>
-        <h2>{passage.title}</h2>
-        {passage.text && <blockquote>{passage.text}</blockquote>}
-        <p>{passage.guide}</p>
+        <h2>{points[0]?.anchor ?? (inPassage ? "精读第 " + inPassage.page + " 页" : passage.title)}</h2>
+        {!inPassage && passage.text && <blockquote>{passage.text}</blockquote>}
+        {inPassage && inPassage.selection ? <blockquote>{inPassage.selection}</blockquote> : !inPassage && <p>{passage.guide}</p>}
         <div className="reading-prompt">
           <h3>小墨问</h3>
-          <p>{passage.question}</p>
+          <p>{inPassage ? readingOpening(inPassage, points) : passage.question}</p>
+          {inPassage && !inPassage.selection && points.slice(1).map((point, i) => <p key={i}>{point.question}</p>)}
+          {inPassage && <details><summary>本节导读</summary>
+            {passage.text && <blockquote>{passage.text}</blockquote>}
+            <p>{passage.guide}</p><p>{passage.question}</p>
+          </details>}
           <button onClick={focusNote}>记下我的想法</button>
         </div>
         <div className="reading-actions">
@@ -518,7 +554,7 @@ function Reader({
           )}
         </div>
       </section>
-      {!state.readerPdf && <LocalSource passage={passage} busy={busy} paired={count > 0} share={shareExcerpt} />}
+      {!state.readerPdf && <LocalSource report={setPageFocus} passage={passage} busy={busy} paired={count > 0} share={shareExcerpt} />}
       <section>
         <h2>私人笔记</h2>
         {incoming && <div className="reading-note" aria-live="polite">
