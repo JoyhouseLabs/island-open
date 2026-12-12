@@ -176,7 +176,7 @@ export default function HomeSession() {
             <DismountButton />
             <StoryPlayLayer key={world.user?.id ?? "local"} userId={world.user?.id ?? null} />
             <SocietyFeed active={location.pathname === paths.island} />
-            <GameNavigation context={{ userId: world.user?.id ?? null, homeId: world.record?.id, seed: world.snapshot.seed, scene: scene ?? "place", compact: /^\/(books|studio|stories)(\/|$)/.test(location.pathname) }} />
+            <GameNavigation context={{ userId: world.user?.id ?? null, homeId: world.record?.id, seed: world.snapshot.seed, scene: scene ?? "place", compact: location.pathname === paths.lamp || /^\/(books|studio|stories)(\/|$)/.test(location.pathname) }} />
             <CardModal />
             <ResidentLife
               worldId={world.record?.id}

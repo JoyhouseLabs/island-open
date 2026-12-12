@@ -59,7 +59,9 @@ export default function GameNavigation({
   const c = context;
   const team = useCaughtTeam();
   const guide = useIslandGuide(c.visiting || c.scene === "learning" ? null : `${c.userId ?? "local"}:${c.homeId ?? c.seed ?? "home"}`, !!c.userId, location.pathname + location.search);
-  const welcomeActivity = guide.last ?? guide.available.find(idea => idea.id === "lamp");
+  const welcomeActivity = guide.last?.id !== "welcomeLamp" && guide.last
+    ? guide.last
+    : guide.available.find(idea => idea.id === "lamp");
   const feed = useContentFeed();
   const places = extraPlaces.length ? extraPlaces : (feed?.places ?? []);
   const actions = menus.actions?.();
@@ -183,11 +185,16 @@ export default function GameNavigation({
   return (
     <>
       {actions?.activityAnchor && !panel && welcomeActivity && createPortal(
-        <button className="home-activity" disabled={waiting}
-          onClick={() => launch(welcomeActivity)}>
-          <small>{guide.last ? "继续上次活动" : "一起去林间书屋"}</small>
-          <strong>{welcomeActivity.name}</strong>
-        </button>, actions.activityAnchor)}
+        <div className="home-invitations">
+          <button className="home-journey" disabled={waiting} onClick={() => void go(paths.lamp)}>
+            <small>小墨带我玩 · 约 3 分钟</small>
+            <strong>给远方的朋友留一盏灯</strong>
+          </button>
+          <button className="home-activity" disabled={waiting} onClick={() => launch(welcomeActivity)}>
+            <small>{guide.last === welcomeActivity ? "继续上次活动" : "一起去林间书屋"}</small>
+            <strong>{welcomeActivity.name}</strong>
+          </button>
+        </div>, actions.activityAnchor)}
       {departing && <div className="nav-travel-status" role="status">正在前往目的地…</div>}
       {c.compact ? (
         <button

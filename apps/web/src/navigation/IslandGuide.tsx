@@ -12,6 +12,14 @@ import { paths } from "../routes";
 
 const ideas = [
   {
+    id: "welcomeLamp",
+    scene: "island",
+    name: "给远方的朋友留一盏灯",
+    icon: Sparkles,
+    detail: "跟小墨读一句书、做一盏灯，帮小狐狸找到家。",
+    path: paths.lamp,
+  },
+  {
     id: "read",
     scene: "library",
     name: "读一段《千字文》",

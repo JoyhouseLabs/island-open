@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { IslandGuideContext } from "../companion/IslandGuide";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { useSearchParams } from "react-router";
 import type { CreationDefinition, CreationPlacement } from "@island/contracts";
@@ -125,6 +126,19 @@ export function useCreations(
   const problem = preview
     ? creationPlacementError(world.snapshot, preview)
     : "点击岛上的空地，选择摆放位置。";
+  // Follow a lamp into the real island. Keep user-defined names and placement coordinates local.
+  const stream = useContext(IslandGuideContext)?.stream;
+  const lampHint = active?.blueprint.parts.some((part) => part.light)
+    ? problem || "这里可以放灯。确认摆放后，回头看看亮光能不能帮朋友认路。"
+    : null;
+  useLayoutEffect(() => {
+    if (!stream || !lampHint) return;
+    stream.emit({
+      type: "journey.changed",
+      view: { area: "village", spot: "摆放小灯", hint: lampHint.slice(0, 80), facing: null, nearby: null },
+    });
+    return () => stream.emit({ type: "journey.changed", view: null });
+  }, [stream, lampHint]);
   const editor: CreationEditor = {
     active: !!active,
     preview,

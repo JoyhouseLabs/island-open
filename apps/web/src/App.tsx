@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { subSceneIds } from "@island/contracts";
 import { pageTitles, paths } from "./routes";
+const LampJourney = lazy(() => import("./journey/LampJourney"));
 const GuidedReader = lazy(() => import("./reading/GuidedReader"));
 const AdultRoom = lazy(() => import("./adult/AdultRoom"));
 const HomeSession = lazy(() => import("./HomeSession"));
@@ -96,7 +97,7 @@ export default function App() {
   return (
     <PageBoundary path={location.pathname}>
       {/* One chat panel for every mode: host or visitor, any scene. */}
-      {!location.pathname.startsWith("/learn") && path !== paths.wilderness && path !== paths.adult && path !== "/read-along" && <Suspense fallback={null}><GameChrome /></Suspense>}
+      {!location.pathname.startsWith("/learn") && path !== paths.wilderness && path !== paths.adult && path !== paths.lamp && path !== "/read-along" && <Suspense fallback={null}><GameChrome /></Suspense>}
       <Suspense
         fallback={
           <div className="scene-loading" role="status">
@@ -121,6 +122,7 @@ export default function App() {
           </Route>
           <Route element={<HomeSession />}>
             <Route path={paths.stories} element={<StoryWorkshop />} />
+            <Route path={paths.lamp} element={<LampJourney />} />
             <Route path={paths.island} element={<IslandPage />} />
             <Route path={paths.wilderness} element={<WildernessPage />} />
             {subSceneIds.map((scene) => (

@@ -3,6 +3,7 @@ import type { IslandView } from "@island/contracts";
 // A short-lived projection of one visible scene. No history, private input or
 // gameplay actions are sent over the wire. Other consumers keep their own state.
 export type GuideEvent =
+  | { type: "journey.changed"; view: IslandView | null }
   | { type: "scene.observed"; view: IslandView | null }
   | {
       type: "reading.focused";
@@ -58,6 +59,7 @@ function bookView(
 }
 
 export class IslandGuideStream {
+  private journey: IslandView | null = null;
   private scene: IslandView | null = null;
   private reading: IslandView | null = null;
   private partner: string | null = null;
@@ -66,6 +68,9 @@ export class IslandGuideStream {
 
   emit(event: GuideEvent, now = Date.now()) {
     switch (event.type) {
+      case "journey.changed":
+        this.journey = event.view;
+        break;
       case "scene.observed":
         this.scene = event.view;
         this.sampledAt = now;
@@ -90,6 +95,7 @@ export class IslandGuideStream {
   }
 
   snapshot(now = Date.now()): IslandView | null {
+    if (this.journey) return this.journey;
     if (this.reading) return this.reading;
     if (!this.scene || now - this.sampledAt > 3500) return null;
     if (this.partner)

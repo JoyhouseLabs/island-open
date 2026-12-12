@@ -522,3 +522,13 @@
 }
 .dismount-button small { font-size: 11px; color: #526655; }
 .game-menu-open .dismount-button { visibility: hidden; }
+
+.home-invitations {display:flex; gap:8px; flex-wrap:wrap; max-width:410px}
+.home-journey {display:grid;gap:2px;pointer-events:auto;text-align:left;padding:7px 14px;min-height:44px;background:#24594d;color:#fff4d6;border:1px solid #497268;border-radius:13px}
+.home-journey small{font-size:11px}
+.home-journey strong{font-size:14px}
+@media (max-width: 600px) {
+ .home-invitations {max-width:calc(100vw - 56px)}
+ .home-invitations button {padding-inline:9px}
+ .home-invitations strong {font-size:12px}
+}
