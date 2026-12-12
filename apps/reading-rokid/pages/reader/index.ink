@@ -433,8 +433,15 @@ export default {
 </script>
 <page>
   <view class="reader {{paired ? 'reading' : ''}}">
-    <view ink:if="{{!paired}}"><text class="line">{{status}}</text><text class="title">小墨书童</text><text class="code">{{code}}</text><text>{{islandMode ? "在主岛行走时打开岛上向导，输入此码。" : "手机打开本书，在连接设置里输入八位码。"}}</text>
-      <button bindtap="switchGuide">{{islandMode ? "回到读书" : "岛上向导"}}</button></view>
+    <view ink:if="{{!paired}}">
+      <view class="controls">
+        <text class="pair-title">{{islandMode ? "向导配对码" : "读书配对码"}}</text>
+        <button class="action chosen" bindtap="switchGuide">{{islandMode ? "› 回到读书" : "› 岛上向导"}}</button>
+      </view>
+      <text class="code">{{code}}</text>
+      <text class="pair-hint">{{islandMode ? "主岛行走时，在「岛上向导」输入此码。" : "在手机阅读页的眼镜设置中输入此码。"}}</text>
+      <text class="notice">{{status}}</text>
+    </view>
     <view ink:if="{{paired}}">
       <view class="controls">
         <button ink:for="{{buttons}}" ink:key="id" class="action {{item.chosen ? 'chosen' : ''}}" data-action="{{item.id}}" bindtap="tapAction">{{item.chosen ? '› ' : ''}}{{item.label}}</button>
@@ -452,9 +459,9 @@ export default {
 .location,.body,.notice {display:block;}
 .location,.notice {font-size:16px;}
 .body {font-size:20px;}
-.title,.code,.line {display:block;margin-bottom:8px;}
-.title,.code {font-size:28px;font-weight:bold;}
-.line {font-size:20px;}
+.pair-title {font-size:20px;margin-right:32px;}
+.code {display:block;font-size:30px;font-weight:bold;margin:4px 0;}
+.pair-hint {display:block;font-size:18px;}
 .controls {display:flex;flex-direction:row;}
 .action {font-size:18px;padding:2px 6px;margin-right:4px;border:1px solid #00ff76;color:#00ff76;background-color:#000000;}
 .chosen {border:2px solid #00ff76;color:#000000;background-color:#00ff76;}
