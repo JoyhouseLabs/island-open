@@ -514,10 +514,6 @@ function Reader({
       {!state.readerPdf && <LocalSource passage={passage} busy={busy} paired={count > 0} share={shareExcerpt} />}
       <section>
         <h2>私人笔记</h2>
-        {count > 0 && <details>
-          <summary>用眼镜口述</summary>
-          <p>在眼镜上点「口述感想」，或唤醒「乐奇」后说「口述感想」。说完稍停，草稿会出现在这里，十分钟内可接收、修改并保存。</p>
-        </details>}
         {incoming && <div className="reading-note" aria-live="polite">
           <small>眼镜发来的口述</small>
           <p>{incoming.text}</p>
