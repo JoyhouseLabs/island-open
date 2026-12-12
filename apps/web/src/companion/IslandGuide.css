@@ -1,0 +1,27 @@
+.island-guide-dialog {
+  max-width: min(26rem, 90vw);
+  border: 1px solid #cbd8ca;
+  border-radius: 1rem;
+  padding: 1.4rem;
+  color: #24463a;
+  background: #fafbf5;
+}
+.island-guide-dialog::backdrop {
+  background: #16291f66;
+}
+.island-guide-dialog h2 {
+  margin: 0;
+}
+.island-guide-dialog form {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 0.7rem;
+}
+.island-guide-dialog input {
+  width: 9em;
+  padding: 0.4rem;
+}
+.island-guide-dialog button {
+  margin: 0.2rem 0.35rem 0.2rem 0;
+  padding: 0.45rem 0.75rem;
+}

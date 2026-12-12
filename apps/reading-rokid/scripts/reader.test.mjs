@@ -211,3 +211,21 @@ test("a registered observation replaces the book screen, keeps the question and 
   assert.equal(api.data.screenText,book.guide);
   assert.equal(api.data.source,"原书第 104 页");
 });
+
+test("map entry notification appears once; a delayed answer cannot replace a newer view",async()=>{
+  const {api}=screen();
+  const view={area:"garden",facing:{name:"闪电鸟"},nearby:{name:"水伊布"}};
+  const state={world:"home",revision:1,observation:{kind:"island",objectId:"home",source:"主岛",title:"花园",view},canAsk:true};
+  api.update({islandMode:true});api.showMap(state);
+  const bed={...state,revision:2,observation:{...state.observation,title:"花圃旁",view:{...view,area:"flowerbed"}}};
+  api.showMap(bed);
+  assert.equal(api.data.status,"已到花圃旁");
+  assert.match(api.data.screenText,/正看着：闪电鸟。可以和水伊布交谈/);
+  api.showMap(bed);assert.equal(api.data.status,"");
+  api.call=async()=>{api.showMap({...state,revision:3});return {world:"home",revision:2,answer:"旧答案"};};
+  await api.answerMap(api.current,"面前是谁？");
+  assert.equal(api.data.mapAnswer,false);
+  api.showMap({...state,observation:null});
+  assert.equal(api.data.canAsk,false);
+  assert.equal(api.data.screenLabel,"等待视野");
+});

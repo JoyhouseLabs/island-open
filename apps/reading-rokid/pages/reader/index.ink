@@ -7,7 +7,14 @@ const base = "https://island.joyhouse.chat/api/guided";
 const deviceKey = "island-guided-device";
 // Keep touch, temple navigation, and the displayed actions in the same order.
 function readerActions(state) {
-  if (!state.paired) return [];
+  if (!state.paired) return [["switchGuide",state.islandMode ? "回到读书" : "岛上向导"]];
+  if (state.islandMode) {
+    const actions=[["mapOverview","岛上视野"]];
+    if (state.canAsk && !state.recording) actions.push(["mapAsk","问小墨"]);
+    if (state.mapAnswer) actions.push(["nextScreen","下一屏"],["previousScreen","上一屏"]);
+    actions.push(["switchGuide","回到读书"]);
+    return actions;
+  }
   const screens=[["previousScreen","上一屏"],["nextScreen","下一屏"]];
   if (state.directPhase) return [...screens,["conversation","结束眼镜通话"]];
   if (state.voiceStatus) return [...screens,["androidConversation","结束或取消对话"]];
@@ -16,6 +23,7 @@ function readerActions(state) {
   if (state.more) {
     const tools=[["tools","返回"],["speak","朗读本屏"]];
     if (!state.isCard) tools.push(["dictate","口述感想"]);
+    tools.push(["switchGuide","岛上向导"]);
     if (state.voiceEnabled && !state.isCard) tools.push(["androidConversation","用安卓通话"]);
     return tools;
   }
@@ -25,9 +33,9 @@ function readerActions(state) {
   return actions;
 }
 export default {
-  data: { isCard:false, selected:"nextScreen", buttons:[], screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", voiceStatus:"", voiceTransport:"" },
+  data: { islandMode:false, canAsk:false, mapAnswer:false, isCard:false, selected:"nextScreen", buttons:[], screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", voiceStatus:"", voiceTransport:"" },
   update(patch) {
-    if (["isCard","selected","paired","more","directPhase","voiceStatus","recording","draft","retryAvailable","voiceEnabled","glassesEnabled"].some(key=>key in patch)) {
+    if (["islandMode","canAsk","mapAnswer","isCard","selected","paired","more","directPhase","voiceStatus","recording","draft","retryAvailable","voiceEnabled","glassesEnabled"].some(key=>key in patch)) {
       const state={...this.data,...patch};
       const actions=readerActions(state);
       const index=actions.findIndex(([id])=>id===state.selected);
@@ -41,7 +49,7 @@ export default {
     this.setData(patch);
   },
   onKeyUp(event) {
-    if (!this.active || this.hidden || !this.data.paired) return;
+    if (!this.active || this.hidden) return;
     const actions=readerActions(this.data);
     if (!actions.length) return;
     const index=actions.findIndex(([id])=>id===this.data.selected);
@@ -64,10 +72,66 @@ export default {
   },
   onLoad() {
     this.active = true;
-    this.token = localStorage.getItem(deviceKey) || "";
-    this.update({code:localStorage.getItem(deviceKey+"-code") || ""});
+    this.loadMode(localStorage.getItem(deviceKey+"-mode")==="island");
     this.tick();
     this.timer = setInterval(()=>this.tick(),4000);
+  },
+  storageKey(){return this.data.islandMode ? deviceKey+"-map" : deviceKey;},
+  loadMode(islandMode){
+    const key=islandMode ? deviceKey+"-map" : deviceKey;
+    this.current=null;this.cardKey="";this.screens=[];this.lastArea=null;
+    this.token=localStorage.getItem(key) || "";
+    this.update({islandMode,paired:false,more:false,isCard:false,mapAnswer:false,canAsk:false,
+      status:"",source:"",screenText:"",screenLabel:"",code:localStorage.getItem(key+"-code") || ""});
+  },
+  async switchGuide(){
+    if(this.mapPending || this.running || this.switching || this.direct || this.data.voiceStatus || this.recognition || this.data.draft)return;
+    this.switching=true;
+    try {
+      if(this.polling)await this.polling.catch(()=>{});
+      if(!this.active || this.direct || this.data.voiceStatus)return;
+      this.loadMode(!this.data.islandMode);
+      localStorage.setItem(deviceKey+"-mode",this.data.islandMode ? "island" : "book");
+    } finally {this.switching=false;}
+    await this.tick();
+  },
+  mapOverview(){
+    const s=this.current;
+    if(!s?.view)return;
+    const facing=s.view.facing?.name, nearby=s.view.nearby?.name;
+    this.screens=[{label:"岛上视野",text:(facing ? "正看着："+facing : "镜头中央没有识别到伙伴")+"。"+(nearby ? "可以和"+nearby+"交谈。" : "身边暂无可交谈对象。")}];
+    this.update({mapAnswer:false});this.showScreen(0);
+  },
+  showMap(snapshot){
+    const s={world:snapshot.world,revision:snapshot.revision,canAsk:snapshot.canAsk,view:snapshot.observation?.view,location:snapshot.observation?.title};
+    const previous=this.current;
+    this.current=s;
+    const changed=!previous || s.world!==previous.world || s.revision!==previous.revision || !!s.view!==!!previous.view;
+    this.update({paired:true,code:"",canAsk:!!s.view && s.canAsk,source:s.location || "岛上向导"});
+    if(!s.view){
+      this.lastArea=null;this.screens=[];
+      this.update({status:"",mapAnswer:false,screenLabel:"等待视野",screenText:"请在所选游戏窗口打开主岛并进入行走。"});return;
+    }
+    if(changed){
+      this.update({status:this.lastArea && this.lastArea!==s.view.area ? "已到"+s.location : ""});
+      this.lastArea=s.view.area;this.mapOverview();
+    }else if(!this.recognition && !this.mapPending)this.update({status:""});
+  },
+  mapAsk(){
+    if(this.data.canAsk && !this.recognition && !this.mapPending)this.listen("mapQuestion");
+  },
+  async answerMap(state,question){
+    if(!question || !state?.view || this.mapPending)return;
+    this.mapPending=true;
+    this.update({status:"小墨在想…"});
+    try {
+      const result=await this.call("/island/question","POST",{world:state.world,revision:state.revision,question:question.slice(0,240)});
+      if(!this.active || this.hidden || !this.data.islandMode || !this.current?.view || result.world!==this.current.world || result.revision!==this.current.revision)return;
+      const parts=this.splitText(result.answer);
+      this.screens=parts.map((text,i)=>({text,label:"回答 "+(i+1)+"/"+parts.length}));
+      this.update({mapAnswer:true,status:""});this.showScreen(0);
+    }catch(e){if(this.active && this.data.islandMode)this.update({status:e.message || "暂时无法回答"});}
+    finally{this.mapPending=false;}
   },
   onHide() {
     this.hidden=true;
@@ -116,8 +180,8 @@ export default {
     this.cardKey="";this.screens=[];
     this.token="";
     this.current=null;
-    localStorage.removeItem(deviceKey);
-    localStorage.removeItem(deviceKey+"-code");
+    localStorage.removeItem(this.storageKey());
+    localStorage.removeItem(this.storageKey()+"-code");
     this.recognition?.abort();
     this.recognition=null;
     this.draftTarget=null;
@@ -128,9 +192,14 @@ export default {
       const pair = await this.call("/devices","POST",{});
       if(!this.active)return;
       this.token=pair.token;
-      localStorage.setItem(deviceKey,pair.token);
-      localStorage.setItem(deviceKey+"-code",pair.code);
+      localStorage.setItem(this.storageKey(),pair.token);
+      localStorage.setItem(this.storageKey()+"-code",pair.code);
       this.update({code:pair.code,status:"请在五分钟内配对，过期会自动换码。"});
+      return;
+    }
+    if(this.data.islandMode){
+      const s=await this.call("/island/device");
+      if(this.active && s.paired)this.showMap(s);
       return;
     }
     const checkedId=this.direct?.id;
@@ -196,7 +265,7 @@ export default {
     }catch(e){
       await this.endDirect();
       this.pollError=(e.message || "连接暂时中断")+" 正在重试。";
-      if(this.active)this.update({status:this.pollError});
+      if(this.active)this.update(this.data.islandMode ? {status:this.pollError,canAsk:false} : {status:this.pollError});
     }
     finally{this.polling=null;}
   },
@@ -308,8 +377,17 @@ export default {
         if(!this.active || this.hidden || this.recognition!==recognition)return;
         this.recognition=null;this.update({recording:false});
         if(!this.current || this.data.voiceStatus || this.direct)return;
+        if(mode==="mapQuestion")return this.answerMap(state,text);
         if(mode==="command"){
           const command=text.replace(/[\s，。！？、,.!?]/g,"");
+          if(this.data.islandMode){
+            if(command==="问小墨")return this.mapAsk();
+            if(command==="回到读书")return this.switchGuide();
+            if(command==="下一屏")return this.nextScreen();
+            if(command==="上一屏")return this.previousScreen();
+            this.mapOverview();return;
+          }
+          if(command==="岛上向导" && !this.data.draft)return this.switchGuide();
           if(this.data.draft){
             if(command==="重试")return this.deliverDraft();
             if(command==="取消口述")return this.discard();
@@ -330,7 +408,7 @@ export default {
         this.update({draft:text,status:"正在同步口述草稿"});
         return this.deliverDraft();
       };
-      this.update({recording:true,status:mode==="note" ? "请说感想，停顿后草稿将同步到手机" : (this.data.draft ? "请说「重试」或「取消口述」" : "请说「口述感想」")});
+      this.update({recording:true,status:mode==="mapQuestion" ? "请说你想问的岛上问题" : this.data.islandMode ? "可说「岛上视野」或「问小墨」" : mode==="note" ? "请说感想，停顿后草稿将同步到手机" : (this.data.draft ? "请说「重试」或「取消口述」" : "请说「口述感想」")});
       recognition.start();
     } catch(e){this.recognition=null;this.update({recording:false,status:e.message || "麦克风未启动，请检查眼镜权限"});}
   },
@@ -355,7 +433,8 @@ export default {
 </script>
 <page>
   <view class="reader {{paired ? 'reading' : ''}}">
-    <view ink:if="{{!paired}}"><text class="line">{{status}}</text><text class="title">小墨书童</text><text class="code">{{code}}</text><text>手机打开本书，在连接设置里输入八位码。</text></view>
+    <view ink:if="{{!paired}}"><text class="line">{{status}}</text><text class="title">小墨书童</text><text class="code">{{code}}</text><text>{{islandMode ? "在主岛行走时打开岛上向导，输入此码。" : "手机打开本书，在连接设置里输入八位码。"}}</text>
+      <button bindtap="switchGuide">{{islandMode ? "回到读书" : "岛上向导"}}</button></view>
     <view ink:if="{{paired}}">
       <view class="controls">
         <button ink:for="{{buttons}}" ink:key="id" class="action {{item.chosen ? 'chosen' : ''}}" data-action="{{item.id}}" bindtap="tapAction">{{item.chosen ? '› ' : ''}}{{item.label}}</button>

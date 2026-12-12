@@ -212,3 +212,4 @@ export * from "./birds.js";
 export * from "./study.js";
 export * from "./adult-practice.js";
 export * from "./companion.js";
+export * from "./island-view.js";

@@ -75,6 +75,7 @@ import { api } from "../api";
 import EmailLoginForm from "../auth/EmailLoginForm";
 import type { SharingStatus } from "@island/contracts";
 import { useGrowth, emitGrowth } from "../progress/store";
+import { IslandGuideControls, useIslandGuide } from "../companion/IslandGuide";
 import TalkPrompt from "../dialogue/TalkPrompt";
 import DialogueBox from "../dialogue/DialogueBox";
 import NpcChat from "../dialogue/NpcChat";
@@ -356,6 +357,8 @@ export default function IslandPage() {
       : world.status === "conflict"
         ? "请先处理右上角的存档冲突，再继续布置"
         : "";
+  const guideWorld = walking && avatar && world.user && world.user.provider !== "guest" ? world.record?.id ?? null : null;
+  const islandGuide = useIslandGuide(guideWorld);
   const islandOwner = !!world.user && !!world.record;
   const house = useBuilder(world, islandOwner && !editReason && !walking ? houseMode : null);
   const shop = useFurnitureShop(world, () => { setHouseMode(null); setTool("explore"); setWalking(false); setPinnedDock(null); setHoverDock(null); });
@@ -412,6 +415,7 @@ export default function IslandPage() {
         >
           <SceneBoundary label="主岛">
             <Island
+              reportIslandView={guideWorld && islandGuide.active ? islandGuide.report : undefined}
               building={house.editor} onDoor={islandOwner && !editReason && tool === "explore" ? house.toggleDoor : undefined}
               creationEditor={walking ? undefined : creations.editor}
               furnitureEditor={creations.editor.active ? undefined : shop.editor}
@@ -557,6 +561,7 @@ export default function IslandPage() {
             <Glasses size={19} />
           </button>
         )}
+        {guideWorld && <IslandGuideControls guide={islandGuide} />}
         <DressingButton />
         <JumpButton visible={walking} />
         <BirdHud />

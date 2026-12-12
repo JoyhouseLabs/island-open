@@ -187,7 +187,7 @@ export function CustomAnimal({
   });
   if (model.failed) return null;
   return (
-    <group ref={root} onClick={pet}>
+    <group ref={root} userData={{companionResident:id}} onClick={pet}>
       {model.model && <primitive object={model.model.scene} />}
       <Emote kind="heart" ageRef={emoteAge} y={1.8} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>

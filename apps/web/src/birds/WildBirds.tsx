@@ -176,7 +176,7 @@ function WildBird({ bird, weather }: { bird: WildBird; weather: string }) {
   });
 
   return (
-    <group ref={root} onClick={onClick}>
+    <group ref={root} userData={{companionResident:id}} onClick={onClick}>
       <group ref={model}>
         <AnimalMesh species={species} anim={anim.current} />
         {emoteKind && <Emote kind={emoteKind} ageRef={emoteAge} y={headY} />}

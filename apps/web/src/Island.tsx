@@ -37,6 +37,7 @@ import {
   routeLoopLength,
 } from "@island/world-core";
 import { Plants, Box, palettes } from "./Plants";
+import IslandViewSensor from "./companion/IslandViewSensor";
 import { Districts } from "./Districts";
 import {
   WeatherFx,
@@ -62,6 +63,7 @@ import { useGrowth } from "./progress/store";
 export type Tool = "explore" | "tree" | "flower" | "bench";
 export type Focus = { x: number; z: number; stamp: number } | null;
 type Props = {
+  reportIslandView?: (view: import("@island/contracts").IslandView | null) => void;
   building?: BuildingEditor;
   onDoor?: (cell: import("@island/contracts").Cell, expected: import("@island/contracts").BlockValue) => void;
   world: WorldSnapshot;
@@ -515,7 +517,7 @@ function Fox({ onAsset }: { onAsset: Props["onAsset"] }) {
   useEffect(() => () => dropAgent("fox"), []);
   return (
     <group
-      ref={group}
+      ref={group} userData={{ companionResident: "fox" }}
       onClick={(e) => {
         if (!foxPet.pet(e)) return;
         petUntil.current = clockNow.current + 2.6;
@@ -875,6 +877,7 @@ export default function Island(props: Props) {
           }}
         >
           <Scene {...props} />
+          {props.reportIslandView && <IslandViewSensor report={props.reportIslandView} />}
           <LabelPositions elements={labels} />
           {/* Remote players render in the canvas itself, so co-presence
               survives switching back to orbit (non-walking) view. */}

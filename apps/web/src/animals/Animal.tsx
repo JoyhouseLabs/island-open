@@ -1004,7 +1004,7 @@ export function Animal({
   const headY = speciesProfiles[resident.species].behavior.headY;
   if (ridingBird && ridingBird === resident.catchId) return null;
   return (
-    <group ref={root} onClick={pet} visible={!travel || st.current.placed}>
+    <group ref={root} userData={{companionResident:id}} onClick={pet} visible={!travel || st.current.placed}>
       <group ref={body}>
         <AnimalMesh species={resident.species} anim={anim.current} />
         {emoteKind && <Emote kind={emoteKind} ageRef={emoteAge} y={headY} />}
