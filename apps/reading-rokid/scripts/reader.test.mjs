@@ -229,3 +229,25 @@ test("map entry notification appears once; a delayed answer cannot replace a new
   assert.equal(api.data.canAsk,false);
   assert.equal(api.data.screenLabel,"等待视野");
 });
+
+test("only pending codes return after startup, and book and guide codes stay separate",async()=>{
+  const key="island-guided-device";
+  const saved=new Map([[key,"book"],[key+"-code","11111111"],[key+"-map","guide"],[key+"-map-code","22222222"]]);
+  const localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+  const {api,refreshState}=screen(undefined,{localStorage});
+  api.refresh=refreshState;
+  api.call=async path=>path==="/device" ? {paired:true,bookId:"naval",passage:{page:104,guide:"阅读"}} : {paired:false};
+  api.loadMode(false);
+  assert.equal(api.data.code,"");
+  await api.tick();
+  assert.equal(saved.has(key+"-code"),false);
+  api.tools();
+  assert.ok(api.data.buttons.some(b=>b.label==="岛上向导"));
+  await api.switchGuide();
+  assert.equal(api.data.code,"22222222");
+  await api.tick();
+  assert.equal(api.data.code,"22222222");
+  await api.onKeyUp({code:"Enter",preventDefault(){}});
+  assert.equal(api.current.bookId,"naval");
+  assert.equal(api.data.code,"");
+});

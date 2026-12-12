@@ -4,6 +4,7 @@
 <script setup>
 import { createAgoraVoiceSession } from "../../lib/agora-aiui/session.js";
 const base = "https://island.joyhouse.chat/api/guided";
+const initialMode = "book";
 const deviceKey = "island-guided-device";
 // Keep touch, temple navigation, and the displayed actions in the same order.
 function readerActions(state) {
@@ -21,9 +22,8 @@ function readerActions(state) {
   if (state.recording) return [...screens,["dictate","结束聆听"]];
   if (state.draft) return state.retryAvailable ? [...screens,["deliverDraft","重试"],["discard","取消口述"]] : screens;
   if (state.more) {
-    const tools=[["tools","返回"],["speak","朗读本屏"]];
+    const tools=[["tools","返回"],["switchGuide","岛上向导"],["speak","朗读本屏"]];
     if (!state.isCard) tools.push(["dictate","口述感想"]);
-    tools.push(["switchGuide","岛上向导"]);
     if (state.voiceEnabled && !state.isCard) tools.push(["androidConversation","用安卓通话"]);
     return tools;
   }
@@ -72,7 +72,7 @@ export default {
   },
   onLoad() {
     this.active = true;
-    this.loadMode(localStorage.getItem(deviceKey+"-mode")==="island");
+    this.loadMode((localStorage.getItem(deviceKey+"-mode") || initialMode)==="island");
     this.tick();
     this.timer = setInterval(()=>this.tick(),4000);
   },
@@ -82,7 +82,7 @@ export default {
     this.current=null;this.cardKey="";this.screens=[];this.lastArea=null;
     this.token=localStorage.getItem(key) || "";
     this.update({islandMode,paired:false,more:false,isCard:false,mapAnswer:false,canAsk:false,
-      status:"",source:"",screenText:"",screenLabel:"",code:localStorage.getItem(key+"-code") || ""});
+      status:this.token ? "正在检查配对…" : "正在获取配对码…",source:"",screenText:"",screenLabel:"",code:""});
   },
   async switchGuide(){
     if(this.mapPending || this.running || this.switching || this.direct || this.data.voiceStatus || this.recognition || this.data.draft)return;
@@ -187,6 +187,20 @@ export default {
     this.draftTarget=null;
     this.update({paired:false,recording:false,draft:"",code:"",guide:"",excerpt:"",source:"",question:"",title:"小墨书童"});
   },
+  checkPairing(state){
+    const key=this.storageKey()+"-code";
+    if(state.paired){
+      if(!this.data.paired && typeof localStorage!=="undefined")localStorage.removeItem(key);
+      return true;
+    }
+    // A code cached at startup may already have been consumed by another screen.
+    if(!this.data.code){
+      const code=localStorage.getItem(key);
+      if(!code){this.resetDevice();return false;}
+      this.update({code,status:"请在五分钟内配对，过期会自动换码。"});
+    }
+    return false;
+  },
   async refresh() {
     if (!this.token) {
       const pair = await this.call("/devices","POST",{});
@@ -199,12 +213,12 @@ export default {
     }
     if(this.data.islandMode){
       const s=await this.call("/island/device");
-      if(this.active && s.paired)this.showMap(s);
+      if(this.active && this.checkPairing(s))this.showMap(s);
       return;
     }
     const checkedId=this.direct?.id;
     const state=await this.call("/device");
-    if (!this.active || !state.paired) return;
+    if (!this.active || !this.checkPairing(state)) return;
     const card=state.focus?.card;
     const passage=state.observation || state.passage;
     this.current=state;
