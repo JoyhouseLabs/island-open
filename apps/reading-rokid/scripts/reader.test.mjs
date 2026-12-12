@@ -6,11 +6,11 @@ import { randomUUID } from "node:crypto";
 
 const ink = await readFile(new URL("../pages/reader/index.ink", import.meta.url), "utf8");
 const script = ink.match(/<script setup>([\s\S]*?)<\/script>/)[1];
-function screen(createAgoraVoiceSession) {
+function screen(createAgoraVoiceSession, runtime = {}) {
   const calls = [];
   let recognizer;
   const api = vm.runInNewContext(script.replace(/^import .*;$/m, "").replace("export default", "globalThis.page ="), {
-    createAgoraVoiceSession, clearTimeout, setTimeout, crypto: { randomUUID }, speechSynthesis: { cancel() {} },
+    ...runtime, createAgoraVoiceSession, clearTimeout, setTimeout, crypto: { randomUUID }, speechSynthesis: { cancel() {} },
     SpeechRecognition: class {
       constructor() { recognizer = this; }
       start() {}
@@ -22,13 +22,15 @@ function screen(createAgoraVoiceSession) {
   api.setData = patch => Object.assign(api.data, patch);
   api.current = { bookId: "a", passage: { id: "p1" }, version: 2 };
   api.data.title = "第一段";
+  const callServer = api.call.bind(api);
+  const refreshState = api.refresh.bind(api);
   api.refresh = async () => {};
   api.call = async (...args) => { calls.push(args); };
   const finish = text => {
     recognizer.onresult({ results: [{ 0: { transcript: text }, isFinal: true }] });
     return recognizer.onend();
   };
-  return {api, calls, finish};
+  return {api, calls, finish, callServer, refreshState};
 }
 test("explicit dictation relays one draft when ASR ends, preserving its original passage", async () => {
   const {api,calls,finish}=screen();
@@ -131,4 +133,40 @@ test("a direct call reserves on the glasses, starts the agent after media and re
   api.onHide();
   assert.equal(api.direct,null);
   assert.equal(calls.at(-1).method,"DELETE");
+});
+
+test("an HTML network reply preserves the pairing and the next JSON poll clears the error", async () => {
+  for (const [status, type] of [[200,"text/html"],[502,"application/json"],[403,""]]) {
+    const responses = [
+      new Response("<html>gateway</html>", { status, headers: { "content-type": type } }),
+      Response.json({ paired:false }),
+    ];
+    const { api, callServer, refreshState } = screen(undefined, { fetch: async (_url, init) => {
+      assert.equal(init.headers.Accept, "application/json");
+      return responses.shift();
+    } });
+    api.call=callServer;
+    api.refresh=refreshState;
+    api.token="existing-token";
+    api.data.code="12345678";
+    await api.tick();
+    assert.match(api.data.status,new RegExp("同步书页.*HTTP "+status));
+    assert.doesNotMatch(api.data.status,/unexpected|gateway/i);
+    assert.equal(api.token,"existing-token");
+    assert.equal(api.data.code,"12345678");
+    await api.tick();
+    assert.equal(api.data.status,"请在手机输入配对码。");
+  }
+});
+test("invalid successful pairing responses cannot be saved and a new code can be obtained on retry",async()=>{
+  const saved=new Map();
+  const responses=[Response.json({}),Response.json({token:"fresh",code:"87654321"})];
+  const {api,callServer,refreshState}=screen(undefined,{fetch:async()=>responses.shift(),localStorage:{setItem:(k,v)=>saved.set(k,v)}});
+  api.call=callServer;api.refresh=refreshState;
+  await api.tick();
+  assert.match(api.data.status,/获取配对码/);
+  assert.equal(saved.size,0);
+  await api.tick();
+  assert.equal(saved.get("island-guided-device"),"fresh");
+  assert.equal(api.data.code,"87654321");
 });

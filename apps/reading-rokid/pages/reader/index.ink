@@ -37,14 +37,22 @@ export default {
   },
   async call(path, method="GET", body, signal) {
     const response = await fetch(base+path, {
-      method, signal, headers:{ ...(body ? {"Content-Type":"application/json"} : {}), ...(this.token ? {Authorization:"Bearer "+this.token} : {}) },
+      method, signal, cache:"no-store", headers:{ Accept:"application/json", ...(body ? {"Content-Type":"application/json"} : {}), ...(this.token ? {Authorization:"Bearer "+this.token} : {}) },
       ...(body ? {body:JSON.stringify(body)} : {})
     });
-    const result = await response.json();
+    const step=path==="/devices" ? "获取配对码" : path==="/device" ? "同步书页" : "连接伴读服务";
+    const invalidReply=()=>new Error(step+"未成功（HTTP "+response.status+"），请检查眼镜网络。");
+    const type=response.headers?.get("content-type") || "";
+    if(type && !/^(application\/json|[^;]+\+json)(?:\s*;|$)/i.test(type))throw invalidReply();
+    let result;
+    try{result=await response.json();}catch{throw invalidReply();}
+    if(!result || typeof result!=="object" || Array.isArray(result))throw invalidReply();
     if(!response.ok) {
-      if(result?.error?.code==="DEVICE_EXPIRED" || (path==="/device" && [401,403,404].includes(response.status))) this.resetDevice();
+      if(result.error?.code==="DEVICE_EXPIRED") this.resetDevice();
       throw new Error(result.error?.message || "连接失败，请重试");
     }
+    if(path==="/devices" && (typeof result.token!=="string" || !result.token || !/^\d{8}$/.test(result.code)))throw invalidReply();
+    if(path==="/device" && (typeof result.paired!=="boolean" || (result.paired && !result.passage)))throw invalidReply();
     return result;
   },
   resetDevice() {
@@ -123,8 +131,16 @@ export default {
   async tick() {
     if(!this.active || this.polling || this.running) return;
     this.polling=this.refresh();
-    try{await this.polling;}
-    catch(e){await this.endDirect();if(this.active)this.setData({status:e.message || "连接暂时中断，正在重试"});}
+    try{
+      await this.polling;
+      if(this.active && this.pollError && this.data.status===this.pollError)
+        this.setData({status:this.data.paired ? "眼镜已连接" : "请在手机输入配对码。"});
+      this.pollError="";
+    }catch(e){
+      await this.endDirect();
+      this.pollError=(e.message || "连接暂时中断")+" 正在重试。";
+      if(this.active)this.setData({status:this.pollError});
+    }
     finally{this.polling=null;}
   },
   async perform(action, status) {
