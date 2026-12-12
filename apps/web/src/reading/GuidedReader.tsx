@@ -21,6 +21,8 @@ type Note = {
 };
 type Reading = {
   readerPdf?: string | null;
+  pdfPage?: number | null;
+  unguided?: boolean;
   title: string;
   version: number;
   passages: ReadingPassage[];
@@ -348,7 +350,8 @@ function Reader({
   const move = async (id: string, study = false) => {
     const next = state.passages.find(p => p.id === id);
     if (!next) return;
-    if (id !== passage.id && !await perform(() =>
+    const resetPage = !showGuide && state.readerPdf && state.pdfPage !== next.page;
+    if ((id !== passage.id || resetPage) && !await perform(() =>
       api(path + "/position", send("PUT", { ...target, passageId: id, revision: state.revision })),
     )) return;
     if (study) {
@@ -432,7 +435,7 @@ function Reader({
           feedback={noticeArea}
           paired={count}
           title={passage.title}
-          voice={state.voice}
+          voice={state.unguided ? { enabled: false } : state.voice}
           busy={busy}
           book={bookId}
           passage={passage.id}
@@ -468,6 +471,8 @@ function Reader({
 
       {state.readerPdf && <HostedSource key={state.readerPdf}
         url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
+        sharedPage={state.pdfPage ?? null} startPage={passage.page}
+        syncPage={page => perform(() => api(path + "/position", send("PUT", { page, version: state.version, revision: state.revision })))}
         showGuide={showGuide} activePassage={passage.id} paired={count > 0} share={shareExcerpt}
         passages={state.passages} jump={jump} busy={busy} study={id => void move(id, true)} />}
       <div className="reading-progress">
@@ -482,6 +487,7 @@ function Reader({
       </div>
       <PassageDirectory passages={state.passages} current={passage} busy={busy} onChoose={move} />
       {noticeArea}
+      {state.unguided && !showGuide && <p>本页暂无导读。</p>}
       {showGuide && <section ref={guideCard} className="reading-card">
         <small className="guided-eyebrow">
           {passage.source} · PDF 第 {readingPageRange(passage)} 页
@@ -524,7 +530,7 @@ function Reader({
       </section>}
       {!showGuide && !state.readerPdf && passage.text && <section aria-label="本段原文"><p>{passage.text}</p></section>}
       {!state.readerPdf && <LocalSource passage={passage} busy={busy} paired={count > 0} share={shareExcerpt} />}
-      <section>
+      {(!state.unguided || showGuide) && <section>
         <h2>私人笔记</h2>
         {incoming && <div className="reading-note" aria-live="polite">
           <small>眼镜发来的口述</small>
@@ -591,7 +597,7 @@ function Reader({
               <p>{n.body}</p>
             </div>
           ))}
-      </section>
+      </section>}
       </>}
     </article>
   );
