@@ -12,10 +12,11 @@ type Props = {
   activePassage: string;
   paired: boolean;
   share: (text: string) => Promise<boolean>;
+  showGuide: boolean;
   study: (id: string) => void;
 };
 
-export default function HostedSource({ url, bookmark, jump, passages, busy, study, activePassage, paired, share }: Props) {
+export default function HostedSource({ url, bookmark, jump, passages, busy, study, showGuide, activePassage, paired, share }: Props) {
   const [book, setBook] = useState<Awaited<ReturnType<typeof loadPdf>>>();
   const [page, setPage] = useState(() => {
     try {
@@ -75,7 +76,11 @@ export default function HostedSource({ url, bookmark, jump, passages, busy, stud
           }} /> / {total} 页</label>
         <button disabled={page >= total} onClick={() => setPage(page + 1)}>下一页</button>
       </nav>
-      {stop && <button className="source-study" disabled={busy} onClick={() => study(stop.id)}>精读这一页 · {stop.title}</button>}
+      {stop && (showGuide || stop.id !== activePassage) && (
+        <button className="source-study" disabled={busy} onClick={() => study(stop.id)}>
+          {showGuide ? "精读这一页" : "将本页设为当前段落"} · {stop.title}
+        </button>
+      )}
       {book && paired && stop?.id === activePassage && (
         <details key={activePassage + "/" + page}>
           <summary>摘选本页文字给眼镜</summary>

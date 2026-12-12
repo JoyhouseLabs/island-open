@@ -9,6 +9,7 @@ export type ReadingVoice = {
   version?: number;
 };
 type Props = {
+  androidVersion: number;
   feedback: ReactNode;
   paired: number;
   voice?: ReadingVoice;
@@ -22,6 +23,7 @@ type Props = {
   stop: (id: string) => Promise<boolean>;
 };
 export function ReadingDevices({
+  androidVersion,
   feedback,
   paired,
   voice,
@@ -36,12 +38,11 @@ export function ReadingDevices({
 }: Props) {
   const [code, setCode] = useState("");
   const [confirming, confirm] = useState(false);
-  const native = /IslandReadingAndroid\/(\d+)/.exec(navigator.userAgent);
-  const canStart = !!native && Number(native[1]) >= 2;
+  const canStart = androidVersion >= 2;
   const differentPassage =
     !!voice?.status &&
     (voice.version !== version || voice.passageId !== passage);
-  const nativeSettings = !!native && Number(native[1]) >= 4;
+  const nativeSettings = androidVersion >= 4;
   const [panel, setPanel] = useState<"devices" | "voice" | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -84,7 +85,7 @@ export function ReadingDevices({
   };
   return (
     <>
-      {native?.[1] !== "4" && (
+      {androidVersion !== 4 && (
         <button
           className="reader-device-trigger"
           onClick={() => setPanel("devices")}

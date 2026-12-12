@@ -191,6 +191,8 @@ function Reader({
   back: () => void;
   reauthenticate: () => void;
 }) {
+  const androidVersion = Number(/IslandReadingAndroid\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0);
+  const showGuide = androidVersion === 0;
   const path = "/guided/books/" + encodeURIComponent(bookId);
   const draftStore = "island:reading-draft:" + userId + ":" + bookId;
   const [state, setState] = useState<Reading>();
@@ -349,8 +351,9 @@ function Reader({
     if (id !== passage.id && !await perform(() =>
       api(path + "/position", send("PUT", { ...target, passageId: id, revision: state.revision })),
     )) return;
-    if (study) guideCard.current?.scrollIntoView({ block: "start" });
-    else {
+    if (study) {
+      if (showGuide) guideCard.current?.scrollIntoView({ block: "start" });
+    } else {
       jumpTo({ page: next.page });
       top.current?.scrollIntoView({ block: "start" });
     }
@@ -425,6 +428,7 @@ function Reader({
           <NotebookPen size={21} aria-hidden="true" />
         </button>}
         <ReadingDevices
+          androidVersion={androidVersion}
           feedback={noticeArea}
           paired={count}
           title={passage.title}
@@ -464,7 +468,7 @@ function Reader({
 
       {state.readerPdf && <HostedSource key={state.readerPdf}
         url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
-        activePassage={passage.id} paired={count > 0} share={shareExcerpt}
+        showGuide={showGuide} activePassage={passage.id} paired={count > 0} share={shareExcerpt}
         passages={state.passages} jump={jump} busy={busy} study={id => void move(id, true)} />}
       <div className="reading-progress">
         <span>
@@ -478,7 +482,7 @@ function Reader({
       </div>
       <PassageDirectory passages={state.passages} current={passage} busy={busy} onChoose={move} />
       {noticeArea}
-      <section ref={guideCard} className="reading-card">
+      {showGuide && <section ref={guideCard} className="reading-card">
         <small className="guided-eyebrow">
           {passage.source} · PDF 第 {readingPageRange(passage)} 页
         </small>
@@ -517,7 +521,8 @@ function Reader({
             </button>
           )}
         </div>
-      </section>
+      </section>}
+      {!showGuide && !state.readerPdf && passage.text && <section aria-label="本段原文"><p>{passage.text}</p></section>}
       {!state.readerPdf && <LocalSource passage={passage} busy={busy} paired={count > 0} share={shareExcerpt} />}
       <section>
         <h2>私人笔记</h2>
