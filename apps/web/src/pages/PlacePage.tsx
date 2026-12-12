@@ -1,3 +1,4 @@
+import { IslandGuideControls } from "../companion/IslandGuide";
 import { useSceneActions } from "../navigation/store";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -156,6 +157,7 @@ export default function PlacePage() {
         >
           <Footprints size={18} />
         </button>
+        <IslandGuideControls />
         <button
           className="circle-button"
           aria-label="查看整个场景"

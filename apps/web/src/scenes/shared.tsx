@@ -1,3 +1,5 @@
+import IslandViewSensor from "../companion/IslandViewSensor";
+import { isRoomScene } from "@island/contracts";
 import type { PlaySceneBindings } from "../starlight/StarlightPlay";
 import { isDrag } from "../interaction/tap";
 import RendererCleanup from "../RendererCleanup";
@@ -376,6 +378,7 @@ export function SceneCanvas({
       }}
     >
       <RendererCleanup />
+      {scene && isRoomScene(scene) && <IslandViewSensor site={scene} />}
       {children}
       {scene && (
         <>

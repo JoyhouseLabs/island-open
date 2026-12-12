@@ -1,3 +1,4 @@
+import { IslandGuideContext, useIslandGuide } from "./companion/IslandGuide";
 import DismountButton from "./player/DismountButton";
 import StoryPlayLayer from "./stories/StoryPlayLayer";
 import GrowthToasts from "./progress/GrowthToasts";
@@ -103,6 +104,7 @@ export default function HomeSession() {
   // is never asked, and a question asked on one island does not follow to
   // another. Nothing asks over a chat or a panel that is already open.
   const studyOwner = !!world.user && world.user.provider !== "guest";
+  const guide = useIslandGuide(studyOwner ? recordId ?? null : null, location.pathname);
   const studyPlayer = world.user?.id;
   const studyWorld = world.record?.id;
   useEffect(() => {
@@ -166,7 +168,7 @@ export default function HomeSession() {
           onIsland={room === "island"}
         >
           <IslandConfigProvider userId={world.user?.id ?? null}>
-            <Outlet />
+            <IslandGuideContext.Provider value={guide}><Outlet /></IslandGuideContext.Provider>
             <DismountButton />
             <StoryPlayLayer key={world.user?.id ?? "local"} userId={world.user?.id ?? null} />
             <SocietyFeed active={location.pathname === paths.island} />

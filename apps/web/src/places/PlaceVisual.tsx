@@ -1,3 +1,4 @@
+import IslandViewSensor from "../companion/IslandViewSensor";
 import { useMemo } from "react";
 import { isDrag } from "../interaction/tap";
 import * as T from "three";
@@ -224,6 +225,7 @@ export default function PlaceVisual({
   );
   return (
     <SceneCanvas low={low} position={[size * 0.8, size * 1.02, size * 1.24]}>
+      <IslandViewSensor site={{area:"place", placeId:config.id, name:config.name, hint:config.tagline || "环顾四周，看看这里有什么特别之处。"}} />
       <SceneFrame reset={reset} position={[size * 0.8, size * 1.02, size * 1.24]} min={12} max={size * 6} />
       <SkyRig
         hour={hour}

@@ -326,7 +326,15 @@ export function useGrowth() {
   };
 }
 
+// Local, read-only observers receive event names only, never details or rewards.
+const activityListeners = new Set<(type: string) => void>();
+export function observeActivity(listener: (type: string) => void) {
+  activityListeners.add(listener);
+  return () => { activityListeners.delete(listener); };
+}
+
 /** Emit from anywhere: planting, reading, petting, walking. */
 export function emitGrowth(event: GrowthEvent) {
   growth.emit(event);
+  for (const listener of activityListeners) listener(event.type);
 }

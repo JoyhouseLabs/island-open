@@ -1,3 +1,4 @@
+import { useGuideReading } from "../companion/IslandGuide";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import {
@@ -78,6 +79,7 @@ export default function BookReaderPage() {
   const pageCount = book ? (book.pdf ? (pdf?.doc.numPages ?? 0) : book.chapters.length) : 0;
   const step = single ? 1 : 2;
   const leftPage = anchorPage - (anchorPage - 1) % step;
+  useGuideReading(book?.title, leftPage, book?.chapters[leftPage - 1]?.lines[0]);
   const rightPage = Math.min(pageCount, leftPage + step - 1);
 
   const chapterText = useCallback(

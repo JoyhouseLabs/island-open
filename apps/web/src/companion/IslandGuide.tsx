@@ -1,30 +1,63 @@
 import "./IslandGuide.css";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Radio } from "lucide-react";
-import { islandViewEvents, type IslandView } from "@island/contracts";
+import { IslandGuideStream } from "./guide-events";
+import { animalDetails } from "../animals/detailsStore";
+import { observeActivity } from "../progress/store";
 import { api, RequestError } from "../api";
 
-export function useIslandGuide(world: string | null) {
+export function useIslandGuide(world: string | null, path: string) {
   const [active, setActive] = useState(false),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
-  const latest = useRef<IslandView | null>(null);
+  // A delayed frame from the previous room can only reach its old stream.
+  const stream = useMemo(
+    () => (active && world ? new IslandGuideStream() : null),
+    [active, path, world],
+  );
+  const live = useRef(stream);
+  useLayoutEffect(() => {
+    live.current = stream;
+    return () => {
+      live.current = null;
+    };
+  }, [stream]);
+  useEffect(() => {
+    if (!stream) return;
+    const select = () =>
+      stream.emit({
+        type: "partner.selected",
+        name: animalDetails.selected?.name ?? null,
+      });
+    const detach = animalDetails.subscribe(select);
+    select();
+    const unsubscribe = observeActivity((activity) =>
+      stream.emit({ type: "activity.observed", activity }),
+    );
+    return () => {
+      unsubscribe();
+      detach();
+    };
+  }, [stream]);
   const current = useRef<{
     world: string;
     producer: string;
     seq: number;
   } | null>(null);
-  const generation = useRef(0),
-    sampledAt = useRef(0);
-  const report = useCallback((view: IslandView | null) => {
-    latest.current = view;
-    sampledAt.current = Date.now();
-  }, []);
+  const generation = useRef(0);
   const stop = useCallback(() => {
     generation.current++;
     const source = current.current;
     current.current = null;
-    latest.current = null;
     if (source)
       void api("/guided/island/" + source.world + "/events", {
         method: "PUT",
@@ -38,6 +71,8 @@ export function useIslandGuide(world: string | null) {
     setBusy(false);
     setNotice("");
   }, []);
+  // Lazy routes hide the tree and clean up layout effects during travel.
+  // Only release the producer on an actual owner change or unmount.
   useEffect(() => {
     return stop;
   }, [world, stop]);
@@ -53,7 +88,6 @@ export function useIslandGuide(world: string | null) {
       );
       if (ticket !== generation.current) return;
       current.current = { world, producer: result.producer, seq: 0 };
-      latest.current = null;
       setActive(true);
     } catch (e) {
       if (ticket === generation.current)
@@ -66,24 +100,26 @@ export function useIslandGuide(world: string | null) {
     if (!active) return;
     const source = current.current;
     if (!source) return;
+    // One in-flight heartbeat. A retry samples the live scene, never a queue.
     let pending = false,
-      lastSent = 0,
-      previous: IslandView | null = null;
+      retryAt = 0,
+      delay = 1000,
+      paused = false;
     async function flush() {
-      if (pending || !source || current.current !== source) return;
-      const view =
-        document.hidden || Date.now() - sampledAt.current > 3500
-          ? null
-          : latest.current;
       if (
-        Date.now() - lastSent < 6000 &&
-        (view ? !islandViewEvents(previous, view).length : !previous)
+        pending ||
+        !source ||
+        current.current !== source ||
+        Date.now() < retryAt
       )
         return;
+      const view = document.hidden ? null : (live.current?.snapshot() ?? null);
+      if (!view && paused) return;
       pending = true;
       try {
         await api("/guided/island/" + source.world + "/events", {
           method: "PUT",
+          signal: AbortSignal.timeout(4000),
           body: JSON.stringify({
             producer: source.producer,
             sequence: ++source.seq,
@@ -91,38 +127,73 @@ export function useIslandGuide(world: string | null) {
           }),
         });
         if (current.current === source) {
-          previous = view;
-          lastSent = Date.now();
+          paused = !view;
+          delay = 1000;
+          retryAt = 0;
           setNotice("");
         }
       } catch (e) {
         if (current.current !== source) return;
-        if (e instanceof RequestError && [401, 403, 409].includes(e.status)) {
+        if (
+          e instanceof RequestError &&
+          [400, 401, 403, 409].includes(e.status)
+        ) {
           current.current = null;
           setActive(false);
+          setNotice(e.message);
+          return;
         }
-        setNotice(e instanceof Error ? e.message : "同步暂时中断");
+        retryAt = Date.now() + delay;
+        delay = Math.min(8000, delay * 2);
+        setNotice("连接暂时中断，正在自动重连…");
       } finally {
         pending = false;
       }
     }
-    const timer = setInterval(() => void flush(), 750);
-    document.addEventListener("visibilitychange", flush);
+    function resume() {
+      retryAt = 0;
+      if (!document.hidden) paused = false;
+      void flush();
+    }
+    const timer = setInterval(() => void flush(), 1000);
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
     return () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", flush);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
     };
   }, [active]);
-  return { active, busy, notice, follow, stop, report };
+  return {
+    available: !!world,
+    active,
+    busy,
+    notice,
+    follow,
+    stop,
+    stream,
+  };
 }
 
-export function IslandGuideControls({
-  guide,
-}: {
-  guide: ReturnType<typeof useIslandGuide>;
-}) {
+export const IslandGuideContext = createContext<ReturnType<
+  typeof useIslandGuide
+> | null>(null);
+
+// Only share the open published book and its selected line, never notes or chat.
+export function useGuideReading(title?: string, page?: number, line?: string) {
+  const stream = useContext(IslandGuideContext)?.stream;
+  useLayoutEffect(() => {
+    if (!stream || !title) return;
+    stream.emit({ type: "reading.focused", title, page, line });
+    return () => stream.emit({ type: "reading.closed" });
+  }, [stream, title, page, line]);
+}
+
+export function IslandGuideControls() {
+  const guide = useContext(IslandGuideContext);
   const dialog = useRef<HTMLDialogElement>(null),
     [code, setCode] = useState("");
+  if (!guide?.available) return null;
   return (
     <>
       <button
@@ -141,7 +212,7 @@ export function IslandGuideControls({
         <h2>岛上向导</h2>
         {guide.active ? (
           <>
-            <p>眼镜正在跟随这个游戏窗口。</p>
+            {!guide.notice && <p>眼镜正在跟随这个游戏窗口。</p>}
             <button onClick={guide.stop}>停止跟随</button>
           </>
         ) : (

@@ -1,4 +1,5 @@
 .island-guide-dialog {
+  pointer-events: auto;
   max-width: min(26rem, 90vw);
   border: 1px solid #cbd8ca;
   border-radius: 1rem;

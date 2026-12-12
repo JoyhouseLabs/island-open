@@ -1,3 +1,4 @@
+import { useGuideReading } from "../companion/IslandGuide";
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import { BookOpen, FileText } from "lucide-react";
@@ -9,6 +10,7 @@ import { useHomeSession } from "../HomeSession";
  * its owner. Picking one opens the real-book reader.
  */
 export default function BooksPage() {
+  useGuideReading("共读书架");
   const navigate = useNavigate();
   const { world } = useHomeSession();
   const shelf = useShelfBooks();

@@ -10,7 +10,7 @@ function screen(createAgoraVoiceSession, runtime = {}) {
   const calls = [];
   let recognizer;
   const api = vm.runInNewContext(script.replace(/^import .*;$/m, "").replace("export default", "globalThis.page ="), {
-    ...runtime, createAgoraVoiceSession, clearTimeout, setTimeout, crypto: { randomUUID }, speechSynthesis: { cancel() {} },
+    AbortController, ...runtime, createAgoraVoiceSession, clearTimeout, setTimeout, crypto: { randomUUID }, speechSynthesis: { cancel() {} },
     SpeechRecognition: class {
       constructor() { recognizer = this; }
       start() {}
@@ -250,4 +250,28 @@ test("only pending codes return after startup, and book and guide codes stay sep
   await api.onKeyUp({code:"Enter",preventDefault(){}});
   assert.equal(api.current.bookId,"naval");
   assert.equal(api.data.code,"");
+});
+
+test("guide follows rooms every second, hides stale data, and recovers to the latest page",async()=>{
+  let tick, delay, attempts=0;
+  const localStorage={getItem:k=>k.endsWith("-mode")?"island":"paired",removeItem(){}};
+  const {api,refreshState}=screen(undefined,{localStorage,setInterval(fn,ms){tick=fn;delay=ms;}});
+  api.refresh=refreshState;
+  api.call=async()=>{
+    attempts++;
+    if(attempts===2)throw Error("offline");
+    return {paired:true,world:"home",revision:attempts,canAsk:true,
+      observation:{title:"林间书屋 · 第"+attempts+"页",view:{area:"room",room:"library",hint:"想一想这句话的意思。"}}};
+  };
+  api.onLoad();await api.polling;
+  assert.equal(delay,1000);
+  assert.equal(api.data.screenText,"想一想这句话的意思。");
+  tick();await api.polling.catch(()=>{});
+  assert.equal(api.data.screenLabel,"重连中");
+  assert.equal(api.data.canAsk,false);
+  tick();assert.equal(attempts,2);
+  api.retryAt=0;tick();await api.polling;
+  assert.equal(api.data.source,"林间书屋 · 第3页");
+  assert.equal(api.data.canAsk,true);
+  api.onHide();tick();assert.equal(attempts,3);
 });

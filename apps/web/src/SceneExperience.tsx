@@ -1,3 +1,4 @@
+import { IslandGuideControls } from "./companion/IslandGuide";
 import { createPortal } from "react-dom";
 import { menus, useSceneActions, useSceneActivities, type SceneActivity } from "./navigation/store";
 import { toggleDressing } from "./player/PlayerPanel";
@@ -517,6 +518,7 @@ export default function SceneExperience({
         >
           <Footprints size={18} />
         </button>
+        <IslandGuideControls />
         {walking && avatar && (
           <button
             className={`circle-button ${fp ? "active" : ""}`}

@@ -1,17 +1,15 @@
-import { useRef } from "react";
+import { useContext, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Mesh, Object3D, Raycaster, Vector2 } from "three";
 import type { IslandView } from "@island/contracts";
-import { flowerBeds, zoneAt } from "@island/world-core";
+import { IslandGuideContext } from "./IslandGuide";
+import { roomSite, type GuideSite } from "./guide-sites";
+import { flowerBeds, landmarks, zoneAt } from "@island/world-core";
 import { agentById, playerAgent } from "../animals/registry";
 import { proximity } from "../dialogue/proximity";
 
 const center = new Vector2(0, 0);
-export function viewArea(
-  x: number,
-  z: number,
-  previous?: IslandView["area"],
-): IslandView["area"] {
+export function viewArea(x: number, z: number, previous?: IslandView["area"]) {
   const margin = previous === "flowerbed" ? 2.2 : 1.5;
   return flowerBeds.some(
     (b) =>
@@ -52,9 +50,20 @@ export function facingResident(
   }
   return { id, name: agent.name ?? agent.kind };
 }
-export default function IslandViewSensor({
+export default function IslandViewSensor({ site }: { site: GuideSite }) {
+  const guide = useContext(IslandGuideContext);
+  return guide?.stream ? (
+    <ActiveSensor
+      site={site}
+      report={(view) => guide.stream?.emit({ type: "scene.observed", view })}
+    />
+  ) : null;
+}
+function ActiveSensor({
+  site,
   report,
 }: {
+  site: GuideSite;
   report: (v: IslandView | null) => void;
 }) {
   const ray = useRef(new Raycaster()),
@@ -66,8 +75,12 @@ export default function IslandViewSensor({
     if (clock.elapsedTime < next.current) return;
     next.current = clock.elapsedTime + 0.5;
     const player = playerAgent();
-    if (!player || document.hidden) {
+    if (document.hidden || (!player && site === "island")) {
       report(null);
+      return;
+    }
+    if (typeof site !== "string" && site.area === "wilderness") {
+      report({ ...site, facing: null, nearby: null });
       return;
     }
     ray.current.setFromCamera(center, camera);
@@ -93,14 +106,34 @@ export default function IslandViewSensor({
     const hit = facingResident(meshes, ray.current);
     stable.current = (hit?.id ?? null) === priorHit.current ? hit : null;
     priorHit.current = hit?.id ?? null;
-    const speaker = proximity.speaker;
-    lastArea.current = viewArea(player.x, player.z, lastArea.current);
-    report({
-      area: lastArea.current,
+    const speaker = player ? proximity.speaker : null;
+    const subjects = {
       facing: stable.current,
       nearby: speaker
         ? { id: speaker.id, name: speaker.name ?? speaker.kind }
         : null,
+    };
+    if (site !== "island") {
+      report({
+        ...(typeof site === "string" ? roomSite(site, player) : site),
+        ...subjects,
+      });
+      return;
+    }
+    if (!player) return;
+    lastArea.current = viewArea(player.x, player.z, lastArea.current);
+    const landmark = landmarks.find(
+      (l) => Math.hypot(l.x - player.x, l.z - player.z) < 12,
+    );
+    report({
+      area: lastArea.current,
+      ...subjects,
+      spot: landmark?.name,
+      hint:
+        landmark?.description ??
+        (lastArea.current === "flowerbed"
+          ? "看看花圃里有哪些颜色，哪两种最相配？"
+          : "沿小径走走，靠近伙伴可以交谈。打开地图选择想去的地方。"),
     });
   });
   return null;

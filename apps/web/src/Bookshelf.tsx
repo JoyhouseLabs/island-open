@@ -1,3 +1,4 @@
+import { useGuideReading } from "./companion/IslandGuide";
 import { useInputLayer } from "./navigation/inputLayers";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -209,6 +210,7 @@ export default function Bookshelf({
 
   const book = bookIndex === null ? null : (books[bookIndex] ?? null);
   const current = book?.chapters[chapter];
+  useGuideReading(book?.title ?? "书架", book ? chapter + 1 : undefined, current?.lines[lineIndex]);
   const chapterId = current?.id ?? "";
   const lines = current?.lines ?? [];
 

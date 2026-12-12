@@ -1,3 +1,5 @@
+import IslandViewSensor from "../companion/IslandViewSensor";
+import { IslandGuideControls } from "../companion/IslandGuide";
 import { mountStyle, useMountRig } from "../player/birdMount";
 import { RidingAvatar } from "../player/RidingAvatar";
 import { topInputLayer, useInputLayer } from "../navigation/inputLayers";
@@ -292,6 +294,8 @@ export default function Wilderness({
         Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z),
     )
     .slice(0, low ? 4 : 8);
+  const closest = nearby[0];
+  const discovery = closest && Math.hypot(closest.x-p.x,closest.z-p.z)<=26 ? wildlifeNames[closest.kind] : null;
   const inspect = useCallback(
     (e: WildEncounter) => {
       setShowJournal(false);
@@ -460,6 +464,10 @@ export default function Wilderness({
         }}
       >
         <RendererCleanup />
+        {ready && <IslandViewSensor site={{
+          area:"wilderness", spot:names[wildBiome(seed,p.x,p.z)],
+          hint: discovery ? "附近有"+discovery+"，点「观察」看看它的特征。" : "沿小径找找动物和足迹，打开探索地图查看走过的地方。",
+        }} />}
         <Diagnostics />
         <color attach="background" args={["#c6d7cd"]} />
         <fog attach="fog" args={["#c6d7cd", 95, 184]} />
@@ -510,6 +518,7 @@ export default function Wilderness({
           <h1>往森林深处走</h1>
           <p>{names[wildBiome(seed, p.x, p.z)]} · 沿小径出发，沿途自由探索</p>
         </div>
+        <IslandGuideControls />
         <button onClick={onExit}>返回恐龙公园</button>
       </header>
       {showMap && <aside className="wild-map" aria-label="探索地图">

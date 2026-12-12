@@ -63,7 +63,6 @@ import { useGrowth } from "./progress/store";
 export type Tool = "explore" | "tree" | "flower" | "bench";
 export type Focus = { x: number; z: number; stamp: number } | null;
 type Props = {
-  reportIslandView?: (view: import("@island/contracts").IslandView | null) => void;
   building?: BuildingEditor;
   onDoor?: (cell: import("@island/contracts").Cell, expected: import("@island/contracts").BlockValue) => void;
   world: WorldSnapshot;
@@ -877,7 +876,7 @@ export default function Island(props: Props) {
           }}
         >
           <Scene {...props} />
-          {props.reportIslandView && <IslandViewSensor report={props.reportIslandView} />}
+          <IslandViewSensor site="island" />
           <LabelPositions elements={labels} />
           {/* Remote players render in the canvas itself, so co-presence
               survives switching back to orbit (non-walking) view. */}

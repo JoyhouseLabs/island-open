@@ -12,7 +12,7 @@ function readerActions(state) {
   if (state.islandMode) {
     const actions=[["mapOverview","岛上视野"]];
     if (state.canAsk && !state.recording) actions.push(["mapAsk","问小墨"]);
-    if (state.mapAnswer) actions.push(["nextScreen","下一屏"],["previousScreen","上一屏"]);
+    if (state.mapAnswer || state.mapPages) actions.push(["nextScreen","下一屏"],["previousScreen","上一屏"]);
     actions.push(["switchGuide","回到读书"]);
     return actions;
   }
@@ -33,9 +33,9 @@ function readerActions(state) {
   return actions;
 }
 export default {
-  data: { islandMode:false, canAsk:false, mapAnswer:false, isCard:false, selected:"nextScreen", buttons:[], screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", voiceStatus:"", voiceTransport:"" },
+  data: { islandMode:false, canAsk:false, mapAnswer:false, mapPages:false, isCard:false, selected:"nextScreen", buttons:[], screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", voiceStatus:"", voiceTransport:"" },
   update(patch) {
-    if (["islandMode","canAsk","mapAnswer","isCard","selected","paired","more","directPhase","voiceStatus","recording","draft","retryAvailable","voiceEnabled","glassesEnabled"].some(key=>key in patch)) {
+    if (["islandMode","canAsk","mapAnswer","mapPages","isCard","selected","paired","more","directPhase","voiceStatus","recording","draft","retryAvailable","voiceEnabled","glassesEnabled"].some(key=>key in patch)) {
       const state={...this.data,...patch};
       const actions=readerActions(state);
       const index=actions.findIndex(([id])=>id===state.selected);
@@ -74,14 +74,19 @@ export default {
     this.active = true;
     this.loadMode((localStorage.getItem(deviceKey+"-mode") || initialMode)==="island");
     this.tick();
-    this.timer = setInterval(()=>this.tick(),4000);
+    let seconds=0;
+    this.timer=setInterval(()=>{
+      if(this.data.islandMode){
+        if(!this.hidden && Date.now()>=(this.retryAt || 0))this.tick();
+      }else if(++seconds%4===0)this.tick();
+    },1000);
   },
   storageKey(){return this.data.islandMode ? deviceKey+"-map" : deviceKey;},
   loadMode(islandMode){
     const key=islandMode ? deviceKey+"-map" : deviceKey;
-    this.current=null;this.cardKey="";this.screens=[];this.lastArea=null;
+    this.current=null;this.cardKey="";this.screens=[];this.lastArea=null;this.retryAt=0;this.failures=0;
     this.token=localStorage.getItem(key) || "";
-    this.update({islandMode,paired:false,more:false,isCard:false,mapAnswer:false,canAsk:false,
+    this.update({islandMode,paired:false,more:false,isCard:false,mapAnswer:false,mapPages:false,canAsk:false,
       status:this.token ? "正在检查配对…" : "正在获取配对码…",source:"",screenText:"",screenLabel:"",code:""});
   },
   async switchGuide(){
@@ -99,8 +104,11 @@ export default {
     const s=this.current;
     if(!s?.view)return;
     const facing=s.view.facing?.name, nearby=s.view.nearby?.name;
-    this.screens=[{label:"岛上视野",text:(facing ? "正看着："+facing : "镜头中央没有识别到伙伴")+"。"+(nearby ? "可以和"+nearby+"交谈。" : "身边暂无可交谈对象。")}];
-    this.update({mapAnswer:false});this.showScreen(0);
+    const who=facing && facing===nearby ? "正看着"+facing+"，可以和它交谈。" :
+      (facing ? "正看着："+facing+"。" : "")+(nearby ? "可以和"+nearby+"交谈。" : "");
+    const parts=this.splitText((who+(s.view.hint || "")) || "转动镜头看看周围，走近伙伴可以交谈。");
+    this.screens=parts.map((text,i)=>({label:parts.length>1 ? "向导 "+(i+1)+"/"+parts.length : "岛上视野",text}));
+    this.update({mapAnswer:false,mapPages:parts.length>1});this.showScreen(0);
   },
   showMap(snapshot){
     const s={world:snapshot.world,revision:snapshot.revision,canAsk:snapshot.canAsk,view:snapshot.observation?.view,location:snapshot.observation?.title};
@@ -110,11 +118,11 @@ export default {
     this.update({paired:true,code:"",canAsk:!!s.view && s.canAsk,source:s.location || "岛上向导"});
     if(!s.view){
       this.lastArea=null;this.screens=[];
-      this.update({status:"",mapAnswer:false,screenLabel:"等待视野",screenText:"请在所选游戏窗口打开主岛并进入行走。"});return;
+      this.update({status:"",mapAnswer:false,mapPages:false,screenLabel:"等待视野",screenText:"请让游戏窗口保持在前台。若已刷新，在「岛上向导」点「已配对，跟随此窗口」。"});return;
     }
     if(changed){
-      this.update({status:this.lastArea && this.lastArea!==s.view.area ? "已到"+s.location : ""});
-      this.lastArea=s.view.area;this.mapOverview();
+      this.update({status:this.lastArea && this.lastArea!==s.location ? "已到"+s.location : ""});
+      this.lastArea=s.location;this.mapOverview();
     }else if(!this.recognition && !this.mapPending)this.update({status:""});
   },
   mapAsk(){
@@ -141,7 +149,7 @@ export default {
     this.update({recording:false});
     recognition?.abort();
   },
-  onShow(){this.hidden=false;},
+  onShow(){this.hidden=false;if(this.data.islandMode){this.retryAt=0;this.tick();}},
   onVoiceWakeup(event){
     if(!this.active || this.hidden || !this.current || this.data.voiceStatus || this.direct || this.running)return;
     event.preventDefault();
@@ -212,8 +220,12 @@ export default {
       return;
     }
     if(this.data.islandMode){
-      const s=await this.call("/island/device");
-      if(this.active && this.checkPairing(s))this.showMap(s);
+      const abort=new AbortController();
+      const timer=setTimeout(()=>abort.abort(),4000);
+      try{
+        const s=await this.call("/island/device","GET",undefined,abort.signal);
+        if(this.active && !this.hidden && this.checkPairing(s))this.showMap(s);
+      }finally{clearTimeout(timer);}
       return;
     }
     const checkedId=this.direct?.id;
@@ -273,11 +285,19 @@ export default {
     this.polling=this.refresh();
     try{
       await this.polling;
+      this.failures=0;this.retryAt=0;
       if(this.active && this.pollError && this.data.status===this.pollError)
         this.update({status:this.data.paired ? "眼镜已连接" : "请在手机输入配对码。"});
       this.pollError="";
     }catch(e){
       await this.endDirect();
+      if(this.data.islandMode && this.token){
+        this.retryAt=Date.now()+1000*Math.pow(2,Math.min(this.failures || 0,3));
+        this.failures=(this.failures || 0)+1;
+        this.current=null;this.screens=[];this.lastArea=null;
+        if(this.active)this.update({source:"岛上向导",screenLabel:"重连中",screenText:"连接中断，正在重新获取当前位置。",canAsk:false,mapAnswer:false,mapPages:false,status:""});
+        return;
+      }
       this.pollError=(e.message || "连接暂时中断")+" 正在重试。";
       if(this.active)this.update(this.data.islandMode ? {status:this.pollError,canAsk:false} : {status:this.pollError});
     }
@@ -453,7 +473,7 @@ export default {
         <button class="action chosen" bindtap="switchGuide">{{islandMode ? "› 回到读书" : "› 岛上向导"}}</button>
       </view>
       <text class="code">{{code}}</text>
-      <text class="pair-hint">{{islandMode ? "主岛行走时，在「岛上向导」输入此码。" : "在手机阅读页的眼镜设置中输入此码。"}}</text>
+      <text class="pair-hint">{{islandMode ? "在游戏窗口的「岛上向导」输入此码。" : "在手机阅读页的眼镜设置中输入此码。"}}</text>
       <text class="notice">{{status}}</text>
     </view>
     <view ink:if="{{paired}}">
