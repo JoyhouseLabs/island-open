@@ -75,6 +75,22 @@ export const bookSchema = z
       });
   });
 
+const designText = z.string().trim().max(360).optional();
+const readingDesignSchema = z.object({
+  purpose: designText,
+  bridge: designText,
+  practice: designText,
+}).strict();
+export type ReadingDesign = z.infer<typeof readingDesignSchema>;
+export const bookDraftSchema = bookSchema.safeExtend({
+  readingDesign: z.record(slug, readingDesignSchema).optional(),
+}).superRefine((book, ctx) => {
+  const ids = new Set(book.passages?.map(p => p.id));
+  if (Object.keys(book.readingDesign ?? {}).some(id => !ids.has(id)))
+    ctx.addIssue({ code: "custom", message: "编排说明需要关联书中的精读段落", path: ["readingDesign"] });
+});
+export type BookDraft = z.infer<typeof bookDraftSchema>;
+
 export const animalPersonaSchema = z
   .object({
     temperament: z.string().trim().max(200).default(""),
