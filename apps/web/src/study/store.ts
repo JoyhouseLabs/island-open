@@ -11,6 +11,7 @@ import { useSyncExternalStore } from "react";
 import {
   STUDY_RULES,
   type StudyAnswer,
+  type StudyCourseProgress,
   type StudyOffer,
   type StudyResult,
   type StudyUnavailable,
@@ -80,6 +81,7 @@ export type StudyCard =
 export type StudyStop =
   | { reason: "cooldown"; retryAt: number }
   | { reason: "empty" }
+  | { reason: "finished" }
   | { reason: "failed" };
 
 export class StudyStore {
@@ -93,6 +95,9 @@ export class StudyStore {
   /** Why the partner could not go on under the answer on screen; null while
    *  the next question is on its way, and whenever there is none to say. */
   stopped: StudyStop | null = null;
+  /** How far this person has read the 《千字文》, as last heard from the
+   *  server; null until it has said. Only ever shown, never decided on. */
+  course: StudyCourseProgress | null = null;
   private lastAsked = new Map<string, number>();
   private listeners = new Set<() => void>();
   private version = 0;
@@ -128,6 +133,21 @@ export class StudyStore {
     }
   }
 
+  /** Asks the server how far this person has read, for the entry's label.
+   *  A failure leaves the label plain: the course itself does not depend on it. */
+  async loadCourse() {
+    if (!this.canPractice) return;
+    const generation = this.generation;
+    try {
+      const { courses } = await api<{ courses: StudyCourseProgress[] }>("/study/courses");
+      if (generation !== this.generation) return;
+      this.course = courses.find((c) => c.course === "qianziwen") ?? null;
+      this.emit();
+    } catch {
+      /* the entry reads "从头读" without a count */
+    }
+  }
+
   get canPractice() {
     return this.enabled === true && this.session.owner;
   }
@@ -137,6 +157,7 @@ export class StudyStore {
   reset() {
     this.generation++;
     this.lastAsked.clear();
+    this.course = null;
     this.card = null;
     this.pending = false;
     this.sending = false;
@@ -189,9 +210,26 @@ export class StudyStore {
     });
   }
 
+  /** The partner reads the course from where this person left off: the next
+   *  line of the book, whatever this animal asked a moment ago. */
+  readCourse(
+    input: StudyPartner,
+    stillSelected: () => boolean,
+    closeDetails: () => void,
+    feedback: (text: string) => void,
+  ) {
+    if (!this.canPractice || this.card || this.pending || !stillSelected()) return;
+    feedback("伙伴正在翻开书…");
+    void this.request(input, "course", stillSelected, (offer, failed) => {
+      if (offer && !("reason" in offer)) closeDetails();
+      else if (offer?.reason === "finished") feedback("《千字文》已经从头读到最后啦。");
+      else feedback(failed ? "刚才没翻开书，请再试一次。" : "这会儿读不了，可以过一会儿再来。");
+    });
+  }
+
   private async request(
     input: StudyPartner,
-    intent: "practice" | undefined,
+    intent: "practice" | "course" | undefined,
     canShow: () => boolean,
     onResult: (offer: StudyOffer | StudyUnavailable | null, failed: boolean) => void,
   ) {
@@ -241,7 +279,8 @@ export class StudyStore {
     if (!card || card.step !== "answered" || this.pending) return;
     void this.request(
       { animalId: card.animalId, name: card.name, species: card.species },
-      "practice",
+      // A reader going through a course goes on through it.
+      card.offer.course ? "course" : "practice",
       () => this.card === card,
       (offer) => {
         if (offer && !("reason" in offer)) return;
@@ -250,7 +289,9 @@ export class StudyStore {
             ? { reason: "cooldown", retryAt: offer.retryAt }
             : offer?.reason === "empty"
               ? { reason: "empty" }
-              : { reason: "failed" };
+              : offer?.reason === "finished"
+                ? { reason: "finished" }
+                : { reason: "failed" };
       },
     );
   }
@@ -281,6 +322,7 @@ export class StudyStore {
         result,
       };
       this.stopped = null;
+      if (result.course) this.course = result.course;
     } catch {
       if (this.card !== card) return;
       // Not sent. The question is still open, so it can be tried again.

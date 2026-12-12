@@ -188,3 +188,71 @@ describe("going on under an answer", () => {
     expect(api).toHaveBeenCalledTimes(3); // nothing more was asked for
   });
 });
+
+describe("reading a course from the start", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  const course = { course: "qianziwen" as const, title: "千字文", step: 3, total: 249, marks: [] };
+  const asksForTheCourse = [
+    "/study/offer?world=w1",
+    { method: "POST", body: JSON.stringify({ animalId: "island-giraffe", species: "giraffe", intent: "course" }) },
+  ];
+
+  async function reading() {
+    const store = new StudyStore();
+    store.bind({ owner: true, player: "u1", world: "w1" }, () => true);
+    await store.load();
+    vi.mocked(api).mockResolvedValueOnce({ ...offer(1), course });
+    store.readCourse(giraffe, () => true, () => {}, () => {});
+    await tick();
+    return store;
+  }
+
+  it("asks for the course, and the card carries where the reader is", async () => {
+    const store = await reading();
+    expect(api).toHaveBeenLastCalledWith(...asksForTheCourse);
+    expect(store.card).toMatchObject({ step: "asking", offer: { course: { step: 3 } } });
+  });
+
+  it("goes on through the course, not back to random questions", async () => {
+    const store = await reading();
+    vi.mocked(api).mockResolvedValueOnce({ ...judged, course: { ...course, step: 4 } });
+    await store.answer(5);
+    vi.mocked(api).mockResolvedValueOnce({ ...offer(2), course: { ...course, step: 4 } });
+    store.goOn();
+    await tick();
+    expect(api).toHaveBeenLastCalledWith(...asksForTheCourse);
+  });
+
+  it("says so, and keeps the answer, when the course is read to its end", async () => {
+    const store = await reading();
+    vi.mocked(api).mockResolvedValueOnce(judged);
+    await store.answer(5);
+    vi.mocked(api).mockResolvedValueOnce({ reason: "finished" });
+    store.goOn();
+    await tick();
+    expect(store.card?.step).toBe("answered");
+    expect(store.stopped).toEqual({ reason: "finished" });
+  });
+
+  it("tells the details card when the book is already finished", async () => {
+    const store = new StudyStore();
+    store.bind({ owner: true, player: "u1", world: "w1" }, () => true);
+    await store.load();
+    vi.mocked(api).mockResolvedValueOnce({ reason: "finished" });
+    const said: string[] = [];
+    store.readCourse(giraffe, () => true, () => {}, (text) => said.push(text));
+    await tick();
+    expect(store.card).toBeNull();
+    expect(said.at(-1)).toContain("读到最后");
+  });
+
+  it("is for a signed-in owner only", async () => {
+    const store = new StudyStore();
+    store.bind({ owner: false }, () => true);
+    await store.load();
+    store.readCourse(giraffe, () => true, () => {}, () => {});
+    expect(api).not.toHaveBeenCalled();
+  });
+});

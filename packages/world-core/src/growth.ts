@@ -225,6 +225,27 @@ export const starterTasks: TaskDef[] = [
     goal: { event: "study.correct", count: 15 },
     stars: 2,
   },
+  {
+    id: "qianziwen-50",
+    title: "千字文 · 接对五十句",
+    story: "跟着伙伴从头读《千字文》，接对五十句。",
+    goal: { event: "study.course", count: 50, detail: "qianziwen" },
+    stars: 2,
+  },
+  {
+    id: "qianziwen-125",
+    title: "千字文 · 接对一百二十五句",
+    story: "跟着伙伴从头读《千字文》，接对一百二十五句。",
+    goal: { event: "study.course", count: 125, detail: "qianziwen" },
+    stars: 3,
+  },
+  {
+    id: "qianziwen-end",
+    title: "千字文 · 通读",
+    story: "把《千字文》从头读到最后一句：连着接对二百四十九句。",
+    goal: { event: "study.course", count: 249, detail: "qianziwen" },
+    stars: 5,
+  },
 ];
 
 /** Goals without a detail match every event of that type, whatever the

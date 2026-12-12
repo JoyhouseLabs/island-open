@@ -4,9 +4,10 @@ import BuildingLayer from "../building/BuildingLayer";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as T from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { libraryFeatures, tableTops, random, walkSpecs } from "@island/world-core";
+import { libraryFeatures, starterTasks, tableTops, random, walkSpecs } from "@island/world-core";
 import type { Book } from "@island/contracts";
 import { useShelfBooks } from "../contentStore";
+import { useGrowth } from "../progress/store";
 import { Plants, Box, palettes } from "../Plants";
 import { useFirstPerson } from "../player/avatar";
 import { PlayerRig } from "../player/Player";
@@ -96,6 +97,34 @@ function BookWall({ occupied }: { occupied: number }) {
     </instancedMesh>
   );
 }
+/** The marks of the 《千字文》 course, in the order they are reached. */
+const courseMarks = starterTasks
+  .filter((task) => task.goal.event === "study.course" && task.goal.detail === "qianziwen")
+  .sort((a, b) => a.goal.count - b.goal.count);
+/** How many shelves glow once `marks` of the course are reached: a row at the
+ *  first mark, two at the second, and the whole wall for the last. */
+const litShelves = [0, 1, 2, shelfLevels.length];
+
+/** A line of warm light under each shelf the reader has earned: the island's
+ *  answer to the book being read. Reached by right answers alone, in the
+ *  viewer's own journal; it is only light, so nothing here is walked into. */
+function CourseGlow() {
+  const { state } = useGrowth();
+  const reached = courseMarks.filter((task) => state.done[task.id]).length;
+  const lit = [...shelfLevels].sort((a, b) => a - b).slice(0, litShelves[Math.min(reached, 3)]);
+  return (
+    <group>
+      {lit.map((level) => (
+        // Just under the spines (which start at the shelf level), not on them.
+        <mesh key={level} position={[-24.75, level - 0.06, -10.3]}>
+          <boxGeometry args={[0.7, 0.05, 12.2]} />
+          <meshStandardMaterial color="#f4dfae" emissive="#f0c264" emissiveIntensity={1.4} roughness={0.7} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 /** One tappable book standing out from the shelf wall. */
 function RealBook({
   bookId,
@@ -371,6 +400,7 @@ function Library(props: SceneProps & { displayBooks: Book[] }) {
       ))}
       <Pavilion night={night} onRead={props.onRead} />
       <BookWall occupied={props.displayBooks.length} />
+      <CourseGlow />
       <RealBooks books={props.displayBooks} onOpenBook={props.onOpenBook} />
       {libraryFeatures.lamps.map((l) => (
         <Lamp key={`${l.x}-${l.z}`} x={l.x} z={l.z} night={night} />

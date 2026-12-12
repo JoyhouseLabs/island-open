@@ -286,6 +286,30 @@ export type StudyBrief = z.infer<typeof studyBriefSchema>;
 
 /* ------------------------------ the published list ------------------------------ */
 
+/** A course is a classic read straight through. Each step asks what follows
+ *  one phrase, so a text of 250 phrases has 249 steps, and the last mark is
+ *  the last step. The phrases are the built-in text, so a course is named by
+ *  its source and needs no questions of its own. `marks` are the steps that
+ *  earn a star. */
+export const studyCourses = {
+  qianziwen: { title: "千字文", marks: [50, 125, 249] },
+} as const;
+export type StudyCourseId = keyof typeof studyCourses;
+export const studyCourseIds = Object.keys(studyCourses) as [StudyCourseId, ...StudyCourseId[]];
+
+/** How far through a course someone is: `step` steps answered right, out of
+ *  `total`, and which marks that has passed. */
+export const studyCourseProgressSchema = z
+  .object({
+    course: z.enum(studyCourseIds),
+    title: z.string(),
+    step: z.number().int().min(0),
+    total: z.number().int().min(1),
+    marks: z.array(z.number().int().min(1)),
+  })
+  .strict();
+export type StudyCourseProgress = z.infer<typeof studyCourseProgressSchema>;
+
 /** What the browser asks with, when a pat is to bring a question. */
 export const studyOfferRequestSchema = z
   .object({
@@ -295,7 +319,7 @@ export const studyOfferRequestSchema = z
     species: z.string().trim().min(1).max(24),
     /** The child asked this animal for a question themselves: it comes at
      *  once, where a pat inside the cooldown brings none. */
-    intent: z.literal("practice").optional(),
+    intent: z.enum(["practice", "course"]).optional(),
   })
   .strict();
 export type StudyOfferRequest = z.infer<typeof studyOfferRequestSchema>;
@@ -306,7 +330,9 @@ export type StudyUnavailable =
    *  kept here so that a client understands one it meets. */
   | { reason: "cooldown"; retryAt: number }
   /** Every question the animal may ask was asked lately. */
-  | { reason: "empty" };
+  | { reason: "empty" }
+  /** The course asked for has been read to its last phrase. */
+  | { reason: "finished" };
 
 /** What the browser is given for one question: the question without its
  *  answer, and the words the animal says with it. Null in place of this
@@ -321,6 +347,9 @@ export const studyOfferSchema = z
     question: studyQuestionSchema,
     /** When the question stops taking answers (ms since the epoch). */
     expiresAt: z.number().int(),
+    /** How far the course this question belongs to has been read, when it
+     *  belongs to one. Absent for a question drawn from the themes. */
+    course: studyCourseProgressSchema.optional(),
   })
   .strict();
 export type StudyOffer = z.infer<typeof studyOfferSchema>;
@@ -357,6 +386,9 @@ export const studyResultSchema = z
           .nullable(),
       })
       .strict(),
+    /** Where the course stands after this answer, when the question was one
+     *  of its steps. It moves on only when the answer was right. */
+    course: studyCourseProgressSchema.optional(),
   })
   .strict();
 export type StudyResult = z.infer<typeof studyResultSchema>;
@@ -396,6 +428,74 @@ export function recitePhrases(text: string) {
     .split(/[，。、；：？！,\s]+/)
     .map((p) => p.replace(/[^㐀-鿿]/g, ""))
     .filter(Boolean);
+}
+
+/** One step of a course, as the rules derive it from the text: the phrase to
+ *  read, the phrase that follows, and phrases from elsewhere that do not. */
+export type CourseStep = {
+  source: StudyCourseId;
+  /** Where in the text this step stands, counting from 0. */
+  index: number;
+  given: string;
+  answer: string;
+  wrong: string[];
+};
+
+/** The step a course asks at `index`, or null past its last step. `index` is
+ *  how many steps have been answered right, so 0 asks what follows the first
+ *  phrase. */
+export function courseStep(
+  source: StudyCourseId,
+  index: number,
+  texts: Record<string, readonly string[]> = classicTexts,
+): CourseStep | null {
+  const phrases = texts[source];
+  if (!phrases || index < 0 || index >= phrases.length - 1) return null;
+  const at = (i: number) => phrases[i]!;
+  // The line after the next one, and two from later in the text: far enough
+  // apart not to be each other, and none of them the answer.
+  const wrong = [2, 40, 90]
+    .map((skip) => at((index + skip) % phrases.length))
+    .filter((phrase) => phrase !== at(index) && phrase !== at(index + 1));
+  return {
+    source,
+    index,
+    given: at(index),
+    answer: at(index + 1),
+    wrong: [...new Set(wrong)].slice(0, 3),
+  };
+}
+
+/** A course step as a recite question, so it is asked and judged by the same
+ *  rules as one a theme holds. */
+export function courseItem(step: CourseStep): Extract<StudyItem, { mode: "next" }> {
+  const passage = (text: string) => ({ source: step.source, text });
+  return {
+    kind: "recite",
+    mode: "next",
+    source: step.source,
+    given: passage(step.given),
+    answer: passage(step.answer),
+    wrong: step.wrong.map(passage),
+  };
+}
+
+/** How many steps a course has: one fewer than its phrases, for the last
+ *  phrase has none after it to ask. */
+export function courseLength(source: StudyCourseId): number {
+  return classicTexts[source]!.length - 1;
+}
+
+/** Where a course stands once `step` steps of it have been answered right. */
+export function courseProgress(source: StudyCourseId, step: number): StudyCourseProgress {
+  const course = studyCourses[source];
+  return {
+    course: source,
+    title: course.title,
+    step,
+    total: courseLength(source),
+    marks: course.marks.filter((mark) => mark <= step),
+  };
 }
 
 /** Everything wrong with a stored question, whoever wrote it. Empty when it can be asked. */

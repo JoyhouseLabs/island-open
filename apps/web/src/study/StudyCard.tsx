@@ -31,6 +31,30 @@ function nextStarLine(judged: Extract<Card, { step: "answered" }>) {
     : `再答对 ${left} 道题，就能完成「${next.title}」。`;
 }
 
+/** Where the course stands, as a line: "《千字文》 37 / 249". */
+const courseLine = (course: { title: string; step: number; total: number }) =>
+  `《${course.title}》 ${course.step} / ${course.total}`;
+
+/** The thin bar under the question of a course: how much of the book is read. */
+function CourseBar({ course }: { course: { title: string; step: number; total: number; marks: number[] } }) {
+  const percent = Math.min(100, Math.round((course.step / course.total) * 100));
+  return (
+    <div className="study-course" role="group" aria-label="读书进度">
+      <p className="study-course-line">{courseLine(course)}</p>
+      <div
+        className="study-course-bar"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={course.total}
+        aria-valuenow={course.step}
+        aria-label={`《${course.title}》读到第 ${course.step} 句`}
+      >
+        <span style={{ width: `${percent}%` }} />
+      </div>
+    </div>
+  );
+}
+
 /**
  * The question an animal just asked, over a dimmed island. It reads the
  * question out if asked to, takes a choice, and shows what the server
@@ -91,7 +115,7 @@ export default function StudyCard() {
   // the next question is on its way — which, under an answer, is only from
   // "继续学习" — the answer stays on screen until the question takes its place.
   const stop = store.stopped;
-  const nothingLeft = stop?.reason === "empty";
+  const nothingLeft = stop?.reason === "empty" || stop?.reason === "finished";
 
   const read = () => {
     if (isSpeaking()) {
@@ -143,6 +167,7 @@ export default function StudyCard() {
         </header>
 
         {!judged && <p className="study-greeting">{card.offer.greeting}</p>}
+        {!judged && card.offer.course && <CourseBar course={card.offer.course} />}
 
         <div className={judged ? "study-body is-dim" : "study-body"}>
           <QuestionView
@@ -167,6 +192,16 @@ export default function StudyCard() {
             {judged.result.completed.map((task) => (
               <p className="study-stars" key={task.id}>完成「{task.title}」 · +{task.stars} ★</p>
             ))}
+            {judged.result.course && judged.result.correct && (
+              <p className="study-course-step" key={judged.result.course.step}>
+                {judged.result.course.step >= judged.result.course.total
+                  ? `《${judged.result.course.title}》从头读完啦！`
+                  : `读到第 ${judged.result.course.step} 句了，一共 ${judged.result.course.total} 句。`}
+              </p>
+            )}
+            {(judged.result.course ?? judged.offer.course) && (
+              <CourseBar course={(judged.result.course ?? judged.offer.course)!} />
+            )}
             <p className="study-stars">{nextStarLine(judged)}</p>
             <dl className="study-tally">
               <div>
@@ -186,6 +221,9 @@ export default function StudyCard() {
             )}
             {stop?.reason === "empty" && (
               <p className="study-stop">能问的题刚才都问过啦，过一会儿再来找 {card.name} 吧。</p>
+            )}
+            {stop?.reason === "finished" && (
+              <p className="study-stop">《千字文》已经从头读到最后啦。可以点「先去玩」，或者让伙伴再出别的题。</p>
             )}
             {stop?.reason === "failed" && (
               <p className="study-stop" role="alert">
