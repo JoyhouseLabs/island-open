@@ -47,11 +47,11 @@ public final class ReaderActivity extends Activity {
         settings.setTextColor(0xff50665b);
         settings.setLetterSpacing(0);
         settings.setMinHeight(dp(48));
-        settings.setOnClickListener(v -> configure());
+        settings.setOnClickListener(v -> openSettings());
         bar.addView(settings);
         layout.addView(bar);
         reader = new WebView(this);
-        reader.getSettings().setUserAgentString(reader.getSettings().getUserAgentString()+" IslandReadingAndroid/2");
+        reader.getSettings().setUserAgentString(reader.getSettings().getUserAgentString()+" IslandReadingAndroid/4");
         reader.getSettings().setJavaScriptEnabled(true);
         reader.getSettings().setDomStorageEnabled(true);
         reader.getSettings().setAllowFileAccess(false);
@@ -59,6 +59,11 @@ public final class ReaderActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri uri = req.getUrl();
                 if ("island-reading".equals(uri.getScheme())) {
+                    if (req.isForMainFrame() && req.hasGesture() && "settings".equals(uri.getHost())
+                            && ReadingFlow.isReader(origin, view.getUrl())) {
+                        configure();
+                        return true;
+                    }
                     if(req.isForMainFrame() && req.hasGesture() && "voice".equals(uri.getHost()) &&
                        ReadingFlow.isReader(origin, view.getUrl())) {
                         Intent call = new Intent(ReaderActivity.this,ConversationActivity.class);
@@ -92,6 +97,15 @@ public final class ReaderActivity extends Activity {
     private static boolean isLocal(String host) {
         return "localhost".equals(host) || "127.0.0.1".equals(host);
     }
+    private void openSettings() {
+        if (!ReadingFlow.isReader(origin, reader.getUrl())) {
+            configure();
+            return;
+        }
+        reader.evaluateJavascript("window.dispatchEvent(new Event('island-reading-settings',{cancelable:true}))",
+                result -> { if (!"false".equals(result) && !isFinishing()) configure(); });
+    }
+
     private void configure() {
         EditText input = new EditText(this);
         input.setSingleLine(true);
@@ -125,6 +139,15 @@ public final class ReaderActivity extends Activity {
         }
     }
     @Override public void onBackPressed() {
+        if (ReadingFlow.isReader(origin, reader.getUrl())) {
+            reader.evaluateJavascript("(()=>{const d=document.querySelector('dialog[data-reading-tools][open]');"
+                    + "if(!d)return false;d.close();return true})()", result -> {
+                if (!"true".equals(result)) navigateBack();
+            });
+        } else navigateBack();
+    }
+
+    private void navigateBack() {
         if (reader.canGoBack()) reader.goBack(); else super.onBackPressed();
     }
     @Override protected void onDestroy() {

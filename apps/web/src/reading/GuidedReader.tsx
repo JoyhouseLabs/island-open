@@ -209,7 +209,6 @@ function Reader({
   const [jump, jumpTo] = useState<{ page: number }>();
   const guideCard = useRef<HTMLElement>(null);
   const [draftStored, stored] = useState(true);
-  const devices = useRef<HTMLDivElement>(null);
   const cursor = useRef(0),
     writing = useRef(false),
     notebook = useRef<HTMLTextAreaElement>(null),
@@ -410,7 +409,7 @@ function Reader({
       </article>
     );
   return (
-    <article ref={top}>
+    <article ref={top} className="reading-workspace">
       <div className="reader-top">
         <button onClick={back}>‹ 精读书架</button>
         <button
@@ -422,25 +421,44 @@ function Reader({
         >
           本书笔记（{state.notes.length}）
         </button>
+        <ReadingDevices
+          feedback={noticeArea}
+          paired={count}
+          title={passage.title}
+          voice={state.voice}
+          busy={busy}
+          book={bookId}
+          passage={passage.id}
+          version={state.version}
+          pair={(code) =>
+            perform(
+              () => api(path + "/pair", send("POST", { code })),
+              "配对成功，可以从眼镜翻段。",
+            )
+          }
+          disconnect={() =>
+            perform(
+              () => api(path + "/devices", send("DELETE", {})),
+              "已断开本次登录配对的眼镜。",
+            )
+          }
+          stop={(id) =>
+            perform(
+              () =>
+                api(
+                  path + "/voice/" + encodeURIComponent(id),
+                  send("DELETE", {}),
+                ),
+              "已提交结束请求。",
+            )
+          }
+        />
       </div>
       <h1>{state.title}</h1>
       {state.readerPdf && <HostedSource key={state.readerPdf}
         url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
         activePassage={passage.id} paired={count > 0} share={shareExcerpt}
         passages={state.passages} jump={jump} busy={busy} study={id => void move(id, true)} />}
-      <button
-        className="reading-setup"
-        onClick={() => {
-          const d = devices.current?.querySelector("details");
-          if (d) {
-            d.open = true;
-            d.scrollIntoView({ block: "start" });
-            d.querySelector("summary")?.focus({ preventScroll: true });
-          }
-        }}
-      >
-        {count ? "眼镜已配对 · 管理连接" : "使用眼镜？连接设备"}
-      </button>
       <div className="reading-progress">
         <span>
           第 {index + 1} / {state.passages.length} 段
@@ -566,39 +584,7 @@ function Reader({
             </div>
           ))}
       </section>
-      <div ref={devices}>
-        <ReadingDevices
-          paired={count}
-          title={passage.title}
-          voice={state.voice}
-          busy={busy}
-          book={bookId}
-          passage={passage.id}
-          version={state.version}
-          pair={(code) =>
-            perform(
-              () => api(path + "/pair", send("POST", { code })),
-              "配对成功，可以从眼镜翻段。",
-            )
-          }
-          disconnect={() =>
-            perform(
-              () => api(path + "/devices", send("DELETE", {})),
-              "已断开本次登录配对的眼镜。",
-            )
-          }
-          stop={(id) =>
-            perform(
-              () =>
-                api(
-                  path + "/voice/" + encodeURIComponent(id),
-                  send("DELETE", {}),
-                ),
-              "已提交结束请求。",
-            )
-          }
-        />
-      </div>
+
     </article>
   );
 }
