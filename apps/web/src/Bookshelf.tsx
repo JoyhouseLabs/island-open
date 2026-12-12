@@ -5,7 +5,6 @@ import { useNavigate } from "react-router";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   MessageCircle,
   Pause,
   Plus,
@@ -17,14 +16,13 @@ import {
 import {
   videoSource,
   youtubeId,
-  type Book,
   type ChapterMedia,
 } from "@island/contracts";
 import { readDraft, writeDraft } from "./drafts";
 import { emitGrowth } from "./progress/store";
 import { speak, stopSpeaking } from "./tutor/speech";
 import { TutorChat, type AskCommand, type ChatMessage } from "./tutor/TutorChat";
-import { useShelfBooks } from "./contentStore";
+import LibraryShelf, { useLibraryBooks, usesGuide, type LibraryBook } from "./reading/LibraryShelf";
 
 type ShelfData = {
   notes: Record<string, string>;
@@ -125,7 +123,7 @@ export default function Bookshelf({
 }) {
   const navigate = useNavigate();
   const [ready, setReady] = useState(false),
-    [books, setBooks] = useState<Book[]>([]),
+    [books, setBooks] = useState<LibraryBook[]>([]),
     [data, setData] = useState<ShelfData>(EMPTY),
     [tutor, setTutor] = useState<TutorData>({ progress: {}, chats: {} }),
     [bookIndex, setBookIndex] = useState<number | null>(null),
@@ -142,7 +140,7 @@ export default function Bookshelf({
     tutorTimer = useRef<number | undefined>(undefined),
     chainStop = useRef(true);
 
-  const installedBooks = useShelfBooks();
+  const installedBooks = useLibraryBooks();
   useEffect(() => {
     if (!installedBooks) return;
     let alive = true;
@@ -160,12 +158,16 @@ export default function Bookshelf({
           chats: saved.chats ?? {},
           lastBook: saved.lastBook,
         });
-      const wanted = initialBookId ?? saved?.lastBook;
+      const wanted = initialBookId ?? (focusChat ? saved?.lastBook : undefined);
       const index = wanted
         ? published.findIndex((b) => b.id === wanted)
         : -1;
       const book = index >= 0 ? published[index] : null;
-      if (book && !book.pdf) {
+      if (book && initialBookId && (book.pdf || usesGuide(book))) {
+        void navigate("/books/" + encodeURIComponent(book.id));
+        return;
+      }
+      if (book && !book.pdf && !usesGuide(book)) {
         const p = saved?.progress?.[book.id];
         setBookIndex(index);
         const page = Math.max(0, Math.min(p?.chapter ?? 0, book.chapters.length - 1));
@@ -179,7 +181,7 @@ export default function Bookshelf({
     return () => {
       alive = false;
     };
-  }, [initialBookId, installedBooks]);
+  }, [initialBookId, installedBooks, focusChat, navigate]);
 
   // Reading one page after another keeps its place between visits.
   useEffect(() => {
@@ -216,13 +218,16 @@ export default function Bookshelf({
 
   const openBook = (i: number) => {
     stopChain();
-    if (books[i]?.pdf) {
-      void navigate(`/books/${books[i].id}`);
+    const selected = books[i]!;
+    if (selected.pdf || usesGuide(selected)) {
+      void navigate("/books/" + encodeURIComponent(selected.id));
       return;
     }
     setBookIndex(i);
-    setChapter(0);
-    setLineIndex(0);
+    const saved = tutor.progress[selected.id];
+    const page = Math.max(0, Math.min(saved?.chapter ?? 0, selected.chapters.length - 1));
+    setChapter(page);
+    setLineIndex(Math.max(0, Math.min(saved?.line ?? 0, (selected.chapters[page]?.lines.length ?? 1) - 1)));
     setPlaying(null);
     emitGrowth({ type: "book.opened", detail: books[i]!.id });
     emitGrowth({ type: "book.page_read", detail: books[i]!.id });
@@ -486,32 +491,8 @@ export default function Bookshelf({
           </div>
         ) : (
           <div className="shelf-list">
-            <span className="eyebrow">
-              <span /> A SHELF IN THE WIND
-            </span>
-            <h2>今天读哪一本？</h2>
-            <p className="panel-copy">
-              轻声读，慢慢念。笔记和视频都留在这一页旁边。
-            </p>
-            {books.length === 0 && <p>书架上暂时没有书。</p>}
-            {books.map((b, i) => (
-              <button key={b.id} className="shelf-book" onClick={() => openBook(i)}>
-                <span
-                  className="shelf-spine"
-                  style={{
-                    background: ["#b56a5a", "#7d8ea6", "#86a08a"][i % 3],
-                  }}
-                />
-                <span className="shelf-book-info">
-                  <strong>{b.title}</strong>
-                  <small>
-                    {b.author} · {b.pdf ? "PDF" : `${b.chapters.length} 页`}
-                  </small>
-                  <small>{b.note}</small>
-                </span>
-                <BookOpen size={18} />
-              </button>
-            ))}
+            <h2>林间书屋</h2>
+            <LibraryShelf books={books} open={(_, i) => openBook(i)} />
             <button
               className={`small-button ${showChat ? "active" : ""}`}
               onClick={() => setShowChat(!showChat)}

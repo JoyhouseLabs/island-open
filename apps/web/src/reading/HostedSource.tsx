@@ -1,9 +1,11 @@
+import { useGuideReading } from "../companion/IslandGuide";
 import { useEffect, useRef, useState } from "react";
 import type { ReadingPassage } from "@island/contracts";
 import PdfExcerpt from "./PdfExcerpt";
 import { loadPdf, PdfPage } from "./PdfPages";
 
 type Props = {
+  title: string;
   url: string;
   bookmark: string;
   jump?: { page: number };
@@ -19,7 +21,7 @@ type Props = {
   study: (id: string) => void;
 };
 
-export default function HostedSource({ url, bookmark, jump, passages, busy, study, showGuide, sharedPage, startPage, syncPage, activePassage, paired, share }: Props) {
+export default function HostedSource({ title, url, bookmark, jump, passages, busy, study, showGuide, sharedPage, startPage, syncPage, activePassage, paired, share }: Props) {
   const [book, setBook] = useState<Awaited<ReturnType<typeof loadPdf>>>();
   const [localPage, setLocalPage] = useState(() => {
     const initial = showGuide ? 1 : startPage;
@@ -48,6 +50,7 @@ export default function HostedSource({ url, bookmark, jump, passages, busy, stud
     void turn(Math.min(localPage, total));
   }, [showGuide, total, sharedPage, busy, localPage, syncPage]);
   const stop = passages.find(p => page >= p.page && page <= (p.endPage ?? p.page));
+  useGuideReading(total && !failed ? title : undefined, page, undefined, stop?.question);
   useEffect(() => {
     const controller = new AbortController();
     let loaded: Awaited<ReturnType<typeof loadPdf>> | undefined;

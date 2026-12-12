@@ -4,7 +4,13 @@ import type { IslandView } from "@island/contracts";
 // gameplay actions are sent over the wire. Other consumers keep their own state.
 export type GuideEvent =
   | { type: "scene.observed"; view: IslandView | null }
-  | { type: "reading.focused"; title: string; page?: number; line?: string }
+  | {
+      type: "reading.focused";
+      title: string;
+      page?: number;
+      line?: string;
+      question?: string;
+    }
   | { type: "reading.closed" }
   | { type: "partner.selected"; name: string | null }
   | { type: "activity.observed"; activity: string };
@@ -37,11 +43,13 @@ function bookView(
     area: "room",
     room: "library",
     spot: clip(title, Math.min(10, 23 - suffix.length)) + suffix,
-    hint: excerpt
-      ? "「" + excerpt + "」你会怎样用自己的话解释这句？"
-      : page
-        ? "读到这里，哪一句最值得再想一想？"
-        : "选一本书，点一句想读懂的话，再问小墨。",
+    hint: event.question?.trim()
+      ? clip(event.question, 79)
+      : excerpt
+        ? "「" + excerpt + "」你会怎样用自己的话解释这句？"
+        : page
+          ? "读到这里，哪一句最值得再想一想？"
+          : "选一本书，点一句想读懂的话，再问小墨。",
     facing: null,
     nearby: null,
   };

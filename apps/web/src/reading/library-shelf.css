@@ -1,0 +1,86 @@
+.library-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 12px;
+}
+.library-shelf .shelf-book {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  text-align: left;
+  color: #567165;
+  background: #fffdf7;
+  border: 1px solid #2346351c;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.library-shelf .shelf-book:hover {
+  background: #f1f5ea;
+}
+.library-shelf .shelf-book:focus-visible {
+  outline: 2px solid #376a56;
+  outline-offset: 2px;
+}
+.library-cover {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  height: 66px;
+  color: #fffcef;
+  background: #497567;
+  border-radius: 3px 7px 7px 3px;
+  box-shadow:
+    inset 4px 0 #0001,
+    inset 6px 0 #fff2,
+    0 2px 3px #163b3017;
+}
+.shelf-book:nth-child(4n + 2) .library-cover {
+  background: #8d5741;
+}
+.shelf-book:nth-child(4n + 3) .library-cover {
+  background: #51677b;
+}
+.shelf-book:nth-child(4n) .library-cover {
+  background: #826d48;
+}
+.library-shelf .shelf-book-info {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.library-shelf strong {
+  font:
+    600 17px/1.45 "Songti SC",
+    serif;
+  color: #203d32;
+}
+.library-shelf .shelf-book-info small {
+  color: #53675e;
+  font-size: 13px;
+}
+.library-note {
+  font-size: 13px;
+  color: #68766d;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.library-shelf + button {
+  margin-top: 12px;
+}
+@media (max-width: 480px) {
+  .library-shelf .shelf-book {
+    padding: 12px;
+    gap: 10px;
+  }
+  .library-shelf .library-note {
+    -webkit-line-clamp: 1;
+  }
+}

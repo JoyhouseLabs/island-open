@@ -22,8 +22,8 @@ export const paths: { island: string; books: string; studio: string; stories: st
 
 export const pageTitles: Record<string, string> = {
   [paths.wilderness]: "外围探索 · 心灵家园",
-  "/read-along": "岛上精读 · 心灵家园",
-  [paths.books]: "共读书架 · 心灵家园",
+  "/read-along": "林间书屋 · 心灵家园",
+  [paths.books]: "林间书屋 · 心灵家园",
   [paths.adult]: "成人练习室 · 心灵家园",
   [paths.stories]: "故事工坊 · 心灵家园",
   [paths.studio]: "AI 工坊 · 心灵家园",

@@ -1,7 +1,15 @@
+import { Link, Navigate, useNavigate } from "react-router";
+import LibraryShelf, { useLibraryBooks, usesGuide } from "./LibraryShelf";
+import { useGuideReading } from "../companion/IslandGuide";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, NotebookPen } from "lucide-react";
 import { readingPageRange } from "@island/contracts";
-import type { CompanionFocus, AuthConfig, Book, ReadingPassage, User } from "@island/contracts";
+import type {
+  CompanionFocus,
+  AuthConfig,
+  ReadingPassage,
+  User,
+} from "@island/contracts";
 import { api, RequestError } from "../api";
 import EmailLoginForm from "../auth/EmailLoginForm";
 import HostedSource from "./HostedSource";
@@ -11,7 +19,6 @@ import { persistDrafts, readDrafts, type ReadingDrafts } from "./readingDrafts";
 import { PassageDirectory } from "./PassageDirectory";
 import "./guided.css";
 
-type ShelfBook = Pick<Book, "id" | "title" | "author"> & { count: number };
 type Note = {
   id: string;
   version: number;
@@ -29,7 +36,12 @@ type Reading = {
   passageId: string;
   revision: number;
   notes: Note[];
-  dictations?: { id: string; version: number; passageId: string; text: string }[];
+  dictations?: {
+    id: string;
+    version: number;
+    passageId: string;
+    text: string;
+  }[];
   focus?: CompanionFocus;
   pairedDevices?: number;
   voice?: ReadingVoice;
@@ -43,14 +55,80 @@ const send = (method: string, data: unknown) => ({
   body: JSON.stringify(data),
 });
 
-export default function GuidedReader() {
+function pendingBook() {
+  try {
+    return sessionStorage.getItem("guided-open-book");
+  } catch {
+    return null;
+  }
+}
+
+// Old browser bookmarks and login callbacks use the same shelf and reader.
+// Installed Android clients need the original URL for their native voice bridge.
+export default function GuidedReader({ bookId }: { bookId?: string }) {
+  const android = /IslandReadingAndroid\/\d+/.test(navigator.userAgent);
+  const [linked] = useState(
+    () => new URLSearchParams(location.search).get("book") || pendingBook(),
+  );
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem("guided-open-book");
+    } catch {
+      /* optional */
+    }
+  }, []);
+  if (!bookId && !android) {
+    return (
+      <Navigate
+        replace
+        to={
+          linked && /^[a-z0-9-]{2,40}$/.test(linked)
+            ? "/books/" + linked
+            : "/books"
+        }
+      />
+    );
+  }
+  return <ReadingSession bookId={bookId ?? linked ?? ""} android={android} />;
+}
+
+function InstalledShelf({
+  userId,
+  choose,
+}: {
+  userId: string;
+  choose: (id: string) => void;
+}) {
+  const books = useLibraryBooks(userId);
+  const navigate = useNavigate();
+  return (
+    <>
+      <h1>林间书屋</h1>
+      <LibraryShelf
+        books={books}
+        open={(book) =>
+          usesGuide(book)
+            ? choose(book.id)
+            : navigate("/books/" + encodeURIComponent(book.id))
+        }
+      />
+    </>
+  );
+}
+
+function ReadingSession({
+  bookId,
+  android,
+}: {
+  bookId: string;
+  android: boolean;
+}) {
+  const navigate = useNavigate();
   const [user, setUser] = useState<User | null>(null);
   const [config, setConfig] = useState<AuthConfig>();
-  const [books, setBooks] = useState<ShelfBook[]>([]);
   const [selected, select] = useState("");
   const [error, fail] = useState("");
   const [ready, setReady] = useState(false);
-  const linkedBook = useRef(new URLSearchParams(location.search).get("book"));
   const load = async () => {
     setReady(false);
     fail("");
@@ -65,25 +143,16 @@ export default function GuidedReader() {
       setConfig(auth);
       setUser(me);
       if (me && me.provider !== "guest") {
-        const { books: shelf } = await api<{ books: ShelfBook[] }>(
-          "/guided/books",
-        );
-        setBooks(shelf);
-        let last: string | null = null;
-        try {
-          last = localStorage.getItem("guided-book:" + me.id);
-        } catch {
-          /* Reading still works when storage is unavailable. */
+        let initial = bookId;
+        if (android && !initial) {
+          try {
+            initial = localStorage.getItem("guided-book:" + me.id) ?? "";
+          } catch {
+            /* optional */
+          }
         }
-        let linked = linkedBook.current;
-        try {
-          linked ??= sessionStorage.getItem("guided-open-book");
-          sessionStorage.removeItem("guided-open-book");
-        } catch { /* Links also work when already signed in without storage. */ }
-        linkedBook.current = null;
-        const initial = linked ?? last;
-        choose(shelf.some(b => b.id === initial) ? initial! : "", me);
-      }
+        select(initial);
+      } else select("");
     } catch (e) {
       fail(message(e));
     } finally {
@@ -91,14 +160,10 @@ export default function GuidedReader() {
     }
   };
   useEffect(() => {
-    if (linkedBook.current) {
-      try { sessionStorage.setItem("guided-open-book", linkedBook.current); } catch { /* Keep in memory. */ }
-      history.replaceState(history.state, "", location.pathname);
-    }
     void load();
   }, []);
   function choose(id: string, account = user) {
-    if (account) {
+    if (account && android) {
       try {
         const key = "guided-book:" + account.id;
         if (id) localStorage.setItem(key, id);
@@ -107,30 +172,40 @@ export default function GuidedReader() {
         /* Continue in memory. */
       }
     }
-    select(id);
+    if (!id && !android) navigate("/books", { replace: true });
+    else select(id);
   }
   return (
     <main className="guided">
-      {!selected && <header>
-        <a href="/books">林间书屋</a>
-        <span>小墨书童</span>
-      </header>}
+      {!selected && !android && (
+        <header>
+          <Link to="/books">返回书架</Link>
+        </header>
+      )}
       {error && (
         <p role="alert">
           {error} <button onClick={() => void load()}>重试</button>
         </p>
       )}
-      {!ready ? (
+      {error ? null : !ready ? (
         <p>正在打开书架…</p>
       ) : !user || user.provider === "guest" ? (
         <section>
           <small className="guided-eyebrow">林间书屋 · 小墨书童</small>
           <h1>读一段，记下自己的想法</h1>
-          <p>
-            登录后可在手机上读原书、查看导读和保存笔记。
-          </p>
+          <p>登录后可读原书、查看导读和保存私人笔记。</p>
           {config?.joyhouse && (
-            <a href="/api/auth/joyhouse/start?returnTo=%2Fread-along">
+            <a
+              href="/api/auth/joyhouse/start?returnTo=%2Fread-along"
+              onClick={() => {
+                try {
+                  if (bookId)
+                    sessionStorage.setItem("guided-open-book", bookId);
+                } catch {
+                  /* optional */
+                }
+              }}
+            >
               使用微信登录
             </a>
           )}
@@ -158,26 +233,7 @@ export default function GuidedReader() {
           back={() => choose("")}
         />
       ) : (
-        <section>
-          <small className="guided-eyebrow">林间书屋 · 小墨书童</small>
-          <h1>精读书架</h1>
-          <p>
-            选一本书，从一个问题开始。翻到的段落和确认保存的笔记会留在你的账号里。
-          </p>
-          {books.map((b) => (
-            <button
-              key={b.id}
-              className="book-choice"
-              onClick={() => choose(b.id)}
-            >
-              <b>{b.title}</b>
-              <small>
-                {b.author} · {b.count} 段
-              </small>
-            </button>
-          ))}
-          {!books.length && <p>暂无已发布的精读书。</p>}
-        </section>
+        <InstalledShelf userId={user.id} choose={choose} />
       )}
     </main>
   );
@@ -324,10 +380,17 @@ function Reader({
     document.title = state.title + " · 小墨书童";
     return () => { document.title = originalTitle; };
   }, [state?.title]);
+  const active = state?.passages.find(p=>p.id===state.passageId);
+  useGuideReading(
+    !state?.readerPdf && !state?.focus?.card ? state?.title : undefined,
+    active?.page,
+    undefined,
+    active?.question,
+  );
   if (!state)
     return (
       <section>
-        <button onClick={back}>回到精读书架</button>
+        <button onClick={back}>返回书架</button>
         <p role="status">{connection || "正在读取…"}</p>
         {connection && (
           <button onClick={expired ? reauthenticate : () => void update()}>
@@ -417,8 +480,8 @@ function Reader({
     <article ref={top} className="reading-workspace">
       <nav aria-label="本书导航" className="reader-top">
         <button
-          aria-label={review ? "继续阅读当前段" : "返回精读书架"}
-          title={review ? "继续阅读当前段" : "返回精读书架"}
+          aria-label={review ? "继续阅读当前段" : "返回书架"}
+          title={review ? "继续阅读当前段" : "返回书架"}
           onClick={review ? () => setReview(false) : back}
         >
           <ChevronLeft aria-hidden="true" />
@@ -492,7 +555,7 @@ function Reader({
         {bookNotes}
       </section> : <>
 
-      {state.readerPdf && <HostedSource key={state.readerPdf}
+      {state.readerPdf && <HostedSource title={state.title} key={state.readerPdf}
         url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
         sharedPage={state.pdfPage ?? null} startPage={passage.page}
         syncPage={page => perform(() => api(path + "/position", send("PUT", { page, version: state.version, revision: state.revision })))}

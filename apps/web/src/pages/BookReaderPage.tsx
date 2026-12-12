@@ -1,6 +1,6 @@
 import { useGuideReading } from "../companion/IslandGuide";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useParams } from "react-router";
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useParams } from "react-router";
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,7 +10,7 @@ import {
   Volume2,
 } from "lucide-react";
 import type { Book, BookNote, BookReader } from "@island/contracts";
-import { useShelfBooks } from "../contentStore";
+import { useLibraryBooks, usesGuide } from "../reading/LibraryShelf";
 import { contentAssetBytes } from "../api";
 import { useHomeSession } from "../HomeSession";
 import { emitGrowth } from "../progress/store";
@@ -24,6 +24,7 @@ import {
   streamExplain,
 } from "../reading/api";
 
+const GuidedReader = lazy(() => import("../reading/GuidedReader"));
 type PdfBook = Awaited<ReturnType<typeof loadPdf>> | null;
 
 /**
@@ -33,9 +34,27 @@ type PdfBook = Awaited<ReturnType<typeof loadPdf>> | null;
  */
 export default function BookReaderPage() {
   const { bookId = "" } = useParams();
-  const { world } = useHomeSession();
-  const shelf = useShelfBooks();
+  const shelf = useLibraryBooks();
   const book = shelf?.find((b) => b.id === bookId) ?? null;
+  if (book === null)
+    return (
+      <main className="app book-reader">
+        <div className="scene-loading">
+          <h1>{shelf === null ? "正在翻开书…" : "这本书不在架上"}</h1>
+          <Link to="/books" className="small-button">
+            回书架
+          </Link>
+        </div>
+      </main>
+    );
+
+  if (usesGuide(book)) return <GuidedReader key={book.id} bookId={book.id} />;
+  return <SharedReader key={book.id} book={book} />;
+}
+
+function SharedReader({ book }: { book: Book }) {
+  const { world } = useHomeSession();
+  const bookId = book.id;
   const [pdf, setPdf] = useState<PdfBook>(null);
   const [anchorPage, setAnchorPage] = useState(1);
   const [single, setSingle] = useState(() => matchMedia("(max-width: 700px)").matches);
@@ -222,20 +241,7 @@ export default function BookReaderPage() {
   };
   useEffect(() => () => explainAbort.current?.abort(), []);
 
-  if (book?.hasGuidedPdf) return <Navigate replace to={"/read-along?book=" + encodeURIComponent(bookId)} />;
   const myId = world.user?.id;
-  if (book === null)
-    return (
-      <main className="app book-reader">
-        <div className="scene-loading">
-          <h1>{shelf === null ? "正在翻开书…" : "这本书不在架上"}</h1>
-          <Link to="/books" className="small-button">
-            回书架
-          </Link>
-        </div>
-      </main>
-    );
-
   return (
     <main className="app book-reader">
       <header className="reader-head">

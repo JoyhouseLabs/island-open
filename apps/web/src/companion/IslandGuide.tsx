@@ -180,13 +180,18 @@ export const IslandGuideContext = createContext<ReturnType<
 > | null>(null);
 
 // Only share the open published book and its selected line, never notes or chat.
-export function useGuideReading(title?: string, page?: number, line?: string) {
+export function useGuideReading(
+  title?: string,
+  page?: number,
+  line?: string,
+  question?: string,
+) {
   const stream = useContext(IslandGuideContext)?.stream;
   useLayoutEffect(() => {
     if (!stream || !title) return;
-    stream.emit({ type: "reading.focused", title, page, line });
+    stream.emit({ type: "reading.focused", title, page, line, question });
     return () => stream.emit({ type: "reading.closed" });
-  }, [stream, title, page, line]);
+  }, [stream, title, page, line, question]);
 }
 
 export function IslandGuideControls() {

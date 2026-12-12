@@ -1,5 +1,6 @@
 .guided {
   position: fixed;
+  z-index: 120;
   inset: 0;
   overflow-y: auto;
   background: #f4f1e8;
@@ -75,12 +76,6 @@
 }
 .guided textarea {
   min-height: 5em;
-}
-.guided .book-choice {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 16px;
 }
 .guided .reading-note {
   border-top: 1px solid #ddd;
