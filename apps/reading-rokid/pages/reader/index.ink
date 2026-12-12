@@ -5,7 +5,7 @@
 const base = "https://island.joyhouse.chat/api/guided";
 const deviceKey = "island-guided-device";
 export default {
-  data: { code:"", paired:false, title:"岛上精读", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, voiceEnabled:false, voiceStatus:"" },
+  data: { code:"", paired:false, title:"岛上精读", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, voiceStatus:"" },
   onLoad() {
     this.active = true;
     this.token = localStorage.getItem(deviceKey) || "";
@@ -24,7 +24,7 @@ export default {
   onVoiceWakeup(event){
     if(!this.active || this.hidden || !this.current || this.data.voiceStatus || this.running)return;
     event.preventDefault();
-    if(!this.recognition)this.listen(!!this.data.draft);
+    if(!this.recognition)this.listen("command");
   },
   onUnload() {
     this.active=false;
@@ -70,7 +70,7 @@ export default {
     const passage=state.passage;
     this.current=state;
     const voice=state.voice || {};
-    if(voice.status && !this.data.voiceStatus){this.recognition?.abort();speechSynthesis.cancel();}
+    if(voice.status && !this.data.voiceStatus){const recognition=this.recognition;this.recognition=null;recognition?.abort();this.setData({recording:false});speechSynthesis.cancel();}
     this.setData({voiceEnabled:!!voice.enabled,voiceStatus:voice.status || ""});
 
     if(!this.data.paired)this.setData({status:"眼镜已连接"});
@@ -118,10 +118,10 @@ export default {
   },
   dictate(){
     if(this.recognition){this.recognition.stop();return;}
-    if(!this.current || this.data.draft || this.data.voiceStatus)return;
-    this.listen(false);
+    if(!this.current || this.running || this.data.draft || this.data.voiceStatus)return;
+    this.listen("note");
   },
-  listen(review){
+  listen(mode){
     try {
       speechSynthesis.cancel();
       const state=this.current;
@@ -129,72 +129,74 @@ export default {
       this.recognition=recognition;
       recognition.lang="zh-CN";
       recognition.interimResults=false;
-      if(!review)this.draftTarget={bookId:state.bookId,version:state.version,passageId:state.passage.id,title:this.data.title,id:state.noteId || crypto.randomUUID()};
-      let command="";
+      const target=mode==="note" ? {bookId:state.bookId,version:state.version,passageId:state.passage.id,id:globalThis.crypto?.randomUUID?.() || state.noteId} : null;
+      let text="";
       recognition.onresult=event=>{
         if(!this.active || this.recognition!==recognition)return;
-        const result=event.results[event.resultIndex || 0];
-        const text=result?.[0]?.transcript?.trim();
-        if(!text || result.isFinal===false)return;
-        if(review){
-          command=text.replace(/[\s，。！？、,.!?]/g,"");
-        }else{
-          this.setData({draft:text.slice(0,1000),status:"核对后再说「乐奇」，然后说「发到手机」"});
-        }
+        text=Array.from(event.results).filter(result=>result.isFinal!==false)
+          .map(result=>result[0]?.transcript || "").join("").trim().slice(0,1000);
       };
       recognition.onerror=e=>{
         if(!this.active || this.recognition!==recognition)return;
-        this.setData({status:e.message || "语音识别失败，请重试",recording:false});this.recognition=null;
+        this.recognition=null;
+        this.setData({status:e.message || "没听清，请重试",recording:false});
       };
       recognition.onend=()=>{
-        if(!this.active || this.recognition!==recognition)return;
+        if(!this.active || this.hidden || this.recognition!==recognition)return;
         this.recognition=null;this.setData({recording:false});
-        if(review){
-          if(command==="发到手机" || command==="发到手机修改")return this.sendToPhone();
-          if(command==="取消口述")return this.discard();
-          this.setData({status:"草稿已保留。再说「乐奇」，然后说「发到手机」"});
-        }else if(!this.data.draft)this.setData({status:"没听清，请再说「乐奇」后讲出感想"});
+        if(!this.current || this.data.voiceStatus)return;
+        if(mode==="command"){
+          const command=text.replace(/[\s，。！？、,.!?]/g,"");
+          if(this.data.draft){
+            if(command==="重试")return this.deliverDraft();
+            if(command==="取消口述")return this.discard();
+          }else if(command==="口述感想")return this.dictate();
+          this.setData({status:this.data.draft ? "可说「重试」或「取消口述」" : "要记下想法，请说「乐奇」，再说「口述感想」"});
+          return;
+        }
+        if(!text){this.setData({status:"没听清，请重新口述"});return;}
+        this.draftTarget=target;
+        this.setData({draft:text,status:"正在同步口述草稿"});
+        return this.deliverDraft();
       };
-      this.setData({recording:true,status:review ? "请说「发到手机」或「取消口述」" : "正在听，请说出你的感想"});
+      this.setData({recording:true,status:mode==="note" ? "请说感想，停顿后草稿将同步到手机" : (this.data.draft ? "请说「重试」或「取消口述」" : "请说「口述感想」")});
       recognition.start();
     } catch(e){this.recognition=null;this.setData({recording:false,status:e.message || "麦克风未启动，请检查眼镜权限"});}
   },
-  discard(){this.draftTarget=null;this.setData({draft:"",status:"已取消"});},
-  sendToPhone(){
+  discard(){
+    if(this.running)return;
+    this.draftTarget=null;this.setData({draft:"",status:"已取消口述"});
+  },
+  deliverDraft(){
     const target=this.draftTarget, text=this.data.draft;
-    if(!target || !text || this.data.recording)return;
+    if(!target || !text || this.running || this.data.recording || this.data.voiceStatus)return;
+    this.setData({retryAvailable:false});
     return this.perform(async()=>{
       await this.call("/books/"+target.bookId+"/dictations/"+target.id,"PUT",{
         passageId:target.passageId,version:target.version,text
       });
-      this.setData({draft:""});this.draftTarget=null;
-    },"已发送。请在手机本段的私人笔记中核对。");
-  },
-  save(){
-    const target=this.draftTarget;
-    if(!target || !this.data.draft)return;
-    return this.perform(async()=>{
-      await this.call("/books/"+target.bookId+"/notes","POST",{id:target.id,passageId:target.passageId,version:target.version,text:this.data.draft});
-      this.setData({draft:""});this.draftTarget=null;
-    },"已保存私人笔记");
+      this.draftTarget=null;this.setData({draft:""});
+    },"草稿已到手机，可继续阅读").then(()=>{
+      if(this.active && this.data.draft)this.setData({retryAvailable:true});
+    });
   }
 };
 </script>
 <page>
   <view class="reader">
     <text class="line">{{status}}</text>
-    <text ink:if="{{paired && !voiceStatus && !recording && !draft}}" class="line">说「乐奇」，再说感想</text>
     <text class="meta">{{source}}</text>
     <text class="title">{{title}}</text>
-    <view ink:if="{{!paired}}"><text class="code">{{code}}</text><text>手机打开本书，点「使用眼镜？连接设备」，输入上面的八位码。</text></view>
-    <view ink:if="{{draft}}"><text class="line">核对私人笔记</text><text class="line">{{draft}}</text><button bindtap="sendToPhone" disabled="{{recording}}">发到手机修改</button><button bindtap="save" disabled="{{recording}}">直接保存笔记</button><button disabled="{{recording}}" bindtap="discard">取消</button></view>
-    <view ink:if="{{paired && !draft}}">
-      <button ink:if="{{!voiceStatus}}" bindtap="dictate">{{recording ? "结束口述" : "口述感想"}}</button>
+    <view ink:if="{{!paired}}"><text class="code">{{code}}</text><text>手机打开本书，打开「连接设置」，输入上面的八位码。</text></view>
+    <view ink:if="{{paired}}">
       <text ink:if="{{excerpt}}" class="line">{{excerpt}}</text>
       <text class="line">{{guide}}</text><text class="line">{{question}}</text>
-      <button ink:if="{{voiceEnabled}}" bindtap="conversation">{{voiceStatus ? "结束或取消对话" : "和小墨聊本段"}}</button>
+      <text ink:if="{{!voiceStatus && !recording && !draft}}" class="meta">说「乐奇」，再说「口述感想」</text>
+      <button ink:if="{{!voiceStatus && !draft}}" bindtap="dictate">{{recording ? "结束聆听" : "口述感想"}}</button>
+      <view ink:if="{{draft && !voiceStatus && retryAvailable}}"><button bindtap="deliverDraft">重试</button><button bindtap="discard">取消口述</button></view>
+      <button ink:if="{{voiceEnabled && !draft}}" bindtap="conversation">{{voiceStatus ? "结束或取消对话" : "和小墨聊本段"}}</button>
       <text ink:if="{{voiceStatus}}" class="line">{{voiceStatus === "requested" ? "等待手机确认" : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>
-      <view ink:if="{{!voiceStatus}}" class="controls"><button bindtap="previous">上一段</button><button bindtap="speak">朗读</button><button bindtap="next">下一段</button></view>
+      <view ink:if="{{!voiceStatus && !draft && !recording}}" class="controls"><button bindtap="previous">上一段</button><button bindtap="speak">朗读</button><button bindtap="next">下一段</button></view>
     </view>
   </view>
 </page>

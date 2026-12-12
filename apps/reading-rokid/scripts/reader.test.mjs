@@ -24,29 +24,36 @@ function screen() {
   api.data.title = "第一段";
   api.refresh = async () => {};
   api.call = async (...args) => { calls.push(args); };
-  return { api, calls, dictate() {
-    api.dictate();
-    recognizer.onresult({ results: [{ 0: { transcript: "我的练习" }, isFinal: true }] });
-    recognizer.stop();
-  } };
+  const finish = text => {
+    recognizer.onresult({ results: [{ 0: { transcript: text }, isFinal: true }] });
+    return recognizer.onend();
+  };
+  return {api, calls, finish};
 }
-test("recognition alone cannot write a note and cancelling discards the draft", async () => {
-  const {api,calls,dictate} = screen();
-  dictate(); assert.equal(api.data.draft, "我的练习"); assert.equal(calls.length,0);
-  api.discard(); await api.save(); assert.equal(calls.length,0);
-});
-test("confirmation keeps the original passage and retries with the same id", async () => {
-  const {api,calls,dictate} = screen();
-  dictate();
-  api.current = { bookId: "b", version: 8, passage: {id:"p2"} };
-  const record = api.call;
-  api.call = async (...args) => { await record(...args); throw Error("connection interrupted"); };
-  await api.save(); assert.equal(api.data.draft,"我的练习");
-  api.call = record; await api.save();
-  assert.equal(calls.length,2); assert.equal(calls[0][0],"/books/a/notes");
-  assert.equal(calls[1][2].id,calls[0][2].id);
-  assert.equal(calls[1][2].passageId,"p1"); assert.equal(calls[1][2].version,2);
+test("explicit dictation relays one draft when ASR ends, preserving its original passage", async () => {
+  const {api,calls,finish}=screen();
+  api.dictate();
+  api.current = {bookId:"b", version:8, passage:{id:"p2"}};
+  api.recognition.onresult({results:[{0:{transcript:"我的"},isFinal:false}]});
+  assert.equal(calls.length,0);
+  await finish("我的练习");
+  assert.equal(calls.length,1);
+  assert.match(calls[0][0],/^\/books\/a\/dictations\//);
+  assert.deepEqual({...calls[0][2]}, {version:2, passageId:"p1",text:"我的练习"});
+  assert.equal(calls[0][1],"PUT");
   assert.equal(api.data.draft,"");
+  assert.doesNotMatch(ink,/直接保存笔记|发到手机修改|bindtap="save"/);
+});
+test("a failed transfer keeps the draft and retry reuses the exact target", async () => {
+  const {api,calls,finish}=screen();
+  const record=api.call;
+  api.call=async (...args)=>{ await record(...args); throw Error("connection interrupted"); };
+  api.dictate(); await finish("我的练习");
+  assert.equal(api.data.retryAvailable,true);
+  assert.equal(api.data.draft,"我的练习");
+  api.current.passage.id="other"; api.call=record;
+  await api.deliverDraft();
+  assert.deepEqual(calls[0],calls[1]);assert.equal(api.data.draft,"");
 });
 test("glasses only request voice, leaving the paid start and microphone consent to Android", async()=>{
   const {api,calls}=screen();
@@ -68,39 +75,23 @@ test("a tap while the glasses refresh is executed once after the poll",async()=>
   assert.equal(calls.length,1);assert.equal(calls[0][2].passageId,"p2");
 });
 
-test("a dictated draft can be sent to its paired phone without saving a note", async () => {
-  const {api,calls,dictate} = screen();
-  dictate();
-  api.current.passage.id = "another";
-  await api.sendToPhone();
-  assert.match(calls[0][0], /^\/books\/a\/dictations\//);
-  assert.equal(calls[0][1], "PUT");
-  assert.equal(calls[0][2].passageId, "p1");
-  assert.equal(calls[0][2].text, "我的练习");
-  assert.equal(api.data.draft, "");
-});
-
-test("a fresh wakeup reviews the draft before an exact spoken transfer command", async () => {
-  const {api,calls}=screen();
+test("a wakeup waits for the exact dictation command before collecting a draft", async () => {
+  const {api,calls,finish}=screen();
   const wake=()=>api.onVoiceWakeup({preventDefault() {}});
-  function result(text) {
-    api.recognition.onresult({results:[{0:{transcript:text},isFinal:true}]});
-    return api.recognition.onend();
-  }
-  wake();
-  const first=api.recognition;
-  wake();
-  assert.equal(api.recognition,first);
-  await result("我还没决定是否发到手机");
-  assert.equal(api.data.draft,"我还没决定是否发到手机");
-  wake(); await result("不要发到手机");
-  assert.equal(calls.length,0);
-  wake(); await result("发到手机。");
-  assert.equal(calls.length,1);
-  assert.match(calls[0][0],/dictations/);
-  assert.equal(calls[0][2].text,"我还没决定是否发到手机");
+  wake(); const recognition=api.recognition;
+  wake(); assert.equal(api.recognition,recognition);
+  await finish("暂时不口述感想"); assert.equal(calls.length,0);
+  wake(); await finish("口述感想。"); assert.equal(calls.length,0);
+  await finish("我还没决定是否发到手机");
+  assert.equal(calls.length,1);assert.equal(calls[0][2].text,"我还没决定是否发到手机");
 });
-
+test("leaving the page or receiving no final speech never transfers text", async () => {
+  const {api,calls,finish}=screen();
+  api.dictate(); await finish(""); assert.equal(calls.length,0);
+  api.dictate(); const recognition=api.recognition;
+  recognition.onresult({results:[{0:{transcript:"未完成"},isFinal:true}]});
+  api.onHide(); await recognition.onend();assert.equal(calls.length,0);
+});
 test("background and unpaired wakeups leave the host in control", () => {
   const {api}=screen();
   api.onHide();
