@@ -5,13 +5,16 @@ import {
   collectItem,
   emptyGrowth,
   forageCatalog,
+  paidDeed,
+  paidNotice,
   starterTasks,
   taskProgress,
   unlocks,
   type GrowthEvent,
   type GrowthState,
+  type PaidDeed,
 } from "@island/world-core";
-import type { InventoryAction, InventoryState } from "@island/contracts";
+import type { GrantedTask, InventoryAction, InventoryState } from "@island/contracts";
 import { readDraft, writeDraft } from "../drafts";
 import { api, RequestError } from "../api";
 
@@ -241,13 +244,29 @@ export class GrowthStore {
       type: event.type,
       ...(event.detail ? { detail: event.detail } : {}),
     });
-    for (const task of completed)
-      this.toasts = [...this.toasts, `✦ ${task.title} · +${task.stars}★`];
+    for (const completion of completed) this.announce(paidDeed(completion));
     this.bump();
     window.clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => {
       void writeDraft(this.userId ? userKey(this.userId) : KEY, this.state).catch(() => {});
     }, 400);
+  }
+
+  private announce(deed: PaidDeed) {
+    this.toasts = [...this.toasts, `✦ ${paidNotice(deed)}`];
+  }
+
+  /**
+   * Deeds the server recorded itself, with what each granted: a creation it
+   * saw standing on the island, a book read to its last page. They are said
+   * aloud now; the journal picks them up on the read this starts. A reply
+   * from before badges existed lists none, and that reads as none.
+   */
+  notice(deeds: readonly GrantedTask[] | undefined) {
+    if (!deeds?.length) return;
+    for (const deed of deeds) this.announce({ ...deed, badges: deed.badges ?? [] });
+    this.bump();
+    this.refresh();
   }
 
   dismissToast() {

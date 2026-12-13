@@ -4,7 +4,7 @@ import BuildingLayer from "../building/BuildingLayer";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as T from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { libraryFeatures, starterTasks, tableTops, random, walkSpecs } from "@island/world-core";
+import { libraryFeatures, starterTasks, tableTops, random, walkSpecs, taskGoalCount } from "@island/world-core";
 import type { Book } from "@island/contracts";
 import { useShelfBooks } from "../contentStore";
 import { useGrowth } from "../progress/store";
@@ -99,8 +99,8 @@ function BookWall({ occupied }: { occupied: number }) {
 }
 /** The marks of the 《千字文》 course, in the order they are reached. */
 const courseMarks = starterTasks
-  .filter((task) => task.goal.event === "study.course" && task.goal.detail === "qianziwen")
-  .sort((a, b) => a.goal.count - b.goal.count);
+  .filter((task) => task.goal.kind === "course" && task.goal.course === "qianziwen")
+  .sort((a, b) => taskGoalCount(a) - taskGoalCount(b));
 /** How many shelves glow once `marks` of the course are reached: a row at the
  *  first mark, two at the second, and the whole wall for the last. */
 const litShelves = [0, 1, 2, shelfLevels.length];

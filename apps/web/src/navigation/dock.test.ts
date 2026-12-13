@@ -54,6 +54,6 @@ describe("the dock of a scene", () => {
       "更多",
     ]);
     expect(panelNames.library).toBe("书屋活动");
-    expect(panelNames.growth).toBe("成长与小目标");
+    expect(panelNames.growth).toBe("成长档案");
   });
 });

@@ -1,0 +1,190 @@
+/* The growth profile: what is being learned, the badges, the trail.
+   Shown in the island's side panel and in every other scene's menu. */
+
+.profile-next {
+  margin: 0 0 4px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: #75816e;
+}
+.profile-next strong {
+  color: #3c4c40;
+  font-weight: 600;
+}
+
+.profile-block {
+  margin-top: 14px;
+}
+.profile-block h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  color: #3c4c40;
+}
+.profile-block h3 small {
+  font-size: 10px;
+  color: #9aa394;
+  letter-spacing: 0;
+}
+
+/* 在学什么 */
+.profile-course {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #efecdc;
+  border: 1px solid #e3dfc9;
+}
+.profile-course strong {
+  display: block;
+  font-size: 13px;
+  color: #3c4c40;
+}
+.profile-course small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: #75816e;
+}
+.profile-bar {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 5px;
+  appearance: none;
+  border: 0;
+  border-radius: 4px;
+  background: #ddd8c2;
+  overflow: hidden;
+}
+.profile-bar::-webkit-progress-bar {
+  background: #ddd8c2;
+}
+.profile-bar::-webkit-progress-value {
+  background: #7fa387;
+  border-radius: 4px;
+}
+.profile-bar::-moz-progress-bar {
+  background: #7fa387;
+  border-radius: 4px;
+}
+.profile-read {
+  padding: 6px 11px;
+  border-radius: 11px;
+  border: 1px solid #d8b95c;
+  background: #f4e8c8;
+  color: #8a6d2f;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.profile-read:focus-visible {
+  outline: 2px solid #7fa387;
+  outline-offset: 2px;
+}
+
+/* 勋章 */
+.profile-badges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.profile-badges li {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 10px 6px 9px;
+  text-align: center;
+  border-radius: 14px;
+  background: #efecdc;
+  border: 1px solid #e3dfc9;
+}
+.profile-medal {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 2px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffeeb5, #e6bd52 72%);
+  color: #7c5f22;
+  box-shadow: 0 2px 6px #4a3d1633;
+}
+.profile-badges strong {
+  font-size: 11.5px;
+  color: #3c4c40;
+}
+.profile-badges small {
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: #75816e;
+}
+.profile-badges li.earned small {
+  color: #b08a2e;
+}
+.profile-badges li.locked .profile-medal {
+  background: #e2e0d4;
+  color: #a9ad9f;
+  box-shadow: none;
+}
+.profile-badges li.locked strong {
+  color: #8d968a;
+}
+
+/* 足迹 */
+.profile-deeds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+  max-height: 30vh;
+  overflow: auto;
+}
+.profile-deeds li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #55635a;
+}
+.profile-deeds time {
+  font-size: 10px;
+  color: #9aa394;
+  white-space: nowrap;
+}
+
+@media (max-width: 380px) {
+  .profile-badges {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.night .profile-next,
+.night .profile-course small {
+  color: #a9b8ad;
+}
+.night .profile-next strong,
+.night .profile-course strong,
+.night .profile-block h3,
+.night .profile-badges strong {
+  color: #d3ded4;
+}
+.night .profile-course,
+.night .profile-badges li {
+  background: #2c3a35c0;
+  border-color: #ffffff22;
+}
+.night .profile-deeds li {
+  color: #b9c6bc;
+}

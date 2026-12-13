@@ -190,7 +190,7 @@ export default function StudyCard() {
             </p>
             <p className="study-remark">{judged.result.remark}</p>
             {judged.result.completed.map((task) => (
-              <p className="study-stars" key={task.id}>完成「{task.title}」 · +{task.stars} ★</p>
+              <p className="study-stars" key={task.id}>完成「{task.title}」 · +{task.stars} ★{task.badges?.length ? ` · 勋章「${task.badges.join("」「")}」` : ""}</p>
             ))}
             {judged.result.course && judged.result.correct && (
               <p className="study-course-step" key={judged.result.course.step}>

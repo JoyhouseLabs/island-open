@@ -3,7 +3,7 @@ import LibraryShelf, { useLibraryBooks, usesGuide } from "./LibraryShelf";
 import { useGuideReading } from "../companion/IslandGuide";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, NotebookPen } from "lucide-react";
-import { readingPageRange } from "@island/contracts";
+import { readingPageRange, type GrantedTask } from "@island/contracts";
 import type {
   CompanionFocus,
   AuthConfig,
@@ -11,6 +11,7 @@ import type {
   User,
 } from "@island/contracts";
 import { api, RequestError } from "../api";
+import { growth } from "../progress/store";
 import EmailLoginForm from "../auth/EmailLoginForm";
 import HostedSource from "./HostedSource";
 import LocalSource from "./LocalSource";
@@ -351,6 +352,13 @@ function Reader({
       window.removeEventListener("island-reading-note", returnToNote);
     };
   }, [update, focusNote, bookId]);
+  /** Moving this reader's place in the book. What the move earned — read to
+   *  where the guide ends — was recorded by the server, and is said here. */
+  async function position(body: Record<string, unknown>) {
+    const moved = await api<{ revision: number; deeds?: GrantedTask[] }>(
+      path + "/position", send("PUT", body));
+    growth.notice(moved.deeds);
+  }
   async function perform(action: () => Promise<unknown>, success = "") {
     if (writing.current) return false;
     writing.current = true;
@@ -416,7 +424,7 @@ function Reader({
     if (!next) return;
     const resetPage = !showGuide && state.readerPdf && state.pdfPage !== next.page;
     if ((id !== passage.id || resetPage) && !await perform(() =>
-      api(path + "/position", send("PUT", { ...target, passageId: id, revision: state.revision })),
+      position({ ...target, passageId: id, revision: state.revision }),
     )) return;
     if (study) {
       if (showGuide) guideCard.current?.scrollIntoView({ block: "start" });
@@ -540,7 +548,7 @@ function Reader({
       {state.readerPdf && <HostedSource bookId={bookId} title={state.title} key={state.readerPdf}
         url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
         sharedPage={state.pdfPage ?? null} startPage={passage.page}
-        syncPage={page => perform(() => api(path + "/position", send("PUT", { page, version: state.version, revision: state.revision })))}
+        syncPage={page => perform(() => position({ page, version: state.version, revision: state.revision }))}
         showGuide={showGuide}
         passages={state.passages} jump={jump} busy={busy} study={id => void move(id, true)} />}
       <div className="reading-progress">

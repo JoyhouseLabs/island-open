@@ -11,6 +11,7 @@ import {
   type SubSceneId,
   type WorldSnapshot,
   type WorldRecord,
+  type GrantedTask,
   type User,
   type AuthConfig,
   type Lease,
@@ -35,7 +36,7 @@ import {
 import { readSnapshot } from "./building/readSnapshot";
 import { api, RequestError } from "./api";
 import { readDraft, writeDraft } from "./drafts";
-import { emitGrowth } from "./progress/store";
+import { emitGrowth, growth } from "./progress/store";
 type Draft = {
   snapshot: WorldSnapshot;
   baseRevision: number;
@@ -456,13 +457,16 @@ export function useWorld(scope?: SceneScope) {
         pendingSnapshot.current ??
         (reconstructed.ok ? reconstructed.snapshot : c.snapshot);
       await persist(current.current.snapshot, c.record, c.user, true);
-      const saved = await api<WorldRecord>(`/worlds/${c.record.id}`, {
-        method: "PUT",
-        body: JSON.stringify(request),
-      });
+      const saved = await api<WorldRecord & { deeds?: GrantedTask[] }>(
+        `/worlds/${c.record.id}`,
+        { method: "PUT", body: JSON.stringify(request) },
+      );
       pending.current = undefined;
       pendingSnapshot.current = undefined;
       setRecord(saved);
+      // What this save earned — a first work set up on the island — as the
+      // server recorded it; said aloud, and read into the journal.
+      growth.notice(saved.deeds);
       const followup = diffWorld(sentSnapshot, current.current.snapshot);
       const merged = applyWorldOps(saved.snapshot, followup);
       const nextSnapshot = merged.ok

@@ -35,6 +35,9 @@ export const inventoryStateSchema = z
           .object({
             text: z.string().max(80),
             at: z.number(),
+            /** The rewards this deed granted, by id. Absent on a deed that
+             *  granted none, and on one written before deeds carried it. */
+            rewards: z.array(z.string().min(1).max(40)).max(8).optional(),
           })
           .strict(),
       )

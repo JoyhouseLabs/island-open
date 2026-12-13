@@ -12,7 +12,7 @@ export const panelNames: Record<Exclude<MenuPanel, null>, string> = {
   partners: "伙伴",
   more: "更多",
   library: "书屋活动",
-  growth: "成长与小目标",
+  growth: "成长档案",
 };
 
 /** The shared entries of the dock in a scene. 建造 and 伙伴 are top level on

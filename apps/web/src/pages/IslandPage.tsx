@@ -21,6 +21,7 @@ import {
   Leaf,
   LoaderCircle,
   Maximize2,
+  Medal,
   Moon,
   Plus,
   Settings2,
@@ -51,7 +52,8 @@ import {
   Wrench,
 } from "lucide-react";
 import type { Season, Weather } from "@island/contracts";
-import { landmarks } from "@island/world-core";
+import { landmarks, taskGoalCount, taskStars } from "@island/world-core";
+import GrowthProfile from "../progress/GrowthProfile";
 import { useHomeSession } from "../HomeSession";
 import { BirdHud } from "../birds/BirdHud";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -458,13 +460,14 @@ export default function IslandPage() {
         </a>
         <div className="top-actions">
           <button
-            className="star-pill"
-            aria-label="成长册"
-            title="成长册"
+            className="growth-pill"
+            aria-label="成长档案"
+            title="成长档案"
+            aria-expanded={panel === "growth"}
             onClick={() => setPanel(panel === "growth" ? null : "growth")}
           >
-            <Sparkles size={13} />
-            <span>{growth.state.stars}★</span>
+            <Medal size={14} />
+            <span>成长</span>
           </button>
           <button
             className={`sync-pill ${world.status === "conflict" ? "attention" : ""}`}
@@ -670,7 +673,7 @@ export default function IslandPage() {
               : panel === "storage"
                 ? "账号与存档"
                 : panel === "growth"
-                  ? "成长册"
+                  ? "成长档案"
                   : "关于这座岛"
           }
         >
@@ -681,7 +684,7 @@ export default function IslandPage() {
                 : panel === "storage"
                   ? "A HOME TO RETURN TO"
                   : panel === "growth"
-                    ? "EVERY DEED, A STAR"
+                    ? "HOW YOU'VE GROWN"
                     : "GROWING, TOGETHER"}
             </span>
             <button aria-label="关闭面板" onClick={() => setPanel(null)}>
@@ -960,38 +963,17 @@ export default function IslandPage() {
             </>
           ) : panel === "growth" ? (
             <>
-              <h2>成长册</h2>
-              <p className="panel-copy">
-                {growth.state.stars} 颗星 · {growth.state.deeds.length} 条记录
-              </p>
-              {growth.tasks
-                .filter((t) => !growth.state.done[t.id])
-                .slice(0, 3)
-                .map((t) => (
-                  <p className="tiny-note" key={t.id}>
-                    下一步：{t.title}——{t.story}（{growth.progress(t.id)}/
-                    {t.goal.count}）
-                  </p>
-                ))}
-              <div className="panel-divider" />
-              <div className="growth-list">
-                {growth.tasks.map((t) => (
-                  <div
-                    className={`growth-task ${growth.state.done[t.id] ? "done" : ""}`}
-                    key={t.id}
-                  >
-                    <strong>{t.title}</strong>
-                    <small>
-                      {growth.state.done[t.id]
-                        ? "✓ 已完成"
-                        : `${growth.progress(t.id)}/${t.goal.count} · ${t.story}`}
-                    </small>
-                    <span aria-hidden="true">{t.stars}★</span>
-                  </div>
-                ))}
-              </div>
+              <h2>{world.user?.name || "我的成长"}</h2>
+              <GrowthProfile
+                signedIn={!!world.user}
+                read={() => menus.open("partners")}
+              />
               <div className="panel-divider" />
               <strong className="credits-title">星星小铺</strong>
+              <p className="tiny-note">
+                口袋里有 {growth.state.stars}{" "}
+                颗星。星星用来换小物件；花掉了，做过的事也都还在。
+              </p>
               <div className="growth-list">
                 {growth.unlocks.map((u) => {
                   const owned = !!growth.state.owned[u.id];
@@ -1014,20 +996,6 @@ export default function IslandPage() {
                   );
                 })}
               </div>
-              {growth.state.deeds.length > 0 && (
-                <>
-                  <div className="panel-divider" />
-                  <strong className="credits-title">最近的事</strong>
-                  {growth.state.deeds.slice(0, 6).map((d, i) => (
-                    <p className="credits-copy" key={i}>
-                      {new Date(d.at).toLocaleDateString()} · {d.text}
-                    </p>
-                  ))}
-                </>
-              )}
-              <p className="tiny-note">
-                种花、读书、问候居民，都算数。星星以后能解锁新的小装饰。
-              </p>
             </>
           ) : (
             <>
@@ -1219,7 +1187,7 @@ export default function IslandPage() {
                 <p className="note-paper">「{next.story}」</p>
                 <p className="tiny-note">
                   {next.title} · 已完成 {growth.progress(next.id)}/
-                  {next.goal.count} · 完成可得 {next.stars}★
+                  {taskGoalCount(next)} · 完成可得 {taskStars(next)}★
                 </p>
                 <button
                   className="primary-button"

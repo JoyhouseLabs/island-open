@@ -2,6 +2,7 @@ import { dismount, mountStyle, useMountRig } from "./birdMount";
 import { RidingAvatar } from "./RidingAvatar";
 import type { RidingStyle } from "@island/world-core";
 import { menus } from "../navigation/store";
+import { topInputLayer } from "../navigation/inputLayers";
 import { study } from "../study/store";
 import { animalDetails } from "../animals/detailsStore";
 import { creationSeatPrompt } from "./creationSeatPrompt";
@@ -934,7 +935,18 @@ export function PlayerRig({
     <>
       {scene !== "island" && <CarriedCompanions scene={scene} entities={entities} terrain={companionTerrain} speed={WALK_SPEED} />}
       <group ref={group}>
-        {bird ? <RidingAvatar bird={bird} avatar={avatar} anim={anim.current} /> : <AvatarMesh config={avatar} anim={anim.current} />}
+        {/* A tap on one's own avatar opens its growth profile. Nothing else
+            takes the tap: not the ground under it, and nothing while a menu,
+            a question or a profile already holds the foreground. */}
+        <group
+          onClick={(e) => {
+            e.stopPropagation();
+            if (topInputLayer() || menus.panel || study.card || animalDetails.selected) return;
+            menus.open("growth");
+          }}
+        >
+          {bird ? <RidingAvatar bird={bird} avatar={avatar} anim={anim.current} /> : <AvatarMesh config={avatar} anim={anim.current} />}
+        </group>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
           <circleGeometry args={[0.55, 20]} />
           <meshBasicMaterial

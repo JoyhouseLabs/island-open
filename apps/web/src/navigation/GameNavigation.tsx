@@ -12,12 +12,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { learningReturnSchema, sceneRegistry } from "@island/contracts";
-import { wildBirdHomes } from "@island/world-core";
+import { taskGoalCount, wildBirdHomes } from "@island/world-core";
 import { animalDetails, animalInspectors } from "../animals/detailsStore";
 import { useCaughtTeam } from "../animals/useCaughtTeam";
 import { useContentFeed } from "../contentStore";
 import { allAgents } from "../animals/registry";
 import { useGrowth } from "../progress/store";
+import GrowthProfile from "../progress/GrowthProfile";
 import { playerAction } from "../player/actions";
 import { learningTravel, rememberReturn } from "../learning/travel";
 import { paths } from "../routes";
@@ -35,9 +36,7 @@ const icons: Record<DockPanel, LucideIcon> = {
   partners: PawPrint,
   more: Menu,
 };
-// The name a shared panel is announced by. 成长 is announced shortly, as its button is named.
-const announcement = (panel: Exclude<MenuPanel, null>) =>
-  panel === "growth" ? "成长" : panelNames[panel];
+const announcement = (panel: Exclude<MenuPanel, null>) => panelNames[panel];
 export default function GameNavigation({
   context,
   visitBase,
@@ -448,7 +447,7 @@ export default function GameNavigation({
                   </button>
                 ) : nextGoal && (
                   <button className="nav-resume" onClick={() => menus.open("growth")}>
-                    <small>下一项小目标 · {progress(nextGoal.id)} / {nextGoal.goal.count}</small>
+                    <small>下一项小目标 · {progress(nextGoal.id)} / {taskGoalCount(nextGoal)}</small>
                     <strong>{nextGoal.title}</strong>{nextGoal.story}
                   </button>
                 ))}
@@ -469,7 +468,7 @@ export default function GameNavigation({
                 <h3>活动与成长</h3>
                 <div className="nav-grid">
                   <button onClick={() => menus.open("growth")}>
-                    成长与小目标
+                    成长档案
                   </button>
                   {actions?.shop ? (
                     <button onClick={() => run(actions.shop)}>
@@ -540,21 +539,14 @@ export default function GameNavigation({
             )}
             {panel === "growth" && (
               <>
-                <p>
-                  星星 <strong>{state.stars} ★</strong>
-                </p>
-                {tasks.map((t) => (
-                  <article className="bag-recipe" key={t.id}>
-                    <h3>
-                      {state.done[t.id] ? "✓ " : ""}
-                      {t.title}
-                    </h3>
-                    <p>{t.story}</p>
-                    <p>
-                      {progress(t.id)} / {t.goal.count}
-                    </p>
-                  </article>
-                ))}
+                {/* Whose growth this is: the signed-in reader's own, never the
+                    island owner's — a visitor reads their own journal here. */}
+                <GrowthProfile
+                  key={c.userId ?? "local"}
+                  signedIn={!!c.userId}
+                  visiting={c.visiting}
+                  read={() => (c.visiting ? void go(paths.island) : menus.open("partners"))}
+                />
                 <button onClick={() => menus.open("more")}>返回更多</button>
               </>
             )}

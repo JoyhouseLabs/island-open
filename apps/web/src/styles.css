@@ -1969,8 +1969,8 @@ a.place {
   color: #3c4c40;
 }
 
-/* Growth journal: star pill, task list, deed notes. */
-.star-pill {
+/* Growth journal: the way into the growth profile, the star shop, deed notes. */
+.growth-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1983,7 +1983,11 @@ a.place {
   letter-spacing: 0.5px;
   cursor: pointer;
 }
-.night .star-pill {
+.growth-pill[aria-expanded="true"] {
+  border-color: #d8b95c;
+  background: #f4e8c8;
+}
+.night .growth-pill {
   background: #2c3a35c0;
   color: #e4cf96;
 }
@@ -2015,13 +2019,6 @@ a.place {
 .growth-task span {
   font-size: 11px;
   color: #b08a2e;
-}
-.growth-task.done {
-  opacity: 0.62;
-}
-.growth-task.done strong::after {
-  content: " ✓";
-  color: #5f8a5f;
 }
 .growth-toast {
   position: fixed;

@@ -354,6 +354,20 @@ export const studyOfferSchema = z
   .strict();
 export type StudyOffer = z.infer<typeof studyOfferSchema>;
 
+/** A task the server found complete, with what it granted. Sent wherever
+ *  the server writes the journal itself — a study answer, a save — so the
+ *  browser can say what was earned without deciding anything. */
+export const grantedTaskSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    stars: z.number().int(),
+    /** The titles of the badges granted. */
+    badges: z.array(z.string().max(40)).max(4),
+  })
+  .strict();
+export type GrantedTask = z.infer<typeof grantedTaskSchema>;
+
 /** What comes back after an answer. */
 export const studyResultSchema = z
   .object({
@@ -363,9 +377,7 @@ export const studyResultSchema = z
     /** A word from the animal, then the right answer: a small praise or a kind correction. */
     remark: z.string().min(1).max(200),
     /** Growth tasks this answer completed; each is already written to the journal. */
-    completed: z
-      .array(z.object({ id: z.string(), title: z.string(), stars: z.number().int() }).strict())
-      .max(4),
+    completed: z.array(grantedTaskSchema).max(4),
     /** Running totals for this account. */
     tally: z
       .object({

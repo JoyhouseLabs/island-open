@@ -1,5 +1,5 @@
 import { SPECIES, speciesProfiles, type Species } from "@island/contracts";
-import { starterTasks, taskProgress } from "@island/world-core";
+import { starterTasks, taskGoalCount, taskProgress } from "@island/world-core";
 import { growth } from "../progress/store";
 import { proximity } from "./proximity";
 
@@ -56,7 +56,7 @@ function nextTaskInfo() {
   const next = starterTasks.find((t) => !growth.state.done[t.id]);
   if (!next) return null;
   const progress = taskProgress(growth.state, next);
-  return `我听说你有一件想做的事：「${next.title}」——${next.story}（现在 ${progress}/${next.goal.count}）。`;
+  return `我听说你有一件想做的事：「${next.title}」——${next.story}（现在 ${progress}/${taskGoalCount(next)}）。`;
 }
 
 const tutorSmallTalk = [
