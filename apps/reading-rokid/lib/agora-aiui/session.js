@@ -93,6 +93,7 @@ export class AgoraVoiceSession extends EventTarget {
   getState() {
     return Object.freeze({
       lifecycle: this._lifecycle,
+      setup: this._setup,
       media: this._media,
       agent: this._agent,
       audio: this._audio?.state ?? 'closed',
@@ -143,6 +144,7 @@ export class AgoraVoiceSession extends EventTarget {
       }
       this._lifecycle = 'starting';
       step = 'AUDIO';
+      this._setup = 'audio';
       this._audio = new AudioContext();
       this._listen(this._audio, 'statechange', () => {
         this._refreshMicrophoneGate();
@@ -154,6 +156,8 @@ export class AgoraVoiceSession extends EventTarget {
       checkSignal(signal);
 
       step = 'BACKEND';
+      this._setup = 'ticket';
+      this._notify();
       let connection;
       if (this._options.backend) {
         const backend = this._options.backend;
@@ -193,6 +197,7 @@ export class AgoraVoiceSession extends EventTarget {
       this._listen(pc, 'connectionstatechange', () => this._refreshTransport());
       this._listen(pc, 'iceconnectionstatechange', () => this._refreshTransport());
       this._listen(pc, 'track', (event) => this._receiveTrack(event));
+      this._setup = 'microphone';
       this._media = 'connecting';
       this._notify();
       checkSignal(signal);
@@ -225,9 +230,28 @@ export class AgoraVoiceSession extends EventTarget {
       pc.addTransceiver(track, { direction: 'sendrecv', streams: [this._stream] });
 
       step = 'MEDIA';
+      this._setup = 'signaling';
+      this._notify();
       await acquire(this._whip.connect({ signal, timeout: this._timeout }), signal);
       checkSignal(signal);
-      await acquire(this._whip.waitForConnection({ signal, timeout: this._timeout }), signal);
+      this._setup = 'transport';
+      this._notify();
+      // Ink can publish a connected state before waitForConnection is listening.
+      // Require a live peer (not just ICE or a successful HTTP response).
+      if (pc.connectionState !== 'connected') {
+        const ready = deferred();
+        const watch = setInterval(() => {
+          if (pc.connectionState === 'connected') ready.resolve();
+        }, 250);
+        try {
+          await acquire(Promise.race([
+            this._whip.waitForConnection({ signal, timeout: this._timeout }),
+            ready.promise,
+          ]), signal);
+        } finally {
+          clearInterval(watch);
+        }
+      }
       checkSignal(signal);
       this._refreshTransport();
       checkSignal(signal);
@@ -250,6 +274,7 @@ export class AgoraVoiceSession extends EventTarget {
           });
         }
         step = 'AGENT';
+        this._setup = 'agent';
         this._agent = 'starting';
         this._notify();
         checkSignal(signal);

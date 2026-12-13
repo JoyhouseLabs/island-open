@@ -10,7 +10,7 @@ const deviceKey = "island-guided-device";
 function readerActions(state) {
   if (!state.paired) return [["switchGuide",state.islandMode ? "回到读书" : "岛上向导"]];
   if (state.islandMode) {
-    if(state.directPhase)return [["conversation","结束通话"],["mapOverview","岛上视野"]];
+    if(state.directPhase)return [["conversation",state.directPhase==="connecting" ? "取消连接" : "结束通话"],["mapOverview","岛上视野"]];
     if(state.recording)return [["finishListening","结束聆听"]];
     const actions=[];
     if(state.glassesEnabled)actions.push(["conversation","开始对话"]);
@@ -21,7 +21,7 @@ function readerActions(state) {
     return actions;
   }
   const screens=[["previousScreen","上一屏"],["nextScreen","下一屏"]];
-  if (state.directPhase) return [...screens,["conversation","结束眼镜通话"]];
+  if (state.directPhase) return [...screens,["conversation",state.directPhase==="connecting" ? "取消连接" : "结束眼镜通话"]];
   if (state.voiceStatus) return [...screens,["androidConversation","结束或取消对话"]];
   if (state.recording) return [...screens,["dictate","结束聆听"]];
   if (state.draft) return state.retryAvailable ? [...screens,["deliverDraft","重试"],["discard","取消口述"]] : screens;
@@ -37,7 +37,7 @@ function readerActions(state) {
   return actions;
 }
 export default {
-  data: { islandMode:false, canAsk:false, mapAnswer:false, mapPages:false, isCard:false, selected:"nextScreen", buttons:[], screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", voiceStatus:"", voiceTransport:"" },
+  data: { islandMode:false, canAsk:false, mapAnswer:false, mapPages:false, isCard:false, selected:"nextScreen", buttons:[], screenText:"", screenLabel:"", more:false, code:"", paired:false, title:"小墨书童", source:"", guide:"", question:"", excerpt:"", draft:"", status:"", recording:false, retryAvailable:false, voiceEnabled:false, glassesEnabled:false, directPhase:"", setupLabel:"", voiceStatus:"", voiceTransport:"" },
   update(patch) {
     if (["islandMode","canAsk","mapAnswer","mapPages","isCard","selected","paired","more","directPhase","voiceStatus","recording","draft","retryAvailable","voiceEnabled","glassesEnabled"].some(key=>key in patch)) {
       const state={...this.data,...patch};
@@ -122,7 +122,7 @@ export default {
     const voice=snapshot.voice;
     const talking=this.direct?.guide && this.data.directPhase==="active";
     if(talking && this.direct.id!==voice?.id && Date.now()>this.direct.started+3000)void this.endDirect();
-    const label=this.data.directPhase==="connecting" ? "连接中" : talking ? (voice?.synced ? "通话中" : "同步中") : "";
+    const label=talking ? (voice?.synced ? "通话中" : "同步中") : "";
     this.update({paired:true,code:"",glassesEnabled:!!s.view && !!voice?.enabled,canAsk:!!s.view && s.canAsk,
       source:(label ? label+" · " : "")+(s.location || "岛上向导")});
     if(!s.view){
@@ -131,7 +131,7 @@ export default {
     }
     if(changed){
       if(!this.direct)speechSynthesis.cancel();
-      this.update({status:this.lastArea && this.lastArea!==s.location ? "已到"+s.location : ""});
+      if(Date.now()>(this.noticeUntil || 0))this.update({status:this.lastArea && this.lastArea!==s.location ? "已到"+s.location : ""});
       this.lastArea=s.location;this.mapOverview();
     }else if(!this.recognition && !this.mapPending && !this.direct && Date.now()>(this.noticeUntil || 0))this.update({status:""});
     if(talking && voice?.synced && voice.caption?.key && voice.caption.key!==this.lastCaption){
@@ -355,10 +355,15 @@ export default {
       screen:{kind:this.screenIndex>=this.questionStart ? "question" : "guide",text:this.data.screenText}};
     const path=guide ? "/island/voice" : "/books/"+state.bookId+"/voice";
     const call={id:null,guide,revision:state.revision,focusRevision:target.focusRevision};
-    const session=createAgoraVoiceSession({timeout:30000,backend:{
+    const stages={audio:"准备音频",ticket:"获取通话凭据",microphone:"打开麦克风",signaling:"联系声网",transport:"接通声音",agent:"邀请小墨"};
+    const failures={audio:"音频未就绪，请重开小墨书童",ticket:"未获得通话凭据，请重试",microphone:"麦克风未就绪，请检查权限或占用",
+      signaling:"声网未响应，请检查网络后重试",transport:"声音未接通，请切换网络或用「问小墨」",agent:"小墨未入会，请重新开始"};
+    const session=createAgoraVoiceSession({timeout:30000,cleanupTimeout:2500,backend:{
       createSession:async()=>{
         // Let an in-flight reservation resolve so SDK cleanup can release its exact id after cancellation.
-        const reservation=await this.call(path+"/glasses","POST",target);
+        let reservation;
+        try{reservation=await this.call(path+"/glasses","POST",target);}
+        catch(e){call.startError=e.message;throw e;}
         call.id=reservation.id;
         return reservation;
       },
@@ -370,37 +375,55 @@ export default {
     }});
     call.session=session;
     this.direct=call;
-    this.update({directPhase:"connecting",selected:"conversation",status:"正在连接眼镜麦克风与小墨…"});
+    this.update({directPhase:"connecting",setupLabel:stages.audio,selected:"conversation",status:""});
+    const stepChanged=()=>{
+      if(this.direct!==call || call.started || call.cancelled)return;
+      const {setup,lifecycle}=session.getState();
+      if(lifecycle==="stopping"){
+        clearTimeout(call.stepTimer);
+        this.update({setupLabel:"正在结束连接"});return;
+      }
+      if(lifecycle!=="starting" || !stages[setup] || call.stage===setup)return;
+      call.stage=setup;
+      this.update({setupLabel:stages[setup]});
+      clearTimeout(call.stepTimer);
+      call.stepTimer=setTimeout(timeout,12000);
+    };
     const release=(force=false)=>{
       if(this.direct!==call)return;
       const {lifecycle,error}=session.getState();
       if(force!==true && lifecycle!=="failed" && lifecycle!=="stopped")return;
       session.removeEventListener("statechange",release);
+      session.removeEventListener("statechange",stepChanged);
+      clearTimeout(call.stepTimer);
       clearTimeout(call.startTimer);
       this.direct=null;
-      this.noticeUntil=Date.now()+4000;
+      this.noticeUntil=Date.now()+10000;
       if(guide && this.active && this.current?.view)this.mapOverview();
       const hints={TIMEOUT:"连接超时，请检查网络后重新开始",UNSUPPORTED:"眼镜运行环境缺少双向语音能力",MICROPHONE:"请检查眼镜麦克风权限",
         MEDIA:"眼镜音频未连通，请核对网络和声网双向 WHIP 开通状态",BACKEND:"眼镜通话未能创建，请稍后再试",AGENT:"小墨未能加入通话"};
-      const reason=call.startError || (error ? (hints[error.code] || "眼镜语音未接通") : "眼镜通话已结束");
-      if(this.active)this.update({directPhase:"",voiceStatus:"",selected:guide ? "conversation" : "nextScreen",
+      const reason=call.cancelled ? (call.started ? "通话已结束" : "已取消连接") :
+        call.startError || (error ? ((!call.started && failures[call.stage]) || hints[error.code] || "眼镜语音未接通") : "眼镜通话已结束");
+      if(this.active)this.update({directPhase:"",setupLabel:"",voiceStatus:"",selected:guide ? "conversation" : "nextScreen",
         ...(guide ? {source:this.current?.location || "岛上向导"} : {}),status:reason});
     };
-    session.addEventListener("statechange",release);
-    // Bound setup only. Never leave the HUD waiting for a missing SDK callback.
-    call.startTimer=setTimeout(()=>{
+    const timeout=()=>{
       if(this.direct!==call || call.started)return;
-      call.startError="连接超时，请检查网络后重新开始";
+      call.startError=failures[call.stage] || "连接超时，请重试";
       release(true);
       void session.stop().catch(()=>{});
-    },35000);
+    };
+    session.addEventListener("statechange",stepChanged);
+    session.addEventListener("statechange",release);
+    call.startTimer=setTimeout(timeout,33000);
     try{
       await session.start();
-      if(this.direct!==call || this.hidden || !this.active)return;
+      if(this.direct!==call || call.cancelled || this.hidden || !this.active)return;
+      clearTimeout(call.stepTimer);
       clearTimeout(call.startTimer);
       call.started=Date.now();
       this.lastCaption="";
-      this.update({directPhase:"active",...(guide ? {source:"通话中 · "+(this.current.location || "岛上向导")} : {}),
+      this.update({directPhase:"active",setupLabel:"",...(guide ? {source:"通话中 · "+(this.current.location || "岛上向导")} : {}),
         status:guide ? "通话中 · 可直接说话" : "眼镜已接入本页伴读，可以说话"});
     }catch{
       if(this.direct===call){
@@ -411,7 +434,12 @@ export default {
     }
   },
   endDirect(){
-    return this.direct?.session.stop();
+    const call=this.direct;
+    if(!call)return;
+    call.cancelled=true;
+    clearTimeout(call.stepTimer);
+    if(!call.started && this.active)this.update({setupLabel:"正在取消"});
+    return call.session.stop();
   },
   androidConversation(){
     if(this.direct || !this.current || this.data.draft || this.recognition || !this.data.voiceEnabled)return;
@@ -529,9 +557,10 @@ export default {
       <view class="controls">
         <button ink:for="{{buttons}}" ink:key="id" class="action {{item.chosen ? 'chosen' : ''}}" data-action="{{item.id}}" bindtap="tapAction">{{item.chosen ? '› ' : ''}}{{item.label}}</button>
       </view>
+      <text ink:if="{{setupLabel}}" class="body">{{setupLabel}}…</text>
+      <text ink:if="{{!setupLabel && status && status !== '眼镜已连接'}}" class="notice">{{status}}</text>
       <text class="location">{{source}} · {{screenLabel}}</text>
       <text class="body">{{screenText}}</text>
-      <text ink:if="{{status && status !== '眼镜已连接'}}" class="notice">{{status}}</text>
       <text ink:if="{{voiceStatus && !directPhase}}" class="notice">{{voiceStatus === "requested" ? (voiceTransport === "glasses" ? "等待眼镜连接" : "等待手机确认") : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>
     </view>
   </view>

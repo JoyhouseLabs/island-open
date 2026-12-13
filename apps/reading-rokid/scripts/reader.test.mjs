@@ -10,7 +10,7 @@ function screen(createAgoraVoiceSession, runtime = {}) {
   const calls = [];
   let recognizer;
   const api = vm.runInNewContext(script.replace(/^import .*;$/m, "").replace("export default", "globalThis.page ="), {
-    AbortController, ...runtime, createAgoraVoiceSession, clearTimeout, setTimeout, crypto: { randomUUID }, speechSynthesis: { cancel() {} },
+    AbortController, createAgoraVoiceSession, clearTimeout, setTimeout, ...runtime, crypto: { randomUUID }, speechSynthesis: { cancel() {} },
     SpeechRecognition: class {
       constructor() { recognizer = this; }
       start() {}
@@ -330,7 +330,7 @@ test("guide start rejection clears connecting without a later poll or SDK notifi
   api.call=async path=>{
     if(path.endsWith("glasses-start")){
       api.showMap(view);
-      assert.match(api.data.source,/连接中/);
+      assert.equal(api.data.buttons[0].label,"取消连接");
       throw Error("请回到当前窗口再试");
     }
     return {id:"retry"};
@@ -341,4 +341,76 @@ test("guide start rejection clears connecting without a later poll or SDK notifi
   assert.equal(api.data.source,"书屋");
   assert.match(api.data.status,/当前窗口/);
   assert.equal(api.data.buttons[0].label,"开始对话");
+});
+
+test("stuck audio setup reports the exact stage, cancels once and ignores late completion",async()=>{
+  const timers=new Map(), listeners=new Set();
+  let finish,stops=0,setup="microphone";
+  const session={
+    getState:()=>({lifecycle:"starting",setup}),
+    addEventListener:(_,fn)=>listeners.add(fn),
+    removeEventListener:(_,fn)=>listeners.delete(fn),
+    start(){for(const fn of listeners)fn();return new Promise(resolve=>{finish=resolve;});},
+    async stop(){stops++;}
+  };
+  const {api:clocked}=screen(()=>session,{
+    setTimeout(fn,delay){timers.set(fn,delay);return fn;},clearTimeout(fn){timers.delete(fn);}
+  });
+  clocked.update({islandMode:true});
+  const snapshot={world:"home",revision:1,voice:{enabled:true},observation:{title:"主岛",view:{area:"garden"}}};
+  clocked.showMap(snapshot);
+  const pending=clocked.conversation();
+  assert.equal(clocked.data.setupLabel,"打开麦克风");
+  setup="transport";for(const fn of listeners)fn();
+  clocked.showMap(snapshot);
+  assert.equal(clocked.data.setupLabel,"接通声音");
+  const timeout=[...timers].find(([,ms])=>ms===12000)[0];
+  timeout();
+  assert.equal(stops,1);
+  assert.equal(timers.size,0);
+  assert.equal(clocked.data.buttons[0].label,"开始对话");
+  assert.match(clocked.data.status,/声音未接通/);
+  finish();await pending;
+  assert.equal(clocked.data.directPhase,"");
+  assert.equal(clocked.data.setupLabel,"");
+});
+
+test("real voice state machine handles a connected peer when the WHIP notification is missed",async t=>{
+  const {createAgoraVoiceSession}=await import("../lib/agora-aiui/session.js");
+  const track={readyState:"live",stop(){this.readyState="ended";}};
+  const node=()=>({connect(){},disconnect(){},gain:{}});
+  class Audio extends EventTarget{
+    createAnalyser=node;createMediaStreamSource=node;createGain=node;
+    async resume(){} async close(){}
+  }
+  class Whip{
+    peerConnection=Object.assign(new EventTarget(),{addTransceiver(){},connectionState:"connecting"});
+    async connect(){}
+    waitForConnection(){
+      setTimeout(()=>{this.peerConnection.connectionState="connected";},5);
+      return new Promise(()=>{});
+    }
+    async close(){}
+  }
+  for(const [key,value] of Object.entries({AudioContext:Audio,WHIPSession:Whip,navigator:{mediaDevices:{
+    async getUserMedia(){return {getAudioTracks:()=>[track],getTracks:()=>[track]};}
+  }}})){
+    const descriptor=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>{if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];});
+  }
+  const stages=new Set();
+  let starts=0;
+  const session=createAgoraVoiceSession({timeout:2000,backend:{
+    async createSession(){return {id:"test",whip:{channel:"test",uid:"reader",token:"fixture",baseURL:"https://example.test"}};},
+    async startAgent(){starts++;},
+    async stopSession(){}
+  }});
+  session.addEventListener("statechange",()=>stages.add(session.getState().setup));
+  try{
+    assert.equal((await session.start()).media,"connected");
+    assert.equal(starts,1);
+    assert.deepEqual([...stages],["audio","ticket","microphone","signaling","transport","agent"]);
+  }finally{await session.stop();}
+  assert.equal(track.readyState,"ended");
 });
