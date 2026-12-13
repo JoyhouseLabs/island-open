@@ -158,7 +158,7 @@ test("an HTML network reply preserves the pairing and the next JSON poll clears 
     assert.equal(api.token,"existing-token");
     assert.equal(api.data.code,"12345678");
     await api.tick();
-    assert.equal(api.data.status,"请在手机输入配对码。");
+    assert.equal(api.data.status,"请在主岛输入配对码。");
   }
 });
 test("invalid successful pairing responses cannot be saved and a new code can be obtained on retry",async()=>{
@@ -230,26 +230,72 @@ test("map entry notification appears once; a delayed answer cannot replace a new
   assert.equal(api.data.screenLabel,"等待视野");
 });
 
-test("only pending codes return after startup, and book and guide codes stay separate",async()=>{
-  const key="island-guided-device";
-  const saved=new Map([[key,"book"],[key+"-code","11111111"],[key+"-map","guide"],[key+"-map-code","22222222"]]);
+function islandDevice(entries, fetch) {
+  const saved=new Map(Object.entries(entries));
   const localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
-  const {api,refreshState}=screen(undefined,{localStorage});
+  const {api,callServer,refreshState}=screen(undefined,{localStorage,fetch,setInterval(){}});
   api.refresh=refreshState;
-  api.call=async path=>path==="/device" ? {paired:true,bookId:"naval",passage:{page:104,guide:"阅读"}} : {paired:false};
-  api.loadMode(false);
+  api.call=callServer;
+  api.onLoad();
+  return {api,saved};
+}
+const deviceKey="island-guided-device";
+const mapKey=deviceKey+"-map";
+test("a pending island code is stable and Enter cannot switch to book pairing",async()=>{
+  const {api,saved}=islandDevice({[mapKey]:"pending",[mapKey+"-code"]:"22222222",[deviceKey+"-mode"]:"book"},
+    async url=>{assert.ok(url.endsWith("/island/device"));return Response.json({paired:false});});
   assert.equal(api.data.code,"");
-  await api.tick();
-  assert.equal(saved.has(key+"-code"),false);
-  api.tools();
-  assert.ok(api.data.buttons.some(b=>b.label==="岛上向导"));
-  await api.switchGuide();
+  await api.polling;
   assert.equal(api.data.code,"22222222");
-  await api.tick();
-  assert.equal(api.data.code,"22222222");
+  assert.equal(api.data.buttons.length,0);
   await api.onKeyUp({code:"Enter",preventDefault(){}});
-  assert.equal(api.current.bookId,"naval");
+  await api.tick();
+  assert.equal(api.data.islandMode,true);
+  assert.equal(api.data.code,"22222222");
+  assert.equal(saved.get(mapKey),"pending");
+});
+test("an island code used from the old book slot recovers without a new code, even after a network error",async()=>{
+  const requests=[];
+  const {api,saved}=islandDevice({[deviceKey]:"recovered",[mapKey]:"pending",[mapKey+"-code"]:"22222222"},async(url,init)=>{
+    assert.ok(url.endsWith("/island/device"));
+    requests.push(init.headers.Authorization);
+    if(requests.length===2)throw Error("offline");
+    if(init.headers.Authorization==="Bearer pending")return Response.json({paired:false});
+    return Response.json({paired:true,world:"home",revision:1,observation:null});
+  });
+  await api.polling.catch(()=>{});
   assert.equal(api.data.code,"");
+  await api.tick();
+  assert.equal(api.data.paired,true);
+  assert.equal(api.data.screenLabel,"等待视野");
+  assert.equal(saved.get(mapKey),"recovered");
+  assert.equal(saved.has(mapKey+"-code"),false);
+  assert.equal(saved.has(deviceKey),false);
+  assert.ok(!api.data.buttons.some(b=>b.id==="switchGuide"));
+  await api.tick();
+  assert.deepEqual(requests,["Bearer pending","Bearer recovered","Bearer pending","Bearer recovered","Bearer recovered"]);
+});
+test("a rejected book token cannot revoke a pending main-island code",async()=>{
+  const {api,saved}=islandDevice({[deviceKey]:"book",[mapKey]:"pending",[mapKey+"-code"]:"12345678"},async(url,init)=>
+    init.headers.Authorization==="Bearer book" ? Response.json({error:{code:"DEVICE_EXPIRED"}},{status:401}) : Response.json({paired:false}));
+  await api.polling;
+  assert.equal(saved.get(mapKey),"pending");
+  assert.equal(api.data.code,"12345678");
+  assert.equal(api.data.paired,false);
+});
+test("a valid island binding takes precedence over an older book and ignores malformed polls",async()=>{
+  let count=0;
+  const {api,saved}=islandDevice({[deviceKey]:"book",[mapKey]:"linked",[mapKey+"-code"]:"11111111"},async(url,init)=>{
+    assert.equal(init.headers.Authorization,"Bearer linked");
+    return Response.json(++count===2?{}:{paired:true,world:"home",revision:count,observation:{title:"书屋",view:{hint:"第"+count+"页"}}});
+  });
+  await api.polling;
+  await api.tick();
+  assert.equal(api.data.screenLabel,"重连中");
+  assert.equal(api.data.code,"");
+  assert.equal(saved.get(mapKey),"linked");
+  await api.tick();
+  assert.equal(api.data.screenText,"第3页");
 });
 
 test("guide follows rooms every second, hides stale data, and recovers to the latest page",async()=>{

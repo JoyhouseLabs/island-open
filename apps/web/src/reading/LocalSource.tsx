@@ -1,19 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReadingPassage } from "@island/contracts";
-import PdfExcerpt from "./PdfExcerpt";
 import { loadPdf, PdfPage } from "./PdfPages";
 
-export default function LocalSource({
-  passage,
-  busy,
-  share,
-  paired,
-}: {
-  passage: ReadingPassage;
-  busy: boolean;
-  share: (s: string) => Promise<boolean>;
-  paired: boolean;
-}) {
+export default function LocalSource({ passage }: { passage: ReadingPassage }) {
   const [book, setBook] = useState<Awaited<ReturnType<typeof loadPdf>>>();
   const [page, turn] = useState(passage.page);
   const [error, fail] = useState("");
@@ -126,8 +115,6 @@ export default function LocalSource({
               <p>此文件没有导读对应的页码，请核对版本或手动选页。</p>
             )}
           </div>
-          <PdfExcerpt key={passage.id + "/" + page} book={book} page={page} paired={paired} busy={busy} share={share} />
-          <small>PDF 留在本机。仅将确认的摘选发给本次登录配对的眼镜。</small>
         </>
       )}
       {error && <p role="alert">{error}</p>}

@@ -1,14 +1,13 @@
 <script def>
-{"target":"_blank","navigationBarTitleText":"小墨书童","description":"打开已配对的书，逐段阅读并记录私人感想"}
+{"target":"_blank","navigationBarTitleText":"小墨书童","description":"在主岛配对一次，跟随游戏、学习和阅读"}
 </script>
 <script setup>
 import { createAgoraVoiceSession } from "../../lib/agora-aiui/session.js";
 const base = "https://island.joyhouse.chat/api/guided";
-const initialMode = "book";
 const deviceKey = "island-guided-device";
 // Keep touch, temple navigation, and the displayed actions in the same order.
 function readerActions(state) {
-  if (!state.paired) return [["switchGuide",state.islandMode ? "回到读书" : "岛上向导"]];
+  if (!state.paired) return [];
   if (state.islandMode) {
     if(state.directPhase)return [["endDirect",state.directPhase==="connecting" ? "取消连接" : "结束通话"],["mapOverview","岛上视野"]];
     if(state.recording)return [["finishListening","结束聆听"]];
@@ -17,7 +16,6 @@ function readerActions(state) {
     if (state.canAsk && !state.recording) actions.push(["mapAsk","问小墨"]);
     actions.push(["mapOverview","岛上视野"]);
     if (state.mapAnswer || state.mapPages) actions.push(["nextScreen","下一屏"],["previousScreen","上一屏"]);
-    actions.push(["switchGuide","回到读书"]);
     return actions;
   }
   const screens=[["previousScreen","上一屏"],["nextScreen","下一屏"]];
@@ -26,7 +24,7 @@ function readerActions(state) {
   if (state.recording) return [...screens,["dictate","结束聆听"]];
   if (state.draft) return state.retryAvailable ? [...screens,["deliverDraft","重试"],["discard","取消口述"]] : screens;
   if (state.more) {
-    const tools=[["tools","返回"],["switchGuide","岛上向导"],["speak","朗读本屏"]];
+    const tools=[["tools","返回"],["speak","朗读本屏"]];
     if (!state.isCard) tools.push(["dictate","口述感想"]);
     if (state.voiceEnabled && !state.isCard) tools.push(["androidConversation","用安卓通话"]);
     return tools;
@@ -79,7 +77,9 @@ export default {
   },
   onLoad() {
     this.active = true;
-    this.loadMode((localStorage.getItem(deviceKey+"-mode") || initialMode)==="island");
+    // The main island owns every scene, including the reader.
+    this.loadMode(true);
+    this.legacyToken=localStorage.getItem(deviceKey) || "";
     this.tick();
     let seconds=0;
     this.timer=setInterval(()=>{
@@ -94,18 +94,7 @@ export default {
     this.current=null;this.cardKey="";this.screens=[];this.lastArea=null;this.retryAt=0;this.failures=0;
     this.token=localStorage.getItem(key) || "";
     this.lastCaption="";this.update({islandMode,glassesEnabled:false,paired:false,more:false,isCard:false,mapAnswer:false,mapPages:false,canAsk:false,
-      status:this.token ? "正在检查配对…" : "正在获取配对码…",source:"",screenText:"",screenLabel:"",code:""});
-  },
-  async switchGuide(){
-    if(this.mapPending || this.running || this.switching || this.direct || this.data.voiceStatus || this.recognition || this.data.draft)return;
-    this.switching=true;
-    try {
-      if(this.polling)await this.polling.catch(()=>{});
-      if(!this.active || this.direct || this.data.voiceStatus)return;
-      this.loadMode(!this.data.islandMode);
-      localStorage.setItem(deviceKey+"-mode",this.data.islandMode ? "island" : "book");
-    } finally {this.switching=false;}
-    await this.tick();
+      status:this.token ? "正在恢复主岛连接…" : "正在获取配对码…",source:"",screenText:"",screenLabel:"",code:""});
   },
   mapOverview(){
     const s=this.current;
@@ -193,9 +182,9 @@ export default {
     this.recognition?.abort();
     speechSynthesis.cancel();
   },
-  async call(path, method="GET", body, signal) {
+  async call(path, method="GET", body, signal, token=this.token) {
     const response = await fetch(base+path, {
-      method, signal, cache:"no-store", headers:{ Accept:"application/json", ...(path==="/device" && this.direct?.id && this.data.directPhase==="active" ? {"X-Island-Voice":this.direct.id} : {}), ...(body ? {"Content-Type":"application/json"} : {}), ...(this.token ? {Authorization:"Bearer "+this.token} : {}) },
+      method, signal, cache:"no-store", headers:{ Accept:"application/json", ...(path==="/device" && this.direct?.id && this.data.directPhase==="active" ? {"X-Island-Voice":this.direct.id} : {}), ...(body ? {"Content-Type":"application/json"} : {}), ...(token ? {Authorization:"Bearer "+token} : {}) },
       ...(body ? {body:JSON.stringify(body)} : {})
     });
     const step=path==="/devices" ? "获取配对码" : path==="/device" ? "同步书页" : "连接伴读服务";
@@ -206,10 +195,14 @@ export default {
     try{result=await response.json();}catch{throw invalidReply();}
     if(!result || typeof result!=="object" || Array.isArray(result))throw invalidReply();
     if(!response.ok) {
-      if(result.error?.code==="DEVICE_EXPIRED") this.resetDevice();
+      if(response.status===401 && result.error?.code==="DEVICE_EXPIRED"){
+        if(token!==this.token)return null;
+        this.resetDevice();
+      }
       throw new Error(result.error?.message || "连接失败，请重试");
     }
     if(path==="/devices" && (typeof result.token!=="string" || !result.token || !/^\d{8}$/.test(result.code)))throw invalidReply();
+    if(path==="/island/device" && (typeof result.paired!=="boolean" || (result.paired && !result.world)))throw invalidReply();
     if(path==="/device" && (typeof result.paired!=="boolean" || (result.paired && !result.passage)))throw invalidReply();
     return result;
   },
@@ -236,27 +229,47 @@ export default {
     if(!this.data.code){
       const code=localStorage.getItem(key);
       if(!code){this.resetDevice();return false;}
-      this.update({code,status:"请在五分钟内配对，过期会自动换码。"});
+      this.update({code,status:"五分钟内有效，配对后自动跟随。"});
     }
     return false;
   },
+  async islandSnapshot(token){
+    const abort=new AbortController();
+    const timer=setTimeout(()=>abort.abort(),4000);
+    try{return await this.call("/island/device","GET",undefined,abort.signal,token);}
+    finally{clearTimeout(timer);}
+  },
   async refresh() {
+    if(this.data.islandMode){
+      let state=this.token ? await this.islandSnapshot(this.token) : null;
+      if(!this.active || this.hidden)return;
+      // 1.0.18 could store a valid island binding in its book slot.
+      // Only migrate a confirmed binding, never a book permission or unused code.
+      if(!state?.paired && this.legacyToken && this.legacyToken!==this.token){
+        const saved=await this.islandSnapshot(this.legacyToken);
+        if(!this.active || this.hidden)return;
+        if(saved?.paired){
+          localStorage.setItem(this.storageKey(),this.legacyToken);
+          this.token=this.legacyToken;
+          localStorage.removeItem(deviceKey);
+          localStorage.removeItem(deviceKey+"-code");
+          state=saved;
+        }
+      }
+      this.legacyToken="";
+      if(state){
+        if(this.checkPairing(state))this.showMap(state);
+        else if(this.data.code && this.failures)this.update({status:"五分钟内有效，配对后自动跟随。"});
+        return;
+      }
+    }
     if (!this.token) {
       const pair = await this.call("/devices","POST",{});
       if(!this.active)return;
       this.token=pair.token;
       localStorage.setItem(this.storageKey(),pair.token);
       localStorage.setItem(this.storageKey()+"-code",pair.code);
-      this.update({code:pair.code,status:"请在五分钟内配对，过期会自动换码。"});
-      return;
-    }
-    if(this.data.islandMode){
-      const abort=new AbortController();
-      const timer=setTimeout(()=>abort.abort(),4000);
-      try{
-        const s=await this.call("/island/device","GET",undefined,abort.signal);
-        if(this.active && !this.hidden && this.checkPairing(s))this.showMap(s);
-      }finally{clearTimeout(timer);}
+      this.update({code:pair.code,status:"五分钟内有效，配对后自动跟随。"});
       return;
     }
     const checkedId=this.direct?.id;
@@ -322,7 +335,7 @@ export default {
       await this.polling;
       this.failures=0;this.retryAt=0;
       if(this.active && this.pollError && this.data.status===this.pollError)
-        this.update({status:this.data.paired ? "眼镜已连接" : "请在手机输入配对码。"});
+        this.update({status:this.data.paired ? "眼镜已连接" : "请在主岛输入配对码。"});
       this.pollError="";
     }catch(e){
       await this.endDirect();
@@ -331,7 +344,8 @@ export default {
         this.retryAt=Date.now()+1000*Math.pow(2,Math.min(this.failures || 0,3));
         this.failures=(this.failures || 0)+1;
         this.current=null;this.screens=[];this.lastArea=null;
-        if(this.active)this.update({source:"岛上向导",screenLabel:"重连中",screenText:"连接中断，正在重新获取当前位置。",canAsk:false,mapAnswer:false,mapPages:false,status:""});
+        if(this.active && !this.data.paired)this.update({status:"正在重新连接主岛…"});
+        if(this.active && this.data.paired)this.update({source:"岛上向导",screenLabel:"重连中",screenText:"连接中断，正在重新获取当前位置。",canAsk:false,mapAnswer:false,mapPages:false,status:""});
         return;
       }
       this.pollError=(e.message || "连接暂时中断")+" 正在重试。";
@@ -527,12 +541,10 @@ export default {
             }
             if(command==="问小墨")return this.mapAsk();
             if(command.startsWith("问小墨") && this.data.canAsk)return this.answerMap(state,text.replace(/^\s*问小墨[\s，。！？、,.!?]*/,""));
-            if(command==="回到读书")return this.switchGuide();
             if(command==="下一屏")return this.nextScreen();
             if(command==="上一屏")return this.previousScreen();
             this.mapOverview();return;
           }
-          if(command==="岛上向导" && !this.data.draft)return this.switchGuide();
           if(this.data.draft){
             if(command==="重试")return this.deliverDraft();
             if(command==="取消口述")return this.discard();
@@ -579,12 +591,11 @@ export default {
 <page>
   <view class="reader {{paired ? 'reading' : ''}}">
     <view ink:if="{{!paired}}">
-      <view class="controls">
-        <text class="pair-title">{{islandMode ? "向导配对码" : "读书配对码"}}</text>
-        <button class="action chosen" bindtap="switchGuide">{{islandMode ? "› 回到读书" : "› 岛上向导"}}</button>
+      <view ink:if="{{code}}">
+        <text class="pair-title">主岛配对码</text>
+        <text class="code">{{code}}</text>
+        <text class="pair-hint">在主岛打开「岛上向导」，输入此码。</text>
       </view>
-      <text class="code">{{code}}</text>
-      <text class="pair-hint">{{islandMode ? "在游戏窗口的「岛上向导」输入此码。" : "在手机阅读页的眼镜设置中输入此码。"}}</text>
       <text class="notice">{{status}}</text>
     </view>
     <view ink:if="{{paired}}">

@@ -43,7 +43,6 @@ type Reading = {
     text: string;
   }[];
   focus?: CompanionFocus;
-  pairedDevices?: number;
   voice?: ReadingVoice;
 };
 const message = (e: unknown) =>
@@ -382,11 +381,11 @@ function Reader({
   }, [state?.title]);
   const active = state?.passages.find(p=>p.id===state.passageId);
   useGuideReading(
-    !state?.readerPdf && !state?.focus?.card ? state?.title : undefined,
-    active?.page,
+    state?.focus?.card?.title ?? (!state?.readerPdf ? state?.title : undefined),
+    state?.focus?.card ? undefined : active?.page,
     undefined,
-    active?.question,
-    bookId,
+    state?.focus?.card?.question ?? active?.question,
+    state?.focus?.card ? undefined : bookId,
   );
   if (!state)
     return (
@@ -426,15 +425,10 @@ function Reader({
       top.current?.scrollIntoView({ block: "start" });
     }
   };
-  const shareExcerpt = (text: string) => perform(
-    () => api(path + "/excerpt", send("PUT", { ...target, text })),
-    "摘选已发送，已配对的眼镜可在十分钟内读取。",
-  );
   const card = state.focus?.card;
   const chooseCard = (code: string | null) => perform(() => api(path + "/focus", send("PUT", {
     card: code, revision: state.focus?.revision ?? 0,
   })));
-  const count = state.pairedDevices ?? 0;
   const incoming = state.dictations?.find(item => item.version === state.version && item.passageId === passage.id);
   const alreadyImported = !!incoming && draft?.received?.includes(incoming.id);
   const combined = incoming && !alreadyImported
@@ -512,25 +506,12 @@ function Reader({
             <a href="/cards/XM-001.html" download="XM-001.html">下载可打印示例卡</a>
           </form>}
           feedback={noticeArea}
-          paired={count}
           title={card?.title || passage.title}
           voice={!card && state.unguided ? { enabled: false } : state.voice}
           busy={busy}
           book={bookId}
           passage={passage.id}
           version={state.version}
-          pair={(code) =>
-            perform(
-              () => api(path + "/pair", send("POST", { code })),
-              "配对成功，可以从眼镜翻段。",
-            )
-          }
-          disconnect={() =>
-            perform(
-              () => api(path + "/devices", send("DELETE", {})),
-              "已断开本次登录配对的眼镜。",
-            )
-          }
           stop={(id) =>
             perform(
               () =>
@@ -560,7 +541,7 @@ function Reader({
         url={"/api" + path + "/pdf"} bookmark={draftStore + ":page:" + state.readerPdf}
         sharedPage={state.pdfPage ?? null} startPage={passage.page}
         syncPage={page => perform(() => api(path + "/position", send("PUT", { page, version: state.version, revision: state.revision })))}
-        showGuide={showGuide} activePassage={passage.id} paired={count > 0} share={shareExcerpt}
+        showGuide={showGuide}
         passages={state.passages} jump={jump} busy={busy} study={id => void move(id, true)} />}
       <div className="reading-progress">
         <span>
@@ -616,7 +597,7 @@ function Reader({
         </div>
       </section>}
       {!showGuide && !state.readerPdf && passage.text && <section aria-label="本段原文"><p>{passage.text}</p></section>}
-      {!state.readerPdf && <LocalSource passage={passage} busy={busy} paired={count > 0} share={shareExcerpt} />}
+      {!state.readerPdf && <LocalSource passage={passage} />}
       {(!state.unguided || showGuide) && <section>
         <h2>私人笔记</h2>
         {incoming && <div className="reading-note" aria-live="polite">

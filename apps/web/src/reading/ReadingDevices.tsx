@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Glasses, Mic, X } from "lucide-react";
-import { pairingCode } from "./readingDrafts";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { ScanLine, Mic, X } from "lucide-react";
+import { IslandGuideContext } from "../companion/IslandGuide";
 export type ReadingVoice = {
   enabled: boolean;
   id?: string;
@@ -14,15 +14,12 @@ type Props = {
   focusRevision?: number;
   androidVersion: number;
   feedback: ReactNode;
-  paired: number;
   voice?: ReadingVoice;
   busy: boolean;
   book: string;
   passage: string;
   version: number;
   title: string;
-  pair: (code: string) => Promise<boolean>;
-  disconnect: () => Promise<boolean>;
   stop: (id: string) => Promise<boolean>;
 };
 export function ReadingDevices({
@@ -30,19 +27,15 @@ export function ReadingDevices({
   focusRevision,
   androidVersion,
   feedback,
-  paired,
   voice,
   busy,
   book,
   passage,
   version,
   title,
-  pair,
-  disconnect,
   stop,
 }: Props) {
-  const [code, setCode] = useState("");
-  const [confirming, confirm] = useState(false);
+  const guide = useContext(IslandGuideContext);
   const canStart = androidVersion >= 2;
   const differentPassage =
     !!voice?.status &&
@@ -92,15 +85,15 @@ export function ReadingDevices({
   };
   return (
     <>
-      {androidVersion !== 4 && (
+      {androidVersion !== 4 && (focusTools || nativeSettings) && (
         <button
           className="reader-device-trigger"
           onClick={() => setPanel("devices")}
-          aria-label="眼镜与连接设置"
-          title="眼镜与连接设置"
+          aria-label="卡片与阅读工具"
+          title="卡片与阅读工具"
           aria-haspopup="dialog"
         >
-          <Glasses size={19} aria-hidden="true" />
+          <ScanLine size={19} aria-hidden="true" />
         </button>
       )}
       <div className="reader-mic">
@@ -128,7 +121,6 @@ export function ReadingDevices({
           aria-labelledby="reader-tools-title"
           onClose={() => {
             setPanel(null);
-            confirm(false);
           }}
           onClick={(e) => {
             if (e.target === e.currentTarget) dialog.current?.close();
@@ -137,7 +129,7 @@ export function ReadingDevices({
           <div className="reader-tools-body">
             <div className="reader-tools-heading">
               <h2 id="reader-tools-title">
-                {panel === "devices" ? "连接设置" : "和小墨聊本段"}
+                {panel === "devices" ? "阅读工具" : "和小墨聊本段"}
               </h2>
               <button aria-label="关闭" onClick={() => dialog.current?.close()}>
                 <X size={20} aria-hidden="true" />
@@ -146,55 +138,6 @@ export function ReadingDevices({
             {panel === "devices" ? (
               <>
                 {focusTools}
-                <div className="reader-pair-state">
-                  <Glasses size={20} aria-hidden="true" />
-                  Rokid 眼镜
-                  <span>{paired ? `已配对 ${paired} 台` : "未配对"}</span>
-                </div>
-                <p>
-                  打开眼镜里的「小墨书童」，把八位码填到这里。配对码五分钟有效。手机也可以独立阅读。
-                </p>
-                <form
-                  className="pair-form"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (code.length === 8 && !busy && (await pair(code)))
-                      setCode("");
-                  }}
-                >
-                  <label>
-                    配对码
-                    <input
-                      inputMode="numeric"
-                      autoComplete="off"
-                      placeholder="0000 0000"
-                      value={code}
-                      onChange={(e) => setCode(pairingCode(e.target.value))}
-                    />
-                  </label>
-                  <button disabled={busy || code.length !== 8}>确认配对</button>
-                </form>
-                {paired > 0 &&
-                  (confirming ? (
-                    <div>
-                      <p>
-                        断开本次登录为这本书配对的所有眼镜，同时结束相关语音会话？
-                      </p>
-                      <button
-                        disabled={busy}
-                        onClick={async () => {
-                          if (await disconnect()) confirm(false);
-                        }}
-                      >
-                        确认断开
-                      </button>
-                      <button onClick={() => confirm(false)}>保留连接</button>
-                    </div>
-                  ) : (
-                    <button disabled={busy} onClick={() => confirm(true)}>
-                      断开此书的眼镜
-                    </button>
-                  ))}
                 {nativeSettings && (
                   <a
                     className="reader-server-settings"
@@ -207,7 +150,11 @@ export function ReadingDevices({
             ) : (
               <>
                 <p>
-                  {!voice?.enabled
+                  {!canStart && !voice?.status
+                    ? guide?.active
+                      ? "对眼镜说「乐奇」，再说「开始对话」。小墨会跟随当前书页。"
+                      : "请先在主岛开启「岛上向导」，再用眼镜和小墨聊这页。"
+                    : !voice?.enabled
                     ? "实时语音暂未开放。你可以先回答小墨的问题，保存私人笔记。"
                     : differentPassage
                       ? "还有另一段的对话请求或会话。回到那一段继续，或在这里取消后重新开始。"
@@ -215,7 +162,7 @@ export function ReadingDevices({
                         ? voiceText[voice.status] || "正在更新会话状态。"
                         : canStart
                           ? "可以用眼镜或手机交谈。下一步会请你确认麦克风和播放设备。"
-                          : "请在 Island 安卓应用打开本书，即可选择眼镜或手机通话。"}
+                          : "请在眼镜上开始对话。"}
                 </p>
                 {startUrl && (
                   <a className="guided-cta" href={startUrl}>

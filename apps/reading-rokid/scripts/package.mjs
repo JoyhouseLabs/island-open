@@ -16,13 +16,8 @@ try {
   for (const file of ["app.js","app.json","AGENTS.md","pages","lib",".aix",".aixignore"])
     await cp(join(app,file),join(temp,file),{recursive:true});
   const page=join(temp,"pages/reader/index.ink");
-  let source=await readFile(page,"utf8");
-  // For guide pairing sessions, open the guide on first launch. Saved choices take precedence.
-  if (process.argv[4] === "--guide") {
-    const marker = 'const initialMode = "book";';
-    if (!source.includes(marker)) throw Error("Missing initial mode declaration");
-    source = source.replace(marker, 'const initialMode = "island";');
-  }
+  const source=await readFile(page,"utf8");
+  // Older release scripts pass --guide. All builds now start on the main island.
   await writeFile(page,source.replace('"https://island.joyhouse.chat/api/guided"',JSON.stringify(origin.origin+"/api/guided")));
   await mkdir(dirname(output),{recursive:true});
   const cli=process.env.AIX_CLI || "aix";

@@ -9,6 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { Link } from "react-router";
+import { pairingCode } from "../reading/readingDrafts";
 import { Radio } from "lucide-react";
 import { IslandGuideStream } from "./guide-events";
 import { animalDetails } from "../animals/detailsStore";
@@ -125,7 +127,9 @@ export function useIslandGuide(
     return pause;
   }, [owner, world, attach, pause]);
 
+  const onMainIsland = path === "/island" || path === "/island/";
   async function follow(code?: string) {
+    if (code !== undefined && !onMainIsland) return;
     if (!owner || !world || busy) return;
     const ticket = ++generation.current;
     setBusy(true);
@@ -234,6 +238,7 @@ export function useIslandGuide(
   }, [active, release]);
   return {
     available: !!owner && !!world,
+    onMainIsland,
     active,
     busy,
     notice,
@@ -280,37 +285,44 @@ export function IslandGuideControls() {
       </button>
       <dialog
         ref={dialog}
+        onClose={() => setCode("")}
         className="island-guide-dialog"
         aria-label="岛上向导"
       >
         <h2>岛上向导</h2>
         {guide.active ? (
           <>
-            {!guide.notice && <p>眼镜正在跟随这个游戏窗口。</p>}
+            {!guide.notice && <p>此窗口已开启跟随，进入书屋和其他场景无需再配对。</p>}
             <button onClick={guide.stop}>停止跟随</button>
           </>
         ) : (
           <>
-            <p>在眼镜的小墨书童里打开「岛上向导」，输入向导配对码。</p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void guide.follow(code);
-              }}
-            >
-              <label>
-                向导配对码{" "}
-                <input
-                  inputMode="numeric"
-                  pattern="[0-9]{8}"
-                  maxLength={8}
-                  required
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                />
-              </label>
-              <button disabled={guide.busy}>配对并跟随</button>
-            </form>
+            {guide.onMainIsland ? (
+              <>
+                <p>打开眼镜里的「小墨书童」，输入主岛配对码。配对一次，读书和探索自动跟随。</p>
+                <form onSubmit={event => {
+                  event.preventDefault();
+                  if (code.length === 8 && !guide.busy) {
+                    void guide.follow(code);
+                    setCode("");
+                  }
+                }}>
+                  <label>
+                    主岛配对码{" "}
+                    <input
+                      value={code}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="0000 0000"
+                      onChange={event => setCode(pairingCode(event.target.value))}
+                    />
+                  </label>
+                  <button disabled={guide.busy || code.length !== 8}>配对并跟随</button>
+                </form>
+              </>
+            ) : (
+              <p>首次使用请<Link to="/island">回主岛配对</Link>，之后进入这里会自动跟随。</p>
+            )}
             <button disabled={guide.busy} onClick={() => void guide.follow()}>
               已配对，跟随此窗口
             </button>
