@@ -317,3 +317,28 @@ test("a one-shot spoken question reads its answer aloud without opening a contin
   assert.equal(api.data.screenText,"你在实验室。");
   assert.deepEqual(spoken,["你在实验室。"]);
 });
+
+test("guide start rejection clears connecting without a later poll or SDK notification",async()=>{
+  let backend;
+  const session={addEventListener(){},removeEventListener(){},getState:()=>({lifecycle:"stopping"}),
+    async start(){const r=await backend.createSession({});await backend.startAgent({sessionId:r.id});},
+    async stop(){}};
+  const {api}=screen(options=>{backend=options.backend;return session;});
+  api.update({islandMode:true});
+  const view={world:"home",revision:1,voice:{enabled:true},observation:{title:"书屋",view:{area:"room"}}};
+  api.showMap(view);
+  api.call=async path=>{
+    if(path.endsWith("glasses-start")){
+      api.showMap(view);
+      assert.match(api.data.source,/连接中/);
+      throw Error("请回到当前窗口再试");
+    }
+    return {id:"retry"};
+  };
+  await api.conversation();
+  assert.equal(api.direct,null);
+  assert.equal(api.data.directPhase,"");
+  assert.equal(api.data.source,"书屋");
+  assert.match(api.data.status,/当前窗口/);
+  assert.equal(api.data.buttons[0].label,"开始对话");
+});

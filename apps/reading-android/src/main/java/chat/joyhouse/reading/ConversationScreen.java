@@ -76,7 +76,7 @@ final class ConversationScreen {
         status.setVisibility(View.GONE);
 
         body.addView(new View(activity), new LinearLayout.LayoutParams(1, dp(18), 1));
-        TextView terms = label("每次最多 5 分钟。声网及语音、模型服务会处理麦克风音频。感想需另行保存。", 13, MUTED, false);
+        TextView terms = label("结束时请挂断。声网及语音、模型服务会处理麦克风音频。感想需另行保存。", 13, MUTED, false);
         add(body, terms, 6);
         start = button("开始对话", Color.WHITE, INK, action);
         add(body, start, 12);

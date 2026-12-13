@@ -183,7 +183,7 @@ export default {
   },
   async call(path, method="GET", body, signal) {
     const response = await fetch(base+path, {
-      method, signal, cache:"no-store", headers:{ Accept:"application/json", ...(body ? {"Content-Type":"application/json"} : {}), ...(this.token ? {Authorization:"Bearer "+this.token} : {}) },
+      method, signal, cache:"no-store", headers:{ Accept:"application/json", ...(path==="/device" && this.direct?.id && this.data.directPhase==="active" ? {"X-Island-Voice":this.direct.id} : {}), ...(body ? {"Content-Type":"application/json"} : {}), ...(this.token ? {Authorization:"Bearer "+this.token} : {}) },
       ...(body ? {body:JSON.stringify(body)} : {})
     });
     const step=path==="/devices" ? "获取配对码" : path==="/device" ? "同步书页" : "连接伴读服务";
@@ -362,34 +362,53 @@ export default {
         call.id=reservation.id;
         return reservation;
       },
-      startAgent:({sessionId,signal})=>this.call(path+"/"+sessionId+"/glasses-start","POST",target,signal),
+      startAgent:async({sessionId,signal})=>{
+        try{return await this.call(path+"/"+sessionId+"/glasses-start","POST",target,signal);}
+        catch(e){call.startError=e.message;throw e;}
+      },
       stopSession:({sessionId,signal})=>this.call(path+"/"+sessionId,"DELETE",undefined,signal),
     }});
     call.session=session;
     this.direct=call;
     this.update({directPhase:"connecting",selected:"conversation",status:"正在连接眼镜麦克风与小墨…"});
-    const release=()=>{
+    const release=(force=false)=>{
       if(this.direct!==call)return;
       const {lifecycle,error}=session.getState();
-      if(lifecycle!=="failed" && lifecycle!=="stopped")return;
+      if(force!==true && lifecycle!=="failed" && lifecycle!=="stopped")return;
       session.removeEventListener("statechange",release);
-      clearTimeout(call.timer);
+      clearTimeout(call.startTimer);
       this.direct=null;
       this.noticeUntil=Date.now()+4000;
       if(guide && this.active && this.current?.view)this.mapOverview();
-      const hints={UNSUPPORTED:"眼镜运行环境缺少双向语音能力",MICROPHONE:"请检查眼镜麦克风权限",
+      const hints={TIMEOUT:"连接超时，请检查网络后重新开始",UNSUPPORTED:"眼镜运行环境缺少双向语音能力",MICROPHONE:"请检查眼镜麦克风权限",
         MEDIA:"眼镜音频未连通，请核对网络和声网双向 WHIP 开通状态",BACKEND:"眼镜通话未能创建，请稍后再试",AGENT:"小墨未能加入通话"};
-      if(this.active)this.update({directPhase:"",voiceStatus:"",selected:guide ? "mapOverview" : "nextScreen",status:error ? (hints[error.code] || "眼镜语音未接通") : "眼镜通话已结束"});
+      const reason=call.startError || (error ? (hints[error.code] || "眼镜语音未接通") : "眼镜通话已结束");
+      if(this.active)this.update({directPhase:"",voiceStatus:"",selected:guide ? "conversation" : "nextScreen",
+        ...(guide ? {source:this.current?.location || "岛上向导"} : {}),status:reason});
     };
     session.addEventListener("statechange",release);
+    // Bound setup only. Never leave the HUD waiting for a missing SDK callback.
+    call.startTimer=setTimeout(()=>{
+      if(this.direct!==call || call.started)return;
+      call.startError="连接超时，请检查网络后重新开始";
+      release(true);
+      void session.stop().catch(()=>{});
+    },35000);
     try{
       await session.start();
       if(this.direct!==call || this.hidden || !this.active)return;
+      clearTimeout(call.startTimer);
       call.started=Date.now();
       this.lastCaption="";
-      this.update({directPhase:"active",status:guide ? "通话中 · 可直接说话，最多 5 分钟" : "眼镜已接入本页伴读，可以说话"});
-      call.timer=setTimeout(()=>void this.endDirect(),300000);
-    }catch{release();}
+      this.update({directPhase:"active",...(guide ? {source:"通话中 · "+(this.current.location || "岛上向导")} : {}),
+        status:guide ? "通话中 · 可直接说话" : "眼镜已接入本页伴读，可以说话"});
+    }catch{
+      if(this.direct===call){
+        if(!call.startError && !session.getState().error)call.startError="眼镜语音未接通，请重试";
+        release(true);
+        await session.stop().catch(()=>{});
+      }
+    }
   },
   endDirect(){
     return this.direct?.session.stop();

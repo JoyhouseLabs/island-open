@@ -158,6 +158,7 @@ public final class ConversationActivity extends Activity {
         try{
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(6000);c.setReadTimeout(13000);c.setRequestMethod(method);
             c.setRequestProperty("Cookie",cookie==null?"":cookie);c.setRequestProperty("Origin",origin);
+            if("GET".equals(method) && id!=null)c.setRequestProperty("X-Island-Voice",id);
             if(body!=null){c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
                 try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}}
             int code=c.getResponseCode();
@@ -195,7 +196,7 @@ public final class ConversationActivity extends Activity {
             int rc=rtc.joinChannel(j.getString("token"),j.getString("channel"),j.getInt("uid"),media);
             if(rc!=0)throw new IOException();
             main.postDelayed(()->{if(!joined)fail("未收到小墨入会通知，请检查声网、模型及语音配置。");},25000);
-            main.postDelayed(()->fail("本次五分钟伴读已结束。"),300000);main.postDelayed(this::poll,3000);
+            main.postDelayed(this::poll,3000);
         }catch(Exception e){fail("安卓 RTC 初始化失败，请检查音频设备。");}
     }
     private void poll(){
