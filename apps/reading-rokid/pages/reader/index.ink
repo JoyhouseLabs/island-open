@@ -10,7 +10,7 @@ const deviceKey = "island-guided-device";
 function readerActions(state) {
   if (!state.paired) return [["switchGuide",state.islandMode ? "回到读书" : "岛上向导"]];
   if (state.islandMode) {
-    if(state.directPhase)return [["conversation",state.directPhase==="connecting" ? "取消连接" : "结束通话"],["mapOverview","岛上视野"]];
+    if(state.directPhase)return [["endDirect",state.directPhase==="connecting" ? "取消连接" : "结束通话"],["mapOverview","岛上视野"]];
     if(state.recording)return [["finishListening","结束聆听"]];
     const actions=[];
     if(state.glassesEnabled)actions.push(["conversation","开始对话"]);
@@ -21,7 +21,7 @@ function readerActions(state) {
     return actions;
   }
   const screens=[["previousScreen","上一屏"],["nextScreen","下一屏"]];
-  if (state.directPhase) return [...screens,["conversation",state.directPhase==="connecting" ? "取消连接" : "结束眼镜通话"]];
+  if (state.directPhase) return [...screens,["endDirect",state.directPhase==="connecting" ? "取消连接" : "结束眼镜通话"]];
   if (state.voiceStatus) return [...screens,["androidConversation","结束或取消对话"]];
   if (state.recording) return [...screens,["dictate","结束聆听"]];
   if (state.draft) return state.retryAvailable ? [...screens,["deliverDraft","重试"],["discard","取消口述"]] : screens;
@@ -59,6 +59,8 @@ export default {
     const index=actions.findIndex(([id])=>id===this.data.selected);
     if (event.code==="Enter") {
       event.preventDefault();
+      // Some temple taps dispatch both a button tap and Enter.
+      if (Date.now()<(this.ignoreConfirmUntil || 0))return;
       if (index>=0) return this[actions[index][0]]();
       return;
     }
@@ -69,6 +71,7 @@ export default {
     this.update({selected:actions[next][0]});
   },
   tapAction(event) {
+    if(!this.active || this.hidden)return;
     const id=event.currentTarget.dataset.action;
     if (!this.data.buttons.some(button=>button.id===id)) return;
     this.update({selected:id});
@@ -121,7 +124,10 @@ export default {
     const changed=!previous || s.world!==previous.world || s.revision!==previous.revision || !!s.view!==!!previous.view;
     const voice=snapshot.voice;
     const talking=this.direct?.guide && this.data.directPhase==="active";
-    if(talking && this.direct.id!==voice?.id && Date.now()>this.direct.started+3000)void this.endDirect();
+    if(talking && this.direct.id!==voice?.id && Date.now()>this.direct.started+3000){
+      this.endDirect();
+      return;
+    }
     const label=talking ? (voice?.synced ? "通话中" : "同步中") : "";
     this.update({paired:true,code:"",glassesEnabled:!!s.view && !!voice?.enabled,canAsk:!!s.view && s.canAsk,
       source:(label ? label+" · " : "")+(s.location || "岛上向导")});
@@ -170,7 +176,13 @@ export default {
   },
   onShow(){this.hidden=false;if(this.data.islandMode){this.retryAt=0;this.tick();}},
   onVoiceWakeup(event){
-    if(!this.active || this.hidden || !this.current || this.data.voiceStatus || this.direct || this.mapPending || this.running)return;
+    if(!this.active || this.hidden)return;
+    if(this.direct){
+      event.preventDefault();
+      if(!this.recognition)this.listen("stopCall");
+      return;
+    }
+    if(!this.current || this.data.voiceStatus || this.mapPending || this.running)return;
     event.preventDefault();
     if(!this.recognition)this.listen("command");
   },
@@ -253,8 +265,12 @@ export default {
     const card=state.focus?.card;
     const passage=state.observation || state.passage;
     this.current=state;
+    // Poll responses can reach the HUD after a local hangup.
+    if(state.voice?.id && state.voice.id===this.dismissedVoice){
+      state.voice={enabled:state.voice.enabled,glassesEnabled:state.voice.glassesEnabled};
+    }
     const voice=state.voice || {};
-    if(voice.status && !this.data.voiceStatus){const recognition=this.recognition;this.recognition=null;recognition?.abort();this.update({recording:false});speechSynthesis.cancel();}
+    if(voice.status && !this.data.voiceStatus && !this.direct){const recognition=this.recognition;this.recognition=null;recognition?.abort();this.update({recording:false});speechSynthesis.cancel();}
     if(checkedId && this.direct?.id===checkedId &&
        (voice.id!==checkedId || voice.status==="closing" || this.direct.revision!==state.revision || this.direct.focusRevision!==(state.focus?.revision ?? 0))) void this.endDirect();
     this.update({voiceEnabled:!!voice.enabled,glassesEnabled:!!voice.glassesEnabled,voiceStatus:voice.status || "",voiceTransport:voice.transport || ""});
@@ -345,7 +361,7 @@ export default {
   previous(){return this.move(-1);},
   next(){return this.move(1);},
   async conversation(){
-    if(this.direct)return this.endDirect();
+    if(this.direct || Date.now()<(this.ignoreConfirmUntil || 0))return;
     if(!this.active || this.hidden || this.running || !this.current || this.current.voice?.id ||
        this.data.draft || this.recognition || !this.data.glassesEnabled)return;
     speechSynthesis.cancel();
@@ -375,7 +391,7 @@ export default {
     }});
     call.session=session;
     this.direct=call;
-    this.update({directPhase:"connecting",setupLabel:stages.audio,selected:"conversation",status:""});
+    this.update({directPhase:"connecting",setupLabel:stages.audio,selected:"endDirect",status:""});
     const stepChanged=()=>{
       if(this.direct!==call || call.started || call.cancelled)return;
       const {setup,lifecycle}=session.getState();
@@ -398,15 +414,22 @@ export default {
       clearTimeout(call.stepTimer);
       clearTimeout(call.startTimer);
       this.direct=null;
+      this.dismissedVoice=call.id;
+      this.ignoreConfirmUntil=Date.now()+450;
+      if(this.current?.voice?.id===call.id)this.current.voice=null;
+      const listening=this.recognition;
+      this.recognition=null;
+      if(listening)try{listening.abort();}catch{}
       this.noticeUntil=Date.now()+10000;
       if(guide && this.active && this.current?.view)this.mapOverview();
       const hints={TIMEOUT:"连接超时，请检查网络后重新开始",UNSUPPORTED:"眼镜运行环境缺少双向语音能力",MICROPHONE:"请检查眼镜麦克风权限",
         MEDIA:"眼镜音频未连通，请核对网络和声网双向 WHIP 开通状态",BACKEND:"眼镜通话未能创建，请稍后再试",AGENT:"小墨未能加入通话"};
       const reason=call.cancelled ? (call.started ? "通话已结束" : "已取消连接") :
         call.startError || (error ? ((!call.started && failures[call.stage]) || hints[error.code] || "眼镜语音未接通") : "眼镜通话已结束");
-      if(this.active)this.update({directPhase:"",setupLabel:"",voiceStatus:"",selected:guide ? "conversation" : "nextScreen",
+      if(this.active)this.update({directPhase:"",setupLabel:"",recording:false,voiceStatus:"",selected:guide ? "conversation" : "nextScreen",
         ...(guide ? {source:this.current?.location || "岛上向导"} : {}),status:reason});
     };
+    call.release=()=>release(true);
     const timeout=()=>{
       if(this.direct!==call || call.started)return;
       call.startError=failures[call.stage] || "连接超时，请重试";
@@ -424,7 +447,7 @@ export default {
       call.started=Date.now();
       this.lastCaption="";
       this.update({directPhase:"active",setupLabel:"",...(guide ? {source:"通话中 · "+(this.current.location || "岛上向导")} : {}),
-        status:guide ? "通话中 · 可直接说话" : "眼镜已接入本页伴读，可以说话"});
+        status:guide ? "通话中 · 说「挂断」结束" : "已接通 · 唤醒后说「挂断」结束"});
     }catch{
       if(this.direct===call){
         if(!call.startError && !session.getState().error)call.startError="眼镜语音未接通，请重试";
@@ -435,11 +458,14 @@ export default {
   },
   endDirect(){
     const call=this.direct;
-    if(!call)return;
+    if(!call || call.cancelled)return;
     call.cancelled=true;
-    clearTimeout(call.stepTimer);
-    if(!call.started && this.active)this.update({setupLabel:"正在取消"});
-    return call.session.stop();
+    // stop() aborts startup and stops local tracks synchronously. Do not wait
+    // for WHIP, the audio context or the server to acknowledge teardown.
+    try{
+      const pending=call.session.stop();
+      pending?.catch(()=>{});
+    }finally{call.release();}
   },
   androidConversation(){
     if(this.direct || !this.current || this.data.draft || this.recognition || !this.data.voiceEnabled)return;
@@ -463,6 +489,7 @@ export default {
     try {
       speechSynthesis.cancel();
       const state=this.current;
+      const stopping=mode==="stopCall" ? this.direct : null;
       const recognition=new SpeechRecognition();
       this.recognition=recognition;
       recognition.lang="zh-CN";
@@ -477,11 +504,18 @@ export default {
       recognition.onerror=e=>{
         if(!this.active || this.recognition!==recognition)return;
         this.recognition=null;
-        this.update({status:e.message || "没听清，请重试",recording:false});
+        this.update({status:stopping ? "请点按取消或挂断" : e.message || "没听清，请重试",recording:false});
       };
       recognition.onend=()=>{
         if(!this.active || this.hidden || this.recognition!==recognition)return;
         this.recognition=null;this.update({recording:false});
+        if(stopping){
+          if(this.direct!==stopping)return;
+          const phrase=text.replace(/[\s，。！、,.!]/g,"");
+          if(/^(?:乐奇)?(?:取消连接|结束对话|结束通话|结束眼镜通话|挂断)$/.test(phrase))return this.endDirect();
+          this.update({status:"要停止请说「挂断」或点按按钮"});
+          return;
+        }
         if(!this.current || this.data.voiceStatus || this.direct)return;
         if(mode==="mapQuestion")return this.answerMap(state,text);
         if(mode==="command"){
@@ -519,7 +553,7 @@ export default {
         this.update({draft:text,status:"正在同步口述草稿"});
         return this.deliverDraft();
       };
-      this.update({recording:true,status:mode==="mapQuestion" ? "请说你想问的岛上问题" : this.data.islandMode ? "可说「开始对话」或「问小墨」" : mode==="note" ? "请说感想，停顿后草稿将同步到手机" : (this.data.draft ? "请说「重试」或「取消口述」" : "请说「口述感想」")});
+      this.update({recording:true,status:stopping ? "请说「取消连接」或「挂断」" : mode==="mapQuestion" ? "请说你想问的岛上问题" : this.data.islandMode ? "可说「开始对话」或「问小墨」" : mode==="note" ? "请说感想，停顿后草稿将同步到手机" : (this.data.draft ? "请说「重试」或「取消口述」" : "请说「口述感想」")});
       recognition.start();
     } catch(e){this.recognition=null;this.update({recording:false,status:e.message || "麦克风未启动，请检查眼镜权限"});}
   },
@@ -557,8 +591,8 @@ export default {
       <view class="controls">
         <button ink:for="{{buttons}}" ink:key="id" class="action {{item.chosen ? 'chosen' : ''}}" data-action="{{item.id}}" bindtap="tapAction">{{item.chosen ? '› ' : ''}}{{item.label}}</button>
       </view>
-      <text ink:if="{{setupLabel}}" class="body">{{setupLabel}}…</text>
-      <text ink:if="{{!setupLabel && status && status !== '眼镜已连接'}}" class="notice">{{status}}</text>
+      <text ink:if="{{setupLabel && !recording}}" class="body">{{setupLabel}}…</text>
+      <text ink:if="{{(!setupLabel || recording) && status && status !== '眼镜已连接'}}" class="notice">{{status}}</text>
       <text class="location">{{source}} · {{screenLabel}}</text>
       <text class="body">{{screenText}}</text>
       <text ink:if="{{voiceStatus && !directPhase}}" class="notice">{{voiceStatus === "requested" ? (voiceTransport === "glasses" ? "等待眼镜连接" : "等待手机确认") : (voiceStatus === "active" ? "声网会话已创建" : "正在处理会话")}}</text>

@@ -414,3 +414,64 @@ test("real voice state machine handles a connected peer when the WHIP notificati
   }finally{await session.stop();}
   assert.equal(track.readyState,"ended");
 });
+
+function callWithDelayedCleanup(guide=true){
+  let starts=0,stops=0,connect,cleanup;
+  const session={
+    getState:()=>({lifecycle:"starting"}),
+    addEventListener(){},removeEventListener(){},
+    start(){starts++;return new Promise(resolve=>{connect=resolve;});},
+    stop(){stops++;return new Promise(resolve=>{cleanup=resolve;});}
+  };
+  const {api,finish}=screen(()=>session);
+  api.update({paired:true,islandMode:guide,glassesEnabled:true});
+  if(guide)api.showMap({world:"home",revision:1,voice:{enabled:true},observation:{title:"主岛",view:{area:"garden"}}});
+  const pending=api.conversation();
+  return {api,finish,pending,connect,cleanup:()=>cleanup(),counts:()=>[starts,stops]};
+}
+
+test("a tap cancels during setup before teardown and ignores duplicate button and temple events",async()=>{
+  const {api,counts,cleanup,connect,pending}=callWithDelayedCleanup();
+  const tap=()=>api.tapAction({currentTarget:{dataset:{action:"endDirect"}}});
+  assert.equal(api.data.buttons[0].id,"endDirect");
+  tap();
+  assert.equal(api.data.status,"已取消连接");
+  assert.equal(api.data.directPhase,"");
+  assert.equal(api.data.buttons[0].label,"开始对话");
+  tap();
+  api.onKeyUp({code:"Enter",preventDefault(){}});
+  connect();await pending;
+  assert.equal(api.direct,null);
+  assert.deepEqual(counts(),[1,1]);
+  cleanup();
+});
+
+test("temple confirm hangs up immediately and cancels a pending voice command",async()=>{
+  const {api,finish,counts,cleanup,connect,pending}=callWithDelayedCleanup(false);
+  connect();await pending;
+  api.onVoiceWakeup({preventDefault(){}});
+  api.onKeyUp({code:"Enter",preventDefault(){}});
+  assert.equal(api.data.status,"通话已结束");
+  assert.equal(api.data.recording,false);
+  await finish("挂断");
+  assert.deepEqual(counts(),[1,1]);
+  cleanup();
+});
+
+test("wake commands stop guide and book calls only on a complete stop phrase",async()=>{
+  for(const phrase of ["取消连接","结束对话","结束通话","挂断","乐奇，挂断。"]){
+    const {api,finish,counts,cleanup,connect,pending}=callWithDelayedCleanup(phrase!=="结束通话");
+    const setup=phrase==="取消连接";
+    if(!setup){connect();await pending;}
+    if(!api.data.islandMode)api.update({voiceStatus:"active"});
+    const say=text=>{api.onVoiceWakeup({preventDefault(){}});return finish(text);};
+    await say("怎么挂断？");await say("请不要结束对话");await say("挂断？");
+    assert.deepEqual(counts(),[1,0]);
+    await say(phrase);
+    assert.equal(api.direct,null);
+    assert.equal(api.data.status,setup?"已取消连接":"通话已结束");
+    assert.deepEqual(counts(),[1,1]);
+    if(setup){connect();await pending;}
+    cleanup();
+  }
+});
