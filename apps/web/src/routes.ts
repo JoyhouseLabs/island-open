@@ -7,10 +7,15 @@ const roomPaths = Object.fromEntries(
 ) as Record<SubSceneId, string>;
 
 // Only implemented scenes are routable. New modules get their own page and path.
-export const paths: { island: string; lamp: string; books: string; studio: string; stories: string; adult: string; wilderness: string } & Record<
-  SubSceneId,
-  string
-> = {
+export const paths: {
+  island: string;
+  lamp: string;
+  books: string;
+  studio: string;
+  stories: string;
+  adult: string;
+  wilderness: string;
+} & Record<SubSceneId, string> = {
   island: "/island",
   lamp: "/journey/lamp",
   wilderness: "/dinosaur/explore",
@@ -37,8 +42,13 @@ for (const scene of sceneRegistry)
 /** Read-only visit links (param routes cannot be literal keys above). */
 export const visitIslandPath = (worldId: string, t: string) =>
   `/visit/${worldId}?t=${encodeURIComponent(t)}`;
-export const visitScenePath = (
-  worldId: string,
-  scene: SubSceneId,
-  t: string,
-) => `/visit/${worldId}/${scene}?t=${encodeURIComponent(t)}`;
+export const visitScenePath = (worldId: string, scene: SubSceneId, t: string) =>
+  `/visit/${worldId}/${scene}?t=${encodeURIComponent(t)}`;
+
+export const packPlacePath = (
+  releaseId: string,
+  placeId: string,
+  worldId?: string | null,
+  anchorId?:string,
+) =>
+  `/packs/${encodeURIComponent(releaseId)}/${encodeURIComponent(placeId)}${worldId ? "?world=" + encodeURIComponent(worldId) : ""}${anchorId?"#"+encodeURIComponent(anchorId):""}`;

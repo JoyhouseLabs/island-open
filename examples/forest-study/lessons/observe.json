@@ -1,0 +1,11 @@
+{
+  "id": "observe",
+  "title": "一片叶子的两边",
+  "description": "找一片落叶，沿着叶脉比较左右两边。",
+  "minutes": 3,
+  "trigger": "anywhere",
+  "steps": [
+    {"id": "look", "kind": "reading", "title": "叶子也有中线吗？", "text": "找一片落叶，沿着中央的叶脉轻轻对折。哪些地方差不多重合？哪里多出了一小块？"},
+    {"id": "compare", "kind": "choice", "title": "再想一想", "text": "左边有一个小虫洞，右边没有。对折时能完全重合吗？", "options": ["能", "不能"], "correctIndex": 1}
+  ]
+}

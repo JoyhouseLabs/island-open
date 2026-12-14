@@ -4,7 +4,9 @@
 <script setup>
 import { createAgoraVoiceSession } from "../../lib/agora-aiui/session.js";
 const base = "https://island.joyhouse.chat/api/guided";
-const deviceKey = "island-guided-device";
+// Keep the original official key. Custom builds never read the unscoped slot.
+const deviceKey = base === "https://island.joyhouse.chat" + "/api/guided"
+  ? "island-guided-device" : "island-guided-device:" + base;
 // Keep touch, temple navigation, and the displayed actions in the same order.
 function readerActions(state) {
   if (!state.paired) return [];

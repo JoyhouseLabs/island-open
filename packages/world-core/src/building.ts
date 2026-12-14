@@ -135,12 +135,14 @@ export function packCells(m: Map<string, BlockValue>, grid: BuildGrid = libraryG
       .map((c) => ({ ...c, cells: c.cells.sort((a, b) => a.index - b.index) })),
   };
 }
-export const cellMin = (c: Cell, grid: BuildGrid = libraryGrid) => ({
+// Static scenes need only an origin, never a writable construction plot.
+type CollisionGrid = { origin: Cell };
+export const cellMin = (c: Cell, grid: CollisionGrid = libraryGrid) => ({
   x: grid.origin.x + c.x,
   y: grid.origin.y + c.y,
   z: grid.origin.z + c.z,
 });
-export const pointCell = (p: Cell, grid: BuildGrid = libraryGrid) => ({
+export const pointCell = (p: Cell, grid: CollisionGrid = libraryGrid) => ({
   x: Math.floor(p.x - grid.origin.x),
   y: Math.floor(p.y - grid.origin.y),
   z: Math.floor(p.z - grid.origin.z),
@@ -187,12 +189,12 @@ export const overlaps = (a: Box, b: Box) =>
   a.max.y > b.min.y + 1e-5 &&
   a.min.z < b.max.z - 1e-5 &&
   a.max.z > b.min.z + 1e-5;
-export const cellBox = (c: Cell, grid: BuildGrid = libraryGrid): Box => {
+export const cellBox = (c: Cell, grid: CollisionGrid = libraryGrid): Box => {
   const min = cellMin(c, grid);
   return { min, max: { x: min.x + 1, y: min.y + 1, z: min.z + 1 } };
 };
 export { blockParts, blockTop } from "./surfaces.js";
-function solidParts(cell: Cell, block: BlockValue, grid: BuildGrid): Box[] {
+export function solidParts(cell: Cell, block: BlockValue, grid: CollisionGrid): Box[] {
   if (!block.form && !block.door) return [cellBox(cell, grid)];
   const origin = cellMin(cell, grid);
   return blockParts(block).map(({ min, max }) => ({
@@ -575,7 +577,7 @@ export function settleDevices(w: WorldSnapshot, before?: WorldSnapshot): WorldSn
 export const hasBuilding = (w: WorldSnapshot) =>
   !!w.construction || !!w.devices?.length || !!w.entityPlacements?.length;
 /** Nearby voxels only: queries remain bounded by the player's swept volume. */
-export function voxelBoxes(cells: Map<string, BlockValue>, box: Box, grid: BuildGrid = libraryGrid): Box[] {
+export function voxelBoxes(cells: Map<string, BlockValue>, box: Box, grid: CollisionGrid = libraryGrid): Box[] {
   const min = pointCell(box.min, grid),
     max = pointCell(box.max, grid),
     out: Box[] = [];
@@ -606,7 +608,7 @@ export function bodyBlocked(
   p: Cell,
   cells: Map<string, BlockValue>,
   extra: Box[] = [],
-  grid: BuildGrid = libraryGrid,
+  grid: CollisionGrid = libraryGrid,
 ) {
   const box = bodyBox(p);
   return voxelBoxes(cells, box, grid)
@@ -614,7 +616,7 @@ export function bodyBlocked(
     .some((b) => overlaps(box, b));
 }
 /** Find a walkable half-step, checking the swept head clearance before lifting the feet. */
-function stepHeight(p:Cell, next:Cell, cells:Map<string,BlockValue>, extra:Box[], grid:BuildGrid) {
+function stepHeight(p:Cell, next:Cell, cells:Map<string,BlockValue>, extra:Box[], grid:CollisionGrid) {
   const body = bodyBox(next);
   const hits = voxelBoxes(cells,body,grid).filter(part => overlaps(body,part));
   if (!hits.length) return null;
@@ -632,7 +634,7 @@ export function moveBody(
   delta: Cell,
   cells: Map<string, BlockValue>,
   extra: Box[] = [],
-  grid: BuildGrid = libraryGrid,
+  grid: CollisionGrid = libraryGrid,
   walking = false,
 ) {
   const p = { ...start };

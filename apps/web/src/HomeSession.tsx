@@ -53,8 +53,8 @@ export function useHomeSession() {
   if (!session) throw new Error("家园页面需要共享会话。");
   return session;
 }
-export default function HomeSession() {
-  const world = useWorld(),
+export default function HomeSession({viewOnly = false}: {viewOnly?: boolean}) {
+  const world = useWorld(undefined, viewOnly),
     location = useLocation();
   const audio = useAudio(world.notify, {
     weather: world.snapshot.environment.weather ?? "sun",
@@ -137,7 +137,7 @@ export default function HomeSession() {
   // while clean, with a nudge while there are unsaved local edits.
   const { worldEvent } = usePresence();
   useEffect(() => {
-    if (!worldEvent || worldEvent.scene !== "island") return;
+    if (viewOnly || !worldEvent || worldEvent.scene !== "island") return;
     if (world.record && worldEvent.revision <= world.record.revision) return;
     if (world.status === "dirty" || world.status === "saving")
       world.notify(
@@ -180,7 +180,7 @@ export default function HomeSession() {
             <CardModal />
             <ResidentLife
               worldId={world.record?.id}
-              enabled={!!world.user && world.user.provider !== "guest"}
+              enabled={!viewOnly && !!world.user && world.user.provider !== "guest"}
             />
             <AnimalDetails scope={companionScope} />
             <StudyCard />

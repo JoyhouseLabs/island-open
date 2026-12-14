@@ -1,11 +1,24 @@
 import { growth } from "../progress/store";
 import GameNavigation from "../navigation/GameNavigation";
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useOutletContext } from "react-router";
 import type { AuthConfig, User } from "@island/contracts";
 import { api, RequestError } from "../api";
 import EmailLoginForm from "../auth/EmailLoginForm";
 import "./learning.css";
+import { savedGuide } from "../companion/guide-session";
+import { useGuidePublisher } from "../companion/useGuidePublisher";
+import type { IslandGuideStream } from "../companion/guide-events";
+
+export const LearningGuide = createContext<IslandGuideStream | null>(null);
+function LearningRoutes({user,adaptiveLearning}:{user:User;adaptiveLearning:boolean}){
+  const {pathname}=useLocation();
+  const [world]=useState(()=>savedGuide(user.id)?.world??null);
+  const {stream}=useGuidePublisher(user.id,world,pathname);
+  return <LearningGuide.Provider value={stream}>
+    <Outlet context={{user,adaptiveLearning}}/>
+  </LearningGuide.Provider>;
+}
 export function useLearner() {
   return useOutletContext<{ user: User; adaptiveLearning: boolean }>().user;
 }
@@ -109,7 +122,7 @@ export default function LearningLayout() {
           )}
         </section>
       ) : (
-        <Outlet context={{ user, adaptiveLearning }} />
+        <LearningRoutes key={user.id} user={user} adaptiveLearning={adaptiveLearning} />
       )}
     </main>
   );

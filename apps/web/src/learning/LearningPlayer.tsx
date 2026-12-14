@@ -1,8 +1,20 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { packPlacePath } from "../routes";
+import {
+  Suspense,
+  useContext,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import type { LearningResponse, LearningSession } from "@island/contracts";
+import type {
+  PackOffer,
+  LearningResponse,
+  LearningSession,
+} from "@island/contracts";
 import { api, RequestError } from "../api";
-import { useLearner } from "./LearningLayout";
+import { useLearner, LearningGuide } from "./LearningLayout";
 import { activityOf, modelBefore, type LessonViewStep } from "./activities";
 import { learningTravel, returnUrl } from "./travel";
 export default function LearningPlayer() {
@@ -11,16 +23,106 @@ export default function LearningPlayer() {
     navigate = useNavigate();
   const [session, setSession] = useState<LearningSession | null>(null),
     [error, setError] = useState("");
+  const request = useRef(0);
   const load = () => {
+    const ticket = ++request.current;
     setError("");
     setSession(null);
     void api<LearningSession>(`/learning/sessions/${sessionId}`)
-      .then(setSession)
-      .catch((e) => setError(e.message));
+      .then((data) => {
+        if (request.current === ticket) setSession(data);
+      })
+      .catch((e) => {
+        if (request.current === ticket) setError(e.message);
+      });
   };
   useEffect(load, [sessionId, user.id]);
+  // A withdrawn pack can still be open on another device. Never replace local
+  // work on a network failure. The server enforces access on every save.
+  const inMap = !!session?.packReturn;
+  const monitored = session?.fromPack ? session.lessonId : null;
+  useEffect(() => {
+    if (!monitored) return;
+    const lessonId = monitored;
+    let live = true,
+      pending = false;
+    async function check() {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const offers = await api<PackOffer[]>("/learning/packs");
+        if (live && !offers.some((o) =>
+          o.lessonId === lessonId || o.lessonIds?.includes(lessonId)
+        )) {
+          if(inMap){
+            void navigate("/island",{replace:true,state:{packUnavailable:true}});
+            return;
+          }
+          setSession(null);
+          setError("课程已移除或被本站停用，已保存的进度会保留。");
+        }
+      } catch (e) {
+        if (
+          live &&
+          e instanceof RequestError &&
+          (e.status === 401 || e.status === 403)
+        ) {
+          setSession(null);
+          setError(e.message);
+        }
+      } finally {
+        pending = false;
+      }
+    }
+    const timer = setInterval(check, 15000);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("pageshow", check);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("pageshow", check);
+    };
+  }, [monitored, inMap, navigate]);
+  const guide = useContext(LearningGuide);
+  useLayoutEffect(() => {
+    if (!guide || !session || session.id !== sessionId) return;
+    const i = session.completedSteps.length;
+    const step = session.lesson.steps[i];
+    const clip = (text: string, limit: number) =>
+      text
+        .slice(0, limit)
+        .replace(/[\uD800-\uDBFF]$/, "")
+        .trim();
+    guide.emit({
+      type: "journey.changed",
+      view: {
+        area: "learning",
+        lessonId: session.lessonId,
+        facing: null,
+        nearby: null,
+        spot: clip(session.lesson.title, 24),
+        hint: step
+          ? clip(
+              "第 " +
+                (i + 1) +
+                " 步 · " +
+                step.title +
+                (session.guideHint ? "。" + session.guideHint : ""),
+              80,
+            )
+          : "这次探索完成了，可以回顾自己的发现。",
+      },
+    });
+    return () => guide.emit({ type: "journey.changed", view: null });
+  }, [guide, session, sessionId]);
   const exit = () => {
     if (session) {
+      if (session.packReturn) {
+        const { releaseId, placeId } = session.packReturn;
+        void navigate(packPlacePath(releaseId, placeId, session.returnContext.worldId, session.packReturn.anchorId));
+        return;
+      }
       learningTravel.pending = session.returnContext;
       void navigate(returnUrl(session.returnContext));
     }
@@ -32,7 +134,8 @@ export default function LearningPlayer() {
           <>
             <p role="alert">{error}</p>
             <button onClick={load}>重新读取</button>
-            <Link to="/learn">返回学习主页</Link>
+            <Link to="/learn">返回学习主页</Link>{" "}
+            <Link to="/island">返回主岛</Link>
           </>
         ) : (
           <p role="status">正在恢复学习进度…</p>
@@ -78,10 +181,10 @@ export default function LearningPlayer() {
           {kept("featured")}
           {kept("card")}
           <p>
-            作品与进度已保存到云端。探索完成不代表已经掌握全部知识，可以和家长一起聊聊你的发现。
+            作品与进度已保存到本站。探索完成不代表已经掌握全部知识，可以和家长一起聊聊你的发现。
           </p>
           <button className="learn-primary" onClick={exit}>
-            带着发现，返回小岛 →
+            {session.packReturn ? "返回" + session.packReturn.name : "带着发现，返回小岛 →"}
           </button>
           <Link to="/learn">继续挑选活动</Link>
         </section>
@@ -217,9 +320,13 @@ function Activity({
         /* Cloud checkpoint succeeded. */
       }
       onSaved(result);
-      setNotice("进度已保存到云端。");
+      setNotice("进度已保存到本站。");
       if (exit) onExit();
     } catch (e) {
+      if (e instanceof RequestError && e.status === 404) {
+        onReload();
+        return;
+      }
       setError(e instanceof Error ? e.message : "保存失败，本地草稿会保留。");
       setConflict(e instanceof RequestError && e.status === 409);
     } finally {
@@ -272,7 +379,7 @@ function Activity({
         {notice ||
           (dirty
             ? "当前修改保留在此浏览器；点击保存后可跨设备继续。"
-            : "当前进度已保存到云端。")}
+            : "当前进度已保存到本站。")}
       </p>
       <footer className="learn-actions">
         <button
@@ -289,7 +396,7 @@ function Activity({
           disabled={busy || needsReview}
           onClick={() => void save(false, true)}
         >
-          保存并回到小岛
+          保存并回到{session.packReturn?.name ?? "小岛"}
         </button>
       </footer>
     </section>

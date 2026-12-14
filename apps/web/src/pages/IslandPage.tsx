@@ -1,3 +1,4 @@
+import {siteHome,siteName,siteUpdates} from "../site";
 import { useBuilder } from "../building/useBuilder";
 import BuildingControls from "../building/BuildingControls";
 import { menus, useSceneActions } from "../navigation/store";
@@ -201,6 +202,10 @@ export default function IslandPage() {
     weather = world.snapshot.environment.weather ?? "sun",
     weatherName = weatherChoices.find((c) => c.id === weather)?.name,
     time = `${String(Math.floor(hour)).padStart(2, "0")}:${String(Math.floor((hour % 1) * 60)).padStart(2, "0")}`;
+  useEffect(() => {
+    if (location.state?.packUnavailable)
+      world.notify("这处场景暂时无法进入，请检查登录状态和已添加的内容。已保存的进度会保留。");
+  }, [location.state, world.notify]);
   useEffect(() => {
     setToast(world.message);
     const timer = setTimeout(() => setToast(""), 5500);
@@ -446,15 +451,15 @@ export default function IslandPage() {
       <div className="edge-fade" />
       <header className="topbar">
         <a
-          href="https://joyhouse.chat/"
+          href={siteHome}
           className="brand"
-          aria-label="心灵家园官网"
+          aria-label={siteHome ? siteName+"官网" : siteName}
         >
           <span className="brand-mark">
             <Sprout size={23} strokeWidth={1.7} />
           </span>
           <span>
-            <strong>心灵家园</strong>
+            <strong>{siteName}</strong>
             <small>A LITTLE WORLD WITHIN</small>
           </span>
         </a>
@@ -512,14 +517,14 @@ export default function IslandPage() {
             {weather !== "sun" ? weatherName : night ? "星夜" : "晴朗"}
           </span>
           <span className="chip-separator" aria-hidden="true" />
-          <a
+          {siteUpdates && <a
             className="home-updates"
-            href={import.meta.env.VITE_ISLAND_UPDATES_URL || "https://joyhouse.chat/updates.html"}
+            href={siteUpdates}
             target="_blank"
             rel="noopener noreferrer"
           >
             更新日志 <ArrowUpRight size={12} aria-hidden="true" />
-          </a>
+          </a>}
         </div>
       </section>
       <div className="north">

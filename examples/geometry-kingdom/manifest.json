@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 2,
+  "id": "island/geometry-kingdom",
+  "version": "1.0.0",
+  "title": "几何王国",
+  "author": "Island 示例",
+  "license": "本地创作示例，重新发布前请核对授权",
+  "requires": [
+    "lessons@1",
+    "places@1",
+    "surfaces@1"
+  ],
+  "lessons": [
+    "shadow",
+    "solids",
+    "view"
+  ],
+  "map": {
+    "entry": "grove",
+    "scenes": [
+      {
+        "id": "grove",
+        "exits": [
+          "lab",
+          "island"
+        ],
+        "lessons": [
+          "shadow",
+          "solids",
+          "view"
+        ]
+      },
+      {
+        "id": "lab",
+        "exits": [
+          "grove"
+        ],
+        "lessons": [
+          "solids"
+        ]
+      }
+    ]
+  },
+  "hints": [
+    {
+      "lesson": "shadow",
+      "fallback": "抬头看看桥板，再想想光从哪里来。"
+    },
+    {
+      "lesson": "solids",
+      "fallback": "转一转模型，找出底面是圆形的两位朋友。"
+    },
+    {
+      "lesson": "view",
+      "fallback": "从楼上往下看，找找刚刚走过的台阶。"
+    }
+  ]
+}

@@ -84,6 +84,17 @@ importers:
       ws:
         specifier: 8.22.0
         version: 8.22.0
+  packages/pack-tools:
+    dependencies:
+      "@island/contracts":
+        specifier: workspace:*
+        version: link:../contracts
+      "@island/world-core":
+        specifier: workspace:*
+        version: link:../world-core
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
   packages/world-core:
     dependencies:
       "@island/contracts":

@@ -9,7 +9,7 @@ import type {
   SubSceneId,
   Weather,
 } from "@island/contracts";
-import { random } from "@island/world-core";
+import { placeWalkSpec, random } from "@island/world-core";
 import { Plants } from "../Plants";
 import { ContentAnimals } from "../animals";
 import Collectibles from "../collect/Collectibles";
@@ -181,6 +181,8 @@ function Doorway({
  */
 export default function PlaceVisual({
   config,
+  homeGate,
+  hint,
   hour,
   season,
   weather,
@@ -192,6 +194,8 @@ export default function PlaceVisual({
   onExit,
 }: {
   config: PlaceConfig;
+  homeGate?: boolean;
+  hint?: string;
   hour: number;
   season: Season;
   weather: Weather;
@@ -204,6 +208,9 @@ export default function PlaceVisual({
 }) {
   const size = config.ground.size,
     key = placeSceneId(config.id);
+  const pack = homeGate !== undefined;
+  const spec = useMemo(() => placeWalkSpec(config, homeGate), [config, homeGate]);
+  const reduced = pack && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Trees, flowers and benches ride the shared Plants renderer.
   const entities = useMemo<IslandEntity[]>(
     () =>
@@ -225,7 +232,7 @@ export default function PlaceVisual({
   );
   return (
     <SceneCanvas low={low} position={[size * 0.8, size * 1.02, size * 1.24]}>
-      <IslandViewSensor site={{area:"place", placeId:config.id, name:config.name, hint:config.tagline || "环顾四周，看看这里有什么特别之处。"}} />
+      <IslandViewSensor site={{area:"place", placeId:config.id, name:config.name, hint:hint || config.tagline || "环顾四周，看看这里有什么特别之处。"}} />
       <SceneFrame reset={reset} position={[size * 0.8, size * 1.02, size * 1.24]} min={12} max={size * 6} />
       <SkyRig
         hour={hour}
@@ -244,17 +251,17 @@ export default function PlaceVisual({
         <meshStandardMaterial color={config.ground.color} roughness={1} />
       </mesh>
       {/* A thick skirt keeps the floating-ground illusion from below. */}
-      <mesh position={[0, -size * 0.1, 0]}>
+      <mesh position={[0, -size * 0.1 - 0.02, 0]} rotation={[0, config.ground.shape === "square" ? Math.PI/4 : 0, 0]}>
         <cylinderGeometry
           args={
             config.ground.shape === "disc"
               ? [size / 2, size / 2 * 0.86, size * 0.2, 48]
-              : [size * 0.72, size * 0.62, size * 0.2, 4]
+              : [size / Math.SQRT2, size * 0.62, size * 0.2, 4]
           }
         />
         <meshStandardMaterial color="#8f9478" roughness={1} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -size * 0.2 - 0.02, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -size * 0.2 - 0.04, 0]}>
         <planeGeometry args={[size * 30, size * 30]} />
         <meshStandardMaterial
           color={hour < 6 || hour > 19 ? "#293e3a" : "#b9c8a8"}
@@ -265,7 +272,7 @@ export default function PlaceVisual({
         season={season}
         low={low}
         height={() => 0}
-        wind={weatherWind[weather]}
+        wind={reduced ? 0 : weatherWind[weather]}
       />
       {config.props.map(
         (p, i) =>
@@ -277,19 +284,20 @@ export default function PlaceVisual({
             <Pond key={i} x={p.x} z={p.z} scale={p.scale} seed={p.seed ?? 97} />
           )),
       )}
-      <Butterflies low={low} count={low ? 6 : 12} center={[0, 0]} spread={[size * 0.36, size * 0.3]} />
-      <ContentAnimals scene={key} entities={entities} />
-      <Collectibles scene={key} seed={stableSeed(config.id)} size={size} />
+      {!reduced && <Butterflies low={low} count={low ? 6 : 12} center={[0, 0]} spread={[size * 0.36, size * 0.3]} />}
+      {!pack && <ContentAnimals scene={key} entities={entities} />}
+      {!pack && <Collectibles scene={key} seed={stableSeed(config.id)} size={size} />}
       {walking && avatar && (
         <PlayerRig
           scene={key}
           avatar={avatar}
           entities={entities}
           place={config}
+          walkSpec={pack ? spec : undefined}
           onGate={onGate}
         />
       )}
-      <Doorway z={size / 2 - 2} accent={config.accent} onExit={onExit} />
+      {spec.gates.map(g => <Doorway key={g.dest} z={g.z} accent={config.accent} onExit={onExit} />)}
     </SceneCanvas>
   );
 }

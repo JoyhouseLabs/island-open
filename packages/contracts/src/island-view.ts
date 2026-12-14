@@ -45,11 +45,29 @@ export const islandViewSchema = z.discriminatedUnion("area", [
         .optional(),
     })
     .strict(),
+  z
+    .object({
+      area: z.literal("learning"),
+      lessonId: z.string().regex(/^[a-z0-9-]{2,40}$/),
+      spot: z.string().trim().min(1).max(24),
+      hint: z.string().trim().min(1).max(80),
+      facing: z.null(),
+      nearby: z.null(),
+    })
+    .strict(),
   z.object({ ...common, area: z.literal("wilderness") }).strict(),
   z
     .object({
       ...common,
       area: z.literal("place"),
+      surface: z
+        .string()
+        .regex(/^[a-z0-9-]{2,40}$/)
+        .optional(),
+      anchorId: z
+        .string()
+        .regex(/^[a-z0-9-]{2,40}$/)
+        .optional(),
       placeId: z.string().regex(/^[a-z0-9-]{2,40}$/),
       name: z.string().trim().min(1).max(12),
     })
@@ -57,13 +75,15 @@ export const islandViewSchema = z.discriminatedUnion("area", [
 ]);
 export function islandLocation(view: IslandView) {
   const name =
-    view.area === "room"
-      ? sceneRegistry.find((s) => s.id === view.room)!.name
-      : view.area === "place"
-        ? view.name
-        : view.area === "wilderness"
-          ? "外围探索"
-          : islandAreas[view.area];
+    view.area === "learning"
+      ? "学习中心"
+      : view.area === "room"
+        ? sceneRegistry.find((s) => s.id === view.room)!.name
+        : view.area === "place"
+          ? view.name
+          : view.area === "wilderness"
+            ? "外围探索"
+            : islandAreas[view.area];
   return view.spot && view.spot !== name ? name + " · " + view.spot : name;
 }
 export type IslandView = z.infer<typeof islandViewSchema>;
@@ -80,10 +100,15 @@ export function islandViewEvents(
   if (
     !previous ||
     previous.area !== view.area ||
+    (previous.area === "learning" &&
+      view.area === "learning" &&
+      previous.lessonId !== view.lessonId) ||
     islandLocation(previous) !== islandLocation(view) ||
     (previous.area === "place" &&
       view.area === "place" &&
-      previous.placeId !== view.placeId)
+      (previous.placeId !== view.placeId ||
+        previous.surface !== view.surface ||
+        previous.anchorId !== view.anchorId))
   )
     events.push("areaChanged");
   if (

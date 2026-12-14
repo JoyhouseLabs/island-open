@@ -1,0 +1,20 @@
+{
+  "id": "shadow",
+  "title": "桥下为什么凉快？",
+  "description": "观察桥板和阳光的关系。",
+  "minutes": 2,
+  "trigger": "anywhere",
+  "steps": [
+    {
+      "id": "look",
+      "kind": "choice",
+      "title": "头顶的影子",
+      "text": "太阳在头顶时，什么挡住了照到小径上的阳光？",
+      "options": [
+        "厚厚的桥板",
+        "脚下的草地"
+      ],
+      "correctIndex": 0
+    }
+  ]
+}

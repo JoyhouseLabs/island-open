@@ -197,6 +197,7 @@ export interface TutorStatus {
   model: string | null;
 }
 export * from "./learning.js";
+export * from "./packs.js";
 export * from "./exploration.js";
 
 export * from "./training.js";
@@ -213,3 +214,6 @@ export * from "./study.js";
 export * from "./adult-practice.js";
 export * from "./companion.js";
 export * from "./island-view.js";
+export * from "./market.js";
+export * from "./activity-sdk.js";
+export * from "./wish.js";

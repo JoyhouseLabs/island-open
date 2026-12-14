@@ -21,6 +21,7 @@ import { useGrowth } from "../progress/store";
 import GrowthProfile from "../progress/GrowthProfile";
 import { playerAction } from "../player/actions";
 import { learningTravel, rememberReturn } from "../learning/travel";
+import { PackDestinations } from "./PackDestinations";
 import { paths } from "../routes";
 import { topInputLayer, useInputLayer } from "./inputLayers";
 import Backpack, { type BagContext } from "./Backpack";
@@ -327,6 +328,7 @@ export default function GameNavigation({
                       {marker(s.id)}
                     </button>
                   ))}
+                  {!c.visiting && c.userId && <PackDestinations key={c.userId} homeId={c.homeId} go={go} />}
                   {!c.visiting &&
                     places.map((p) => (
                       <button key={p.id} onClick={() => go(`/place/${p.id}`)}>

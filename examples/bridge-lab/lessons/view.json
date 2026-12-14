@@ -1,0 +1,4 @@
+{
+  "id":"view","title":"换个角度画地图","description":"从高处看刚刚走过的路。","minutes":3,"trigger":"anywhere",
+  "steps":[{"id":"draw","kind":"reading","title":"两条路交在哪里？","text":"从上面看，木桥和桥下小径会在纸上交叉。试着画出它们，再把被桥挡住的那段小径画成虚线。"}]
+}

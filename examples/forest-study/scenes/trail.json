@@ -1,0 +1,6 @@
+{
+  "id": "trail", "name": "叶子小径", "tagline": "看看脚边的落叶。", "accent": "#477b54",
+  "ground": {"shape": "disc", "size": 48, "color": "#aad68f"},
+  "sky": {"day": "#bee7ea", "night": "#182c40", "stars": 300},
+  "props": [{"kind": "tree", "x": -6, "z": -2}]
+}

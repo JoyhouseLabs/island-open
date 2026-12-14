@@ -1,0 +1,49 @@
+.space-room .topbar {
+  display: flex;
+  justify-content: space-between;
+}
+.space-caption {
+  position: absolute;
+  z-index: 2;
+  top: calc(74px + env(safe-area-inset-top));
+  left: clamp(12px, 3vw, 42px);
+  max-width: min(84vw, 22rem);
+  color: #20483e;
+  background: rgba(255, 254, 238, 0.94);
+  border: 1px solid #fff;
+  padding: 0.85rem 1.1rem;
+  border-radius: 18px;
+  box-shadow: 0 8px 32px #26433121;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.space-caption small {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.space-caption h1 {
+  font-size: 1.3rem;
+  margin: 0.27rem 0;
+}
+.space-caption h1 span {
+  font-size: 0.8rem;
+  color: #2c7257;
+}
+.space-caption p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+@media (max-height: 540px) {
+  .space-caption {
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 50%;
+    padding: 0.5rem;
+  }
+  .space-caption small,
+  .space-caption p {
+    display: none;
+  }
+}

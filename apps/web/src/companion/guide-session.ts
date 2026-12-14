@@ -27,7 +27,7 @@ export function rememberGuide(source: GuidePublisher) {
 
 export function savedGuide(
   owner: string,
-  world: string,
+  world?: string,
 ): GuidePublisher | null {
   try {
     const raw = sessionStorage.getItem(key);
@@ -35,7 +35,9 @@ export function savedGuide(
     const saved = JSON.parse(raw);
     if (
       saved?.owner === owner &&
-      saved.world === world &&
+      typeof saved.world === "string" &&
+      /^[a-f0-9-]{36}$/.test(saved.world) &&
+      (world === undefined || saved.world === world) &&
       typeof saved.tab === "string" &&
       /^[a-f0-9-]{36}$/.test(saved.tab) &&
       typeof saved.producer === "string" &&

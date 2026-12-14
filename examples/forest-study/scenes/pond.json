@@ -1,0 +1,6 @@
+{
+  "id": "pond", "name": "蝴蝶池", "tagline": "池边有花，花边有蝶。", "accent": "#396b80",
+  "ground": {"shape": "square", "size": 52, "color": "#b9dc92"},
+  "sky": {"day": "#bce6ff", "night": "#162c48", "stars": 500},
+  "props": [{"kind": "pond", "x": 6, "z": -4}, {"kind": "flower", "x": -6, "z": -3}]
+}

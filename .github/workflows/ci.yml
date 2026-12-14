@@ -30,3 +30,16 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: pnpm island validate examples/forest-study
+      - run: pnpm island pack examples/forest-study "$RUNNER_TEMP/sample.islandpack"
+      - run: pnpm island inspect "$RUNNER_TEMP/sample.islandpack"
+      - run: pnpm island validate examples/bridge-lab
+      - run: pnpm island pack examples/bridge-lab "$RUNNER_TEMP/bridge.islandpack"
+      - run: pnpm island inspect "$RUNNER_TEMP/bridge.islandpack"
+      - run: pnpm island validate examples/balance-lab
+      - run: pnpm island validate examples/geometry-kingdom
+      - run: pnpm island pack examples/geometry-kingdom "$RUNNER_TEMP/geometry.islandpack"
+      - run: pnpm island inspect "$RUNNER_TEMP/geometry.islandpack"
+      - run: pnpm island pack examples/geometry-kingdom "$RUNNER_TEMP/geometry-copy.islandpack"
+      - run: cmp "$RUNNER_TEMP/geometry.islandpack" "$RUNNER_TEMP/geometry-copy.islandpack"
+      - run: node packages/pack-tools/preview.smoke.mjs

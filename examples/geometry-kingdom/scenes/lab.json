@@ -1,0 +1,56 @@
+{
+  "id": "lab",
+  "name": "几何实验室",
+  "tagline": "走上台阶，转一转立体图形。",
+  "accent": "#256451",
+  "ground": {
+    "shape": "square",
+    "size": 30,
+    "color": "#a3cfba"
+  },
+  "sky": {
+    "day": "#c2e6ef",
+    "night": "#162c48",
+    "stars": 500
+  },
+  "space": {
+    "entry": "gate",
+    "structures": [
+      {
+        "id": "steps",
+        "kind": "stairs",
+        "x": -1,
+        "z": 2,
+        "width": 3,
+        "rise": 2,
+        "rotation": 2
+      },
+      {
+        "id": "stage",
+        "kind": "platform",
+        "x": -3,
+        "z": -4,
+        "width": 7,
+        "depth": 5,
+        "top": 2
+      }
+    ],
+    "anchors": [
+      {
+        "id": "gate",
+        "label": "实验室入口",
+        "surface": "ground",
+        "x": 0,
+        "z": 6
+      },
+      {
+        "id": "desk",
+        "label": "观察台",
+        "surface": "stage",
+        "x": 0,
+        "z": -1,
+        "lesson": "solids"
+      }
+    ]
+  }
+}

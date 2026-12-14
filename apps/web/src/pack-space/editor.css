@@ -1,0 +1,444 @@
+.map-editor {
+  --green: #165346;
+  --line: #d0dfd7;
+  background: #f5f6ef;
+  color: #153d34;
+  padding: clamp(10px, 2vw, 30px);
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+  min-height: 100dvh;
+  overflow-wrap: anywhere;
+}
+.map-editor * {
+  box-sizing: border-box;
+}
+.map-editor header,
+.map-editor h3,
+.map-editor nav,
+.map-editor .map-check,
+.map-editor button,
+.map-editor label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.map-editor header {
+  justify-content: space-between;
+  margin: 0 auto 18px;
+}
+.map-editor small {
+  letter-spacing: 0.13em;
+  color: #487567;
+  font-weight: 650;
+}
+.map-editor h2,
+.map-editor h3,
+.map-editor p {
+  margin: 0 0 10px;
+}
+.map-editor h4 {
+  margin: 15px 0 6px;
+}
+.map-editor button,
+.map-editor input,
+.map-editor textarea,
+.map-editor select,
+.map-back {
+  border-radius: 10px;
+  background: white;
+  border: 1px solid var(--line, #d0dfd7);
+  padding: 9px 11px;
+  font: inherit;
+  color: inherit;
+  max-width: 100%;
+}
+.map-editor button,
+.map-back {
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  letter-spacing: normal;
+}
+.map-editor button:hover:not(:disabled) {
+  box-shadow: 0 0 0 2px #76b19b;
+}
+.map-editor button[aria-pressed="true"],
+.map-editor button.primary,
+.map-back {
+  background: #165346;
+  color: #fff;
+}
+.map-editor button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.map-editor svg:not(.map-grid) {
+  width: 17px;
+  height: 17px;
+}
+.map-editor label {
+  display: block;
+  font-size: 14px;
+  margin: 10px 0;
+}
+.map-editor input:not([type="checkbox"]),
+.map-editor textarea,
+.map-editor aside select {
+  display: block;
+  width: 100%;
+  margin: 4px 0;
+}
+.map-editor input[type="color"] {
+  height: 35px;
+  padding: 3px;
+}
+.map-editor input[type="checkbox"] {
+  accent-color: var(--green);
+  width: 17px;
+  height: 17px;
+}
+.map-editor textarea {
+  min-height: 90px;
+}
+.map-editor .map-check {
+  padding: 10px 14px;
+  background: #dfefdf;
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+.map-editor .map-check[data-error="true"] {
+  color: #83361f;
+  background: #ffe6cf;
+}
+.map-editor .map-panels {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) minmax(350px, 2.6fr) minmax(
+      225px,
+      1.2fr
+    );
+  align-items: start;
+  gap: 14px;
+}
+.map-editor .map-panels > * {
+  background: white;
+  min-width: 0;
+  max-height: calc(100dvh - 175px);
+  overflow: auto;
+  border-radius: 17px;
+  padding: 16px;
+  border: 1px solid var(--line);
+}
+.map-editor .map-panels > section {
+  max-height: none;
+}
+.map-editor .map-grid {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+  background: #e3efec;
+  cursor: crosshair;
+  user-select: none;
+}
+.map-editor .map-grid g {
+  cursor: pointer;
+}
+.map-editor .placing .map-grid g {
+  pointer-events: none;
+}
+.map-editor nav {
+  margin: 6px 0 10px;
+}
+.map-editor nav select {
+  max-width: 165px;
+}
+.map-editor .map-row {
+  width: 100%;
+  margin: 7px 0;
+  justify-content: flex-start;
+}
+.map-editor p {
+  font-size: 13px;
+  color: #537469;
+  margin: 10px 0;
+}
+.map-editor summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+  font-weight: 650;
+}
+.map-editor details {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  margin-top: 14px;
+}
+.map-editor .map-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.map-back {
+  position: sticky;
+  top: 6px;
+  z-index: 20;
+  margin: 8px;
+}
+@media (max-width: 980px) {
+  .map-editor .map-panels {
+    grid-template-columns: 1fr 1fr;
+  }
+  .map-editor .map-panels > section {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+  .map-editor .map-panels > * {
+    max-height: none;
+  }
+}
+@media (max-width: 560px) {
+  .map-editor .map-panels {
+    grid-template-columns: 1fr;
+  }
+  .map-editor .map-panels > * {
+    padding: 11px;
+  }
+  .map-editor button {
+    font-size: 13px;
+  }
+  .map-editor header {
+    gap: 2px;
+  }
+}
+
+.map-editor .wish-btn {
+  background: #fff0c7;
+  border-color: #efd18d;
+  color: #754119;
+}
+.map-editor .wish-dialog {
+  border: 0;
+  border-radius: 22px;
+  max-width: calc(100vw - 26px);
+  width: 810px;
+  max-height: 92dvh;
+  padding: clamp(14px, 3vw, 28px);
+  color: #153d34;
+  overscroll-behavior: contain;
+}
+.wish-dialog::backdrop {
+  background: #0e302da6;
+}
+.wish-dialog h2 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 22px;
+}
+.map-editor .wish-result {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  margin: 15px 0;
+  background: #f3f7ef;
+  border-radius: 16px;
+  padding: 16px;
+}
+.map-editor .wish-result select {
+  width: 100%;
+}
+.map-editor .wish-dialog [role="alert"] {
+  color: #9f381c;
+}
+@media (max-width: 595px) {
+  .map-editor .wish-result {
+    grid-template-columns: 1fr;
+  }
+}
+
+.map-editor .wish-summary {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.map-editor .wish-summary button {
+  flex-shrink: 0;
+}
+.map-editor .wish-result > div {
+  min-width: 0;
+}
+.map-editor .wish-result textarea {
+  min-height: 66px;
+}
+.map-editor .wish-result .map-grid {
+  max-width: 224px;
+  margin: auto;
+}
+.map-editor .wish-preview {
+  width: 1260px;
+  padding: 12px;
+}
+.wish-preview .space-demo {
+  margin-top: 8px;
+  min-height: 0;
+}
+.wish-preview .space-stage {
+  min-height: clamp(340px, 62dvh, 780px);
+}
+
+.map-editor .wish-controls {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.map-editor .wish-follow {
+  margin-top: 14px;
+  padding: 12px 14px 1px;
+  background: #fff6e4;
+  border: 1px solid #f4e3bf;
+  border-radius: 15px;
+}
+.map-editor .wish-follow form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.map-editor .wish-follow form input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.map-editor .wish-follow nav button {
+  font-size: 13px;
+  padding: 5px 9px;
+}
+.map-editor .wish-follow details {
+  padding: 6px 0;
+  margin: 0;
+}
+.map-editor .wish-route button {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.map-editor .wish-route button[aria-pressed="true"] {
+  background: var(--green);
+  color: white;
+}
+.map-editor .wish-result small {
+  letter-spacing: 0;
+}
+
+.map-editor .wish-workshop {
+  width: 1060px;
+  padding: 18px 24px;
+  scroll-padding-block: 12px 95px;
+}
+.wish-workshop header {
+  margin-bottom: 4px;
+}
+.wish-workshop h2 {
+  margin: 0;
+}
+.wish-itinerary,
+.wish-actions {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.wish-itinerary label {
+  flex: 1 1 220px;
+}
+.wish-itinerary nav {
+  flex: 2 1 440px;
+}
+.map-editor .wish-itinerary label {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 9px;
+  margin: 0;
+}
+.map-editor .wish-itinerary input {
+  min-width: 0;
+}
+.map-editor .wish-properties {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 14px;
+}
+.map-editor .wish-properties label,
+.map-editor .wish-result label {
+  margin: 2px 0;
+}
+.map-editor .wish-properties select {
+  display: block;
+  margin: 4px 0;
+}
+.map-editor .wish-result h3 {
+  margin: 0 0 6px;
+}
+
+.map-editor .wish-result {
+  gap: 26px;
+  margin: 10px 0;
+}
+.map-editor .wish-result p,
+.map-editor .wish-workshop p {
+  margin: 5px 0;
+}
+.map-editor .wish-follow {
+  margin-top: 6px;
+}
+.map-editor .wish-follow nav {
+  margin: 5px 0;
+}
+.map-editor .wish-actions {
+  justify-content: space-between;
+  background: white;
+  border-top: 1px solid var(--line);
+  gap: 4px;
+}
+.map-editor .wish-actions nav {
+  margin: 4px 0;
+}
+@media (min-width: 900px) {
+  .map-editor .wish-actions {
+    position: sticky;
+    bottom: -18px;
+    z-index: 1;
+    padding: 6px 0;
+  }
+  .map-editor .wish-workshop > header {
+    float: right;
+    gap: 12px;
+    margin-left: 12px;
+  }
+  .map-editor .wish-workshop > header h2 {
+    display: none;
+  }
+  .map-editor .wish-workshop .wish-summary {
+    font-size: 17px;
+    margin-bottom: 6px;
+  }
+}
+@media (max-width: 599px) {
+  .map-editor .wish-workshop {
+    padding: 14px;
+  }
+  .map-editor .wish-itinerary {
+    gap: 4px;
+  }
+  .map-editor .wish-actions nav {
+    justify-content: flex-start;
+  }
+  .map-editor .wish-properties {
+    gap: 5px;
+  }
+  .map-editor .wish-result {
+    padding: 10px;
+    gap: 12px;
+  }
+}

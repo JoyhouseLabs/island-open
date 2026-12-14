@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 2,
+  "id": "island/bridge-lab",
+  "version": "0.1.0",
+  "title": "木桥上的几何课",
+  "author": "Island 示例",
+  "license": "本地创作示例，重新发布前请核对授权",
+  "requires": ["lessons@1", "places@1", "surfaces@1"],
+  "lessons": ["shadow", "solids", "height", "view"],
+  "map": {
+    "entry": "grove",
+    "scenes": [
+      {"id": "grove", "exits": ["island"], "lessons": ["shadow", "solids", "height", "view"]}
+    ]
+  },
+  "hints": [
+    {"lesson": "shadow", "fallback": "抬头看看桥板，再想想光从哪里来。"},
+    {"lesson": "solids", "fallback": "转一转模型，找出底面是圆形的两位朋友。"},
+    {"lesson": "height", "fallback": "先数支柱，再数柱子上方的那层地板。"},
+    {"lesson": "view", "fallback": "从楼上往下看，找找刚刚走过的台阶。"}
+  ]
+}
