@@ -1,3 +1,4 @@
+import {siteName} from "./site";
 import { Component, lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { subSceneIds } from "@island/contracts";
@@ -17,6 +18,7 @@ const LearningPlayer = lazy(() => import("./learning/LearningPlayer"));
 const WildernessPage = lazy(() => import("./pages/WildernessPage"));
 const IslandPage = lazy(() => import("./pages/IslandPage"));
 const SubScenePage = lazy(() => import("./pages/SubScenePage"));
+const PackPlacePage = lazy(() => import("./pages/PackPlacePage"));
 const PlacePage = lazy(() => import("./pages/PlacePage"));
 const BooksPage = lazy(() => import("./pages/BooksPage"));
 const BookReaderPage = lazy(() => import("./pages/BookReaderPage"));
@@ -88,11 +90,13 @@ export default function App() {
     return () => document.removeEventListener("pointerup", blur);
   }, []);
   useEffect(() => {
-    document.title = location.pathname.startsWith("/visit/")
+    const title = location.pathname.startsWith("/visit/")
       ? "朋友的家园 · 心灵家园"
       : location.pathname.startsWith("/learn") ? "学习中心 · 心灵家园"
+      : location.pathname.startsWith("/packs/") ? "学习地图 · 心灵家园"
       : (pageTitles[path] ??
         "页面未找到 · 心灵家园");
+    document.title=title.replace("心灵家园",()=>siteName);
   }, [location.pathname, path]);
   return (
     <PageBoundary path={location.pathname}>
@@ -119,6 +123,9 @@ export default function App() {
             <Route path="/learn" element={<LearningHome />} />
             <Route path="/learn/lessons/:lessonId" element={<LearningHome />} />
             <Route path="/learn/sessions/:sessionId" element={<LearningPlayer />} />
+          </Route>
+          <Route element={<HomeSession key="pack" viewOnly />}>
+            <Route path="/packs/:releaseId/:placeId" element={<PackPlacePage />} />
           </Route>
           <Route element={<HomeSession />}>
             <Route path={paths.stories} element={<StoryWorkshop />} />

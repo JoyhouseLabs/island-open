@@ -1,0 +1,4 @@
+{
+  "id":"solids","title":"立体形状实验室","description":"转动形体，试试从下面看。","minutes":5,"trigger":"anywhere",
+  "steps":[{"id":"turn","kind":"geometry-lab","title":"谁有圆圆的底面？","text":"旋转模型，把底面转向自己。试试高亮底面，再比较圆柱和圆锥的顶端。","geometry":{"mode":"observe"}}]
+}

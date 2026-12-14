@@ -13,7 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import type { Season } from "@island/contracts";
+import type { PackPlace, Season } from "@island/contracts";
 import { useHomeSession } from "../HomeSession";
 import { contentFeed, useIslandConfig } from "../contentStore";
 import { proximity } from "../dialogue/proximity";
@@ -40,13 +40,14 @@ const seasonNames: Record<Season, string> = {
 
 /** A published place: wander, meet its animals, listen to its ambience.
  *  Visits carry no edits — the island stays the only thing you build on. */
-export default function PlacePage() {
+export default function PlacePage({pack, hint}: {pack?:PackPlace; hint?:string}) {
   const { sceneId } = useParams(),
     navigate = useNavigate(),
     { world, quality, avatar, walking, setWalking } = useHomeSession();
-  const [state, setState] = useState<
+  const [loaded, setState] = useState<
     { loading: true } | { loading: false; place: null } | { loading: false; place: NonNullable<Awaited<ReturnType<typeof contentFeed>>["places"][number]> }
   >({ loading: true });
+  const state = pack ? { loading: false as const, place: pack.config } : loaded;
   const [reset, setReset] = useState(0),
     [narrow, setNarrow] = useState(() => window.innerWidth < 700);
   useEffect(() => {
@@ -57,6 +58,7 @@ export default function PlacePage() {
   }, []);
   const islandConfig = useIslandConfig();
   useEffect(() => {
+    if (pack) return;
     let alive = true;
     void contentFeed(islandConfig)
       .then((feed) => {
@@ -70,7 +72,7 @@ export default function PlacePage() {
     return () => {
       alive = false;
     };
-  }, [sceneId, islandConfig.userId, islandConfig.worldId, islandConfig.token]);
+  }, [pack, sceneId, islandConfig.userId, islandConfig.worldId, islandConfig.token]);
   const hour = world.snapshot.environment.hour,
     weather = world.snapshot.environment.weather ?? "sun",
     season = world.snapshot.environment.season,
@@ -104,6 +106,8 @@ export default function PlacePage() {
         {place ? (
           <PlaceVisual
             config={place}
+            homeGate={pack?.homeGate}
+            hint={hint}
             hour={hour}
             season={season}
             weather={weather}
@@ -131,7 +135,7 @@ export default function PlacePage() {
       {place && (
         <section className="welcome room-welcome">
           <div className="eyebrow">
-            <span /> {place.eyebrow}
+            <span /> {pack?.title ?? place.eyebrow}
           </div>
           <h1>{place.name}</h1>
           <p>{place.tagline}</p>

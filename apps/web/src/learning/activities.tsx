@@ -1,3 +1,4 @@
+import {balanceLab} from "./BalanceLab";
 import { lazy, useState, type ComponentType, type ReactNode } from "react";
 import {
   catWorkSchema,
@@ -344,6 +345,7 @@ export const activities = {
   "cat-shapes": catShapes,
   "geometry-lab": geometryLab,
   "model-lab": modelLab,
+  "balance-lab": balanceLab,
 } satisfies { [K in LessonStepKind]: unknown };
 
 /** The model an earlier model-lab step of the lesson left, if any: what a
@@ -380,6 +382,7 @@ export function activityOf(step: LessonViewStep): AnyActivity {
       return erase(catShapes);
     case "geometry-lab":
       return erase(geometryLab);
+    case "balance-lab":return erase(balanceLab);
     case "model-lab":
       return erase(modelLab);
     default: {

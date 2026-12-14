@@ -1,0 +1,42 @@
+.pack-place-dialog {
+  margin: auto;
+  width: min(23rem, 90vw);
+  max-height: 75dvh;
+  border: 0;
+  border-radius: 1.4rem;
+  padding: 1.5rem;
+  background: #fffdf5;
+  color: #254d41;
+  box-shadow: 0 12px 50px #132b2440;
+  overflow-wrap: anywhere;
+}
+.pack-place-dialog::backdrop {
+  background: #153e3959;
+}
+.pack-place-dialog h2 {
+  margin: 0.4rem 0 1rem;
+  font-size: 1.3rem;
+}
+.pack-place-dialog p {
+  line-height: 1.75;
+}
+.pack-place-dialog button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem;
+  border-radius: 0.9rem;
+  border: 0;
+  background: #e3efdf;
+  color: inherit;
+  margin-top: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pack-place-dialog button:disabled {
+  opacity: 0.6;
+}
+.pack-place-dialog > button:last-child {
+  background: #32604e;
+  color: white;
+}

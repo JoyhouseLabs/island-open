@@ -1,0 +1,176 @@
+{
+  "id": "grove",
+  "name": "几何城堡",
+  "tagline": "沿着木梯上桥，去树间小屋看看。",
+  "accent": "#256451",
+  "ground": {
+    "shape": "square",
+    "size": 30,
+    "color": "#accf83"
+  },
+  "sky": {
+    "day": "#c2e6ef",
+    "night": "#162c48",
+    "stars": 500
+  },
+  "space": {
+    "entry": "gate",
+    "structures": [
+      {
+        "id": "steps",
+        "kind": "stairs",
+        "x": -8,
+        "z": -1,
+        "rotation": 1,
+        "rise": 3,
+        "width": 3
+      },
+      {
+        "id": "deck",
+        "kind": "platform",
+        "x": -5,
+        "z": -1,
+        "width": 10,
+        "depth": 3,
+        "top": 3
+      },
+      {
+        "id": "west",
+        "kind": "pillar",
+        "x": -5,
+        "z": 0,
+        "top": 2
+      },
+      {
+        "id": "east",
+        "kind": "pillar",
+        "x": 4,
+        "z": 0,
+        "top": 2
+      },
+      {
+        "id": "loft",
+        "kind": "platform",
+        "x": 5,
+        "z": -2,
+        "width": 5,
+        "depth": 5,
+        "top": 3
+      },
+      {
+        "id": "sw",
+        "kind": "pillar",
+        "x": 5,
+        "z": 2,
+        "top": 2
+      },
+      {
+        "id": "se",
+        "kind": "pillar",
+        "x": 9,
+        "z": 2,
+        "top": 2
+      },
+      {
+        "id": "nw",
+        "kind": "pillar",
+        "x": 5,
+        "z": -2,
+        "top": 2
+      },
+      {
+        "id": "ne",
+        "kind": "pillar",
+        "x": 9,
+        "z": -2,
+        "top": 2
+      },
+      {
+        "id": "front-left",
+        "kind": "pillar",
+        "x": 5,
+        "z": 3,
+        "top": 5
+      },
+      {
+        "id": "front-right",
+        "kind": "pillar",
+        "x": 9,
+        "z": 3,
+        "top": 5
+      },
+      {
+        "id": "roof-left",
+        "kind": "pillar",
+        "x": 5,
+        "z": -3,
+        "top": 5
+      },
+      {
+        "id": "roof-right",
+        "kind": "pillar",
+        "x": 9,
+        "z": -3,
+        "top": 5
+      },
+      {
+        "id": "roof",
+        "kind": "platform",
+        "x": 5,
+        "z": -3,
+        "width": 5,
+        "depth": 7,
+        "top": 6
+      },
+      {
+        "id": "ridge",
+        "kind": "platform",
+        "x": 5,
+        "z": -2,
+        "width": 5,
+        "depth": 5,
+        "top": 7
+      }
+    ],
+    "anchors": [
+      {
+        "id": "gate",
+        "label": "林间入口",
+        "surface": "ground",
+        "x": -3,
+        "z": 5
+      },
+      {
+        "id": "below",
+        "label": "桥下小径",
+        "surface": "ground",
+        "x": 0,
+        "z": 0,
+        "lesson": "shadow"
+      },
+      {
+        "id": "above",
+        "label": "木桥中央",
+        "surface": "deck",
+        "x": 0,
+        "z": 0,
+        "lesson": "solids"
+      },
+      {
+        "id": "room",
+        "label": "小屋一层",
+        "surface": "ground",
+        "x": 7,
+        "z": 0
+      },
+      {
+        "id": "terrace",
+        "label": "小屋二层",
+        "surface": "loft",
+        "x": 7,
+        "z": 0,
+        "lesson": "view"
+      }
+    ]
+  }
+}

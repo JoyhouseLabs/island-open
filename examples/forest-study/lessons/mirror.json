@@ -1,0 +1,11 @@
+{
+  "id": "mirror",
+  "prerequisite": "observe",
+  "title": "给蝴蝶画翅膀",
+  "description": "用对折的小实验画出对称的翅膀。",
+  "minutes": 5,
+  "trigger": "anywhere",
+  "steps": [
+    {"id": "fold", "kind": "reading", "title": "另一半会在哪里？", "text": "把纸对折再打开。在左边用湿颜料画一只翅膀，猜猜合上纸再打开，会看到什么？试试看。"}
+  ]
+}

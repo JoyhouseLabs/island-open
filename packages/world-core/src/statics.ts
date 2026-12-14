@@ -355,3 +355,18 @@ export function walkObstacles(
     }
   return list;
 }
+
+/** Emit the same unit cells for preview drawing and spatial preflight. */
+export function* packStructureCells(s: import("@island/contracts").PackSpace["structures"][number]) {
+  if (s.kind === "platform") {
+    for (let x = s.x; x < s.x + s.width; x++)
+      for (let z = s.z; z < s.z + s.depth; z++) yield { x, y: s.top - 1, z };
+  } else if (s.kind === "pillar") {
+    for (let y = 0; y < s.top; y++) yield { x: s.x, y, z: s.z };
+  } else {
+    const [dx, dz] = ([[0, 1], [1, 0], [0, -1], [-1, 0]] as const)[s.rotation];
+    for (let y = 0; y < s.rise; y++)
+      for (let w = 0; w < s.width; w++)
+        yield { x: s.x + y * dx + w * Math.abs(dz), y, z: s.z + y * dz + w * Math.abs(dx) };
+  }
+}

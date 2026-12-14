@@ -98,6 +98,7 @@ export function PlayerRig({
   avatar,
   entities,
   place,
+  walkSpec,
   onGate,
   world,
   extraObstacles = NO_EXTRA_OBSTACLES,
@@ -112,11 +113,12 @@ export function PlayerRig({
   entities: IslandEntity[];
   /** Present when the scene is a published place (props collide too). */
   place?: PlaceConfig;
+  walkSpec?: ReturnType<typeof specFor>;
   onGate: (dest: "island" | SubSceneId) => void;
 }) {
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
-  const spec = specFor(scene);
+  const spec = walkSpec ?? specFor(scene);
   const obstacles = useMemo<Obstacle[]>(
     () => [
       ...extraObstacles,
@@ -124,7 +126,7 @@ export function PlayerRig({
       ...furnitureObstacles(world?.furniture ?? []),
       ...walkObstacles(
         scene,
-        entities.filter(
+        walkSpec && place ? [] : entities.filter(
           (e) => !world?.entityPlacements?.some((p) => p.entityId === e.id),
         ),
         place,
@@ -134,6 +136,7 @@ export function PlayerRig({
       scene,
       entities,
       place,
+      walkSpec,
       world?.entityPlacements,
       world?.furniture,
       world?.creations,

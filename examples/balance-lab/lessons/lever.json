@@ -1,0 +1,7 @@
+{
+  "id": "lever", "title": "松果跷跷板", "description": "移动松果，找到能让两边平衡的两种方法。", "minutes": 4, "trigger": "anywhere",
+  "steps": [
+    {"id":"first","kind":"balance-lab","title":"远近的秘密","text":"左边有三份松果。改变右边的重量和位置，让横杆保持水平。","balance":{"mass":3,"arm":2}},
+    {"id":"second","kind":"balance-lab","title":"再换个办法","text":"左边的位置变了，试着让两边再次平衡。","balance":{"mass":2,"arm":4}}
+  ]
+}

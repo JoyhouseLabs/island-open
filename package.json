@@ -5,6 +5,7 @@
   "private": true,
   "packageManager": "pnpm@10.24.0",
   "scripts": {
+    "island": "node packages/pack-tools/cli.mjs",
     "build:shared": "pnpm --filter @island/contracts build && pnpm --filter @island/world-core build",
     "build": "pnpm build:shared && pnpm --filter @island/web build",
     "dev": "pnpm build:shared && pnpm --filter @island/web dev",

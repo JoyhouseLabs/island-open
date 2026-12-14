@@ -5,6 +5,7 @@ import { api } from "../api";
 import { useLearner, useAdaptiveLearning } from "./LearningLayout";
 import { readReturn } from "./travel";
 import { seriesOf } from "./series";
+import PackShelf from "./PackShelf";
 import CatPicture from "./CatPicture";
 export default function LearningHome() {
   const adaptiveLearning = useAdaptiveLearning();
@@ -70,13 +71,16 @@ export default function LearningHome() {
             <h2>{active.lesson.title}</h2>
             <p>
               {active.completedSteps.length} / {active.lesson.steps.length}{" "}
-              个活动 · 进度已保存在云端
+              个活动 · 进度已保存在本站
             </p>
           </div>
           <Link className="learn-primary" to={`/learn/sessions/${active.id}`}>
             {active.status === "completed" ? "查看作品与纪念章" : "继续学习 →"}
           </Link>
         </section>
+      )}
+      {data && !lessonId && user.provider !== "guest" && (
+        <PackShelf key={user.id} sessions={data.sessions} reload={load} start={start} busy={busy} />
       )}
       {!lessonId &&
         // Every series its lessons belong to, each read from its lessons.
@@ -107,7 +111,7 @@ export default function LearningHome() {
       <h2>{lessonId ? "课程邀请" : "可以探索的活动"}</h2>
       <div className="learn-grid">
         {data?.lessons
-          .filter((x) => !lessonId || x.lesson.id === lessonId)
+          .filter((x) => lessonId ? x.lesson.id === lessonId : !x.fromPack)
           .sort(
             (a, b) =>
               (a.lesson.series?.order ?? 99) - (b.lesson.series?.order ?? 99),

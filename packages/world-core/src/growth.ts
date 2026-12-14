@@ -93,6 +93,7 @@ export const rewards = {
     story: "跟着向导，把一本书读到了最后一页。",
     icon: "bookmark",
   },
+  "badge-map": {id:"badge-map",title:"探索足迹",kind:"badge",story:"完成了一张学习地图里的全部课程。",icon:"bookmark"},
 } as const satisfies Record<string, RewardDef>;
 
 export type RewardId = keyof typeof rewards;
@@ -129,7 +130,7 @@ export type TaskDef = {
  * creation standing on the island, a book read to its last page — beside the
  * study events. The browser may not report them.
  */
-export const serverEvents: readonly string[] = ["creation.placed", "book.finished"];
+export const serverEvents: readonly string[] = ["creation.placed", "book.finished", "study.pack"];
 export const isServerEvent = (type: string) =>
   type.startsWith("study.") || serverEvents.includes(type);
 
@@ -155,6 +156,7 @@ export const starterTasks: readonly TaskDef[] = [
   { id: "qianziwen-125", title: "千字文 · 接对一百二十五句", story: "跟着伙伴从头读《千字文》，接对一百二十五句。", goal: { kind: "course", course: "qianziwen", step: 125 }, rewards: ["qianziwen-125"] },
   { id: "qianziwen-end", title: "千字文 · 通读", story: "把《千字文》从头读到最后一句：连着接对二百四十九句。", goal: { kind: "course", course: "qianziwen", step: 249 }, rewards: ["qianziwen-end", "badge-qianziwen"] },
   { id: "first-lamp", title: "第一盏灯", story: "做一件作品，摆到自己的主岛上。", goal: { kind: "flag", event: "creation.placed" }, rewards: ["first-lamp", "badge-first-lamp"] },
+  { id:"map-explorer",title:"走完一张学习地图",story:"完成同一张地图里的全部课程。",goal:{kind:"flag",event:"study.pack"},rewards:["badge-map"] },
   { id: "book-friend", title: "书屋常客", story: "跟着向导，把一本书读到最后一页。", goal: { kind: "flag", event: "book.finished" }, rewards: ["book-friend", "badge-book"] },
 ];
 

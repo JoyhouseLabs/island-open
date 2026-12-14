@@ -1,3 +1,4 @@
+import {balanceActivity} from "./activity-sdk.js";
 import {
   geometryTaskSchema,
   geometryWorkSchema,
@@ -39,6 +40,7 @@ export const lessonStepSchema = z.discriminatedUnion("kind", [
       correctIndex: z.number().int().min(0).max(5),
     })
     .strict(),
+  z.strictObject({...base,kind:z.literal(balanceActivity.kind),balance:balanceActivity.task}),
   z.object({ ...base, kind: z.literal("cat-shapes") }).strict(),
   z
     .object({
@@ -116,6 +118,7 @@ export const lessonStepKinds = [
   "cat-shapes",
   "geometry-lab",
   "model-lab",
+  balanceActivity.kind,
 ] as const satisfies readonly LessonStepKind[];
 /** The steps of one kind. */
 export type LessonStepOf<K extends LessonStepKind> = Extract<
@@ -126,6 +129,24 @@ export type LearnerStep =
   | Exclude<LessonStep, { kind: "choice" }>
   | Omit<Extract<LessonStep, { kind: "choice" }>, "correctIndex">;
 export type LessonView = Omit<Lesson, "steps"> & { steps: LearnerStep[] };
+/** Used by the site and the offline author preview. */
+export function learnerView(lesson: Lesson): LessonView {
+  return {
+    ...lesson,
+    steps: lesson.steps.map((s) =>
+      s.kind === "choice"
+        ? {
+            id: s.id,
+            kind: s.kind,
+            title: s.title,
+            text: s.text,
+            options: s.options,
+          }
+        : s,
+    ),
+  };
+}
+
 export const learningReturnSchema = z
   .object({
     worldId: z.string().uuid().nullable().default(null),
@@ -143,7 +164,16 @@ export const learningReturnSchema = z
   .strict();
 export type LearningReturn = z.infer<typeof learningReturnSchema>;
 export const startLearningSchema = z
-  .object({ returnContext: learningReturnSchema })
+  .object({
+    returnContext: learningReturnSchema,
+    packOrigin: z
+      .strictObject({
+        releaseId: z.string().uuid(),
+        placeId: contentId,
+        anchorId: contentId.optional(),
+      })
+      .optional(),
+  })
   .strict();
 export const catWorkSchema = z
   .object({
@@ -157,6 +187,7 @@ export const learningResponseSchema = z.union([
   z.boolean(),
   z.number().int().min(0).max(5),
   catWorkSchema,
+  balanceActivity.work,
   geometryWorkSchema,
   modelWorkSchema,
 ]);
@@ -185,8 +216,21 @@ export type LearningSession = {
   updatedAt: string;
   completedAt: string | null;
   badge: string | null;
+  guideHint?: string;
+  packReturn?: {
+    releaseId: string;
+    placeId: string;
+    name: string;
+    anchorId?: string;
+  };
+  fromPack?: boolean;
 };
 export type LearningCatalog = {
-  lessons: Array<{ lesson: LessonView; version: number; locked: boolean }>;
+  lessons: Array<{
+    lesson: LessonView;
+    version: number;
+    locked: boolean;
+    fromPack?: boolean;
+  }>;
   sessions: LearningSession[];
 };

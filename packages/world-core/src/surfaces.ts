@@ -167,3 +167,14 @@ export function blockTop(block: BlockValue, x:number, z:number) {
   }
   return 0;
 }
+
+// Static pack templates reuse the same unit solids and stair rotations as building.
+export const packSurfaces = {
+  platform: { walkable: true, anchor: true, material: "island:wood" },
+  stairs: { walkable: true, anchor: false, material: "island:wood" },
+  pillar: { walkable: false, anchor: false, material: "island:stone" },
+} satisfies Record<import("@island/contracts").PackSpace["structures"][number]["kind"], {
+  walkable: boolean;
+  anchor: boolean;
+  material: BlockValue["definitionId"];
+}>;

@@ -1,0 +1,13 @@
+{
+  "name": "@island/pack-tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { "./archive": "./archive.mjs" },
+  "bin": { "island": "./cli.mjs" },
+  "dependencies": {
+    "@island/contracts": "workspace:*",
+    "@island/world-core": "workspace:*",
+    "fflate": "0.8.3"
+  }
+}

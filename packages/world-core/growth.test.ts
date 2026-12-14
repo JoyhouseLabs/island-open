@@ -106,6 +106,11 @@ test("the registry is whole: ids are unique, and every reward is granted by a ta
   expect(new Set(Object.keys(rewards)).size).toBe(Object.keys(rewards).length);
   for (const t of starterTasks) {
     // A task's stars are its own reward, under its own id, so `done` still says what was granted.
+    if(t.id==="map-explorer"){
+      expect(t.goal.kind).toBe("flag");
+      expect(t.rewards).toEqual(["badge-map"]);
+      continue;
+    }
     const own = rewards[t.id as keyof typeof rewards];
     expect(own?.kind, t.id).toBe("stars");
     expect(t.rewards[0], t.id).toBe(t.id);
@@ -121,6 +126,7 @@ test("the registry is whole: ids are unique, and every reward is granted by a ta
     "badge-fighter",
     "badge-first-lamp",
     "badge-book",
+    "badge-map",
   ]);
 });
 

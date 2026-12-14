@@ -1,0 +1,286 @@
+.space-demo {
+  font:
+    15px/1.55 system-ui,
+    sans-serif;
+  min-height: 100dvh;
+  color: #203f38;
+  background: #f6f5eb;
+  overflow-wrap: anywhere;
+}
+.space-demo * {
+  box-sizing: border-box;
+}
+.space-demo button,
+.return-space {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.space-demo button:disabled {
+  cursor: default;
+}
+.space-demo button:hover:enabled,
+.return-space:hover {
+  filter: brightness(0.92);
+}
+.space-demo header,
+.space-demo header strong,
+.space-demo small,
+.space-location,
+.space-demo nav span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.space-demo header {
+  padding: 0 4%;
+  height: 68px;
+  border-bottom: 1px solid #d9dfce;
+  gap: 16px;
+}
+.space-demo header strong {
+  font-size: 18px;
+}
+.space-demo header span {
+  font-size: 13px;
+  background: #e4ecd5;
+  padding: 4px 12px;
+  border-radius: 24px;
+}
+.space-demo header button,
+.return-space {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 9px 13px;
+  border: 1px solid #cdd9c8;
+  border-radius: 30px;
+  background: #fffef8;
+}
+.space-demo main {
+  margin: auto;
+  max-width: 1620px;
+  padding: clamp(18px, 3vw, 46px) 4%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 25vw, 355px);
+  gap: clamp(22px, 3vw, 46px);
+}
+.space-stage {
+  position: relative;
+  border-radius: 26px;
+  overflow: hidden;
+  min-height: clamp(520px, 77dvh, 880px);
+  background: #c2e6ef;
+}
+.space-stage > div:first-child {
+  position: absolute !important;
+  inset: 0;
+}
+.space-location,
+.space-tip,
+.space-demo .space-camera {
+  position: absolute;
+  top: 18px;
+  background: #fffef5ef;
+  padding: 10px 15px;
+  left: 18px;
+  border-radius: 26px;
+  box-shadow: 0 2px 12px #294c4014;
+  font-weight: 600;
+}
+.space-location,
+.space-tip {
+  pointer-events: none;
+}
+.space-location span {
+  border-left: 1px solid #bfc8b7;
+  padding-left: 10px;
+  color: #517568;
+  font-size: 13px;
+}
+.space-demo .space-camera {
+  right: 18px;
+  left: auto;
+  width: 42px;
+  height: 42px;
+}
+.space-tip {
+  top: auto;
+  bottom: 17px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  white-space: nowrap;
+  color: #fff;
+  background: #17392dcb;
+  font-weight: 400;
+}
+.space-demo aside {
+  min-width: 0;
+  align-self: center;
+}
+.space-demo small {
+  font-size: 13px;
+  font-weight: 650;
+  color: #507966;
+}
+.space-demo h1 {
+  margin: 8px 0 4px;
+  font-size: clamp(24px, 2.1vw, 34px);
+  line-height: 1.4;
+}
+.space-demo p {
+  margin: 0;
+  color: #587368;
+  font-size: 14px;
+}
+.space-demo nav {
+  margin: 24px 0;
+  display: grid;
+  gap: 5px;
+}
+.space-demo nav button {
+  padding: 11px 13px;
+  background: #fffef8;
+  border-radius: 15px;
+  border: 1px solid #e4e5d9;
+  justify-content: start;
+  font-weight: 600;
+  text-align: left;
+}
+.space-demo nav button[aria-current],
+.space-demo nav button[data-target] {
+  background: #dfebd6;
+  border-color: #7da88a;
+}
+.space-demo nav b {
+  background: #e8f0e4;
+  color: #316349;
+  border-radius: 50%;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+}
+.space-demo nav button[aria-current] b {
+  background: #23614d;
+  color: white;
+}
+.space-demo nav span {
+  font-size: 13px;
+  margin-left: auto;
+  color: #647e70;
+  font-weight: 450;
+  white-space: nowrap;
+  gap: 5px;
+}
+.space-guide {
+  border-top: 1px solid #d5ddcf;
+  padding: 18px 0;
+  min-height: 106px;
+}
+.space-guide p {
+  margin-top: 6px;
+  color: #345547;
+}
+.space-demo .space-primary {
+  padding: 14px 16px;
+  color: #fff;
+  font-weight: 650;
+  font-size: 16px;
+  background: #20654e;
+  border-radius: 16px;
+  width: 100%;
+}
+.space-end {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+}
+.space-end .space-primary {
+  width: auto;
+}
+@media (max-width: 850px) {
+  .space-demo main {
+    grid-template-columns: 100%;
+    gap: 16px;
+    padding: 12px 4% 22px;
+  }
+  .space-demo header {
+    height: 55px;
+    gap: 8px;
+  }
+  .space-demo header strong {
+    font-size: 15px;
+  }
+  .space-demo header button,
+  .space-demo header span,
+  .return-space {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .space-stage {
+    min-height: clamp(255px, 72vw, 435px);
+    border-radius: 18px;
+  }
+  .space-location,
+  .space-demo .space-camera {
+    top: 10px;
+    font-size: 13px;
+  }
+  .space-location {
+    left: 10px;
+    padding: 7px 10px;
+  }
+  .space-demo .space-camera {
+    right: 10px;
+    height: 34px;
+    width: 34px;
+  }
+  .space-tip {
+    font-size: 11px;
+    padding: 6px 10px;
+    bottom: 10px;
+  }
+  .space-demo nav {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 12px 0;
+  }
+  .space-demo nav button {
+    font-size: 14px;
+    padding: 8px;
+    gap: 6px;
+    flex: auto;
+    justify-content: center;
+  }
+  .space-demo nav b {
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+  }
+  .space-demo nav span {
+    margin: 0;
+    font-size: 11px;
+  }
+  .space-demo nav button > svg,
+  .space-demo nav span svg {
+    display: none;
+  }
+  .space-guide {
+    padding: 10px 0;
+    min-height: auto;
+  }
+  .space-demo h1 {
+    margin: 4px 0;
+  }
+}

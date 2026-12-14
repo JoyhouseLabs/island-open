@@ -547,3 +547,6 @@
     flex: 1 1 42%;
   }
 }
+
+.learn-pack { overflow-wrap: anywhere; }
+.learn-pack button { margin: 4px 8px 4px 0; }

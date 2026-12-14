@@ -1,0 +1,4 @@
+{
+  "id":"height","title":"量一量层高","description":"用小方块当尺子。","minutes":2,"trigger":"anywhere",
+  "steps":[{"id":"count","kind":"choice","title":"站在一层往上数","text":"柱子高两格，柱子上的地板厚一格。从脚下到二层地板表面有几格高？","options":["两格","三格","四格"],"correctIndex":1}]
+}

@@ -570,3 +570,5 @@ export * from "./starlight-play.js";
 export * from "./birds.js";
 export { ridingStyles, ridingSpace, type RidingStyle } from "./companions.js";
 export * from "./block-selection.js";
+export * from "./pack-space.js";
+export * from "./flat-place.js";

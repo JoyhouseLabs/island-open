@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1, "id": "island/balance-lab", "version": "1.0.0",
+  "title": "松果跷跷板", "author": "Island 示例", "license": "本机创作示例，重新发布前核对授权",
+  "requires": ["lessons@1", "balance-lab@1"], "lessons": ["lever"]
+}

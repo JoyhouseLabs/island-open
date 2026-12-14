@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "island/forest-study",
+  "version": "1.0.0",
+  "title": "林间观察站",
+  "author": "Island 示例",
+  "license": "本地创作示例，重新发布前请核对授权",
+  "requires": ["lessons@1", "places@1"],
+  "lessons": ["observe", "mirror"],
+  "map": {
+    "entry": "trail",
+    "scenes": [
+      {"id": "trail", "exits": ["pond", "island"], "lessons": ["observe"]},
+      {"id": "pond", "exits": ["trail"], "lessons": ["mirror"]}
+    ]
+  },
+  "hints": [
+    {"lesson": "observe", "fallback": "把叶柄朝下，沿着中间那条叶脉看一看。", "optionalAI": "guide@1"}
+  ]
+}

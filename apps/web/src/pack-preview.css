@@ -1,0 +1,151 @@
+body {
+  margin: 0;
+}
+.pack-preview {
+  overflow-wrap: anywhere;
+}
+.pack-preview header,
+.pack-preview strong,
+.pack-preview .learn-eyebrow,
+.pack-preview .learn-actions button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pack-preview header {
+  padding: 16px max(5%, calc((100% - 1120px) / 2));
+  border-bottom: 1px solid #d9e2d6;
+  gap: 18px;
+}
+.pack-preview header span {
+  background: #dfebce;
+  border-radius: 20px;
+  padding: 4px 13px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.pack-preview header small {
+  margin-left: auto;
+}
+.pack-preview main {
+  width: min(90%, 1120px);
+  margin: 36px auto;
+  display: grid;
+  grid-template-columns: minmax(200px, 26%) minmax(0, 1fr);
+  gap: 4%;
+  align-items: start;
+}
+.pack-preview h2 {
+  margin: 8px 0;
+}
+.pack-preview small,
+.pack-preview aside p {
+  color: #58715f;
+  font-size: 14px;
+}
+.pack-preview select {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  background: #fffdf5;
+  border: 1px solid #becdbf;
+  color: inherit;
+  font: inherit;
+  border-radius: 12px;
+}
+.pack-preview nav {
+  display: grid;
+  gap: 6px;
+  margin: 22px 0;
+}
+.pack-preview nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 9px;
+  border: none;
+  background: transparent;
+}
+.pack-preview nav span {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  background: #fffdf5;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 14px;
+}
+.pack-preview nav button[aria-current] {
+  background: #dde9d2;
+  font-weight: bold;
+}
+.pack-preview nav button[aria-current] span,
+.pack-preview .learn-primary {
+  background: #285847;
+  color: white;
+}
+.pack-preview .guide {
+  border-top: 1px solid #d9e2d6;
+  padding-top: 10px;
+}
+.pack-preview .learn-activity {
+  min-width: 0;
+  box-shadow: 0 10px 35px #364b3310;
+}
+.pack-preview .learn-activity h1 {
+  font-size: clamp(25px, 3vw, 36px);
+  margin: 12px 0;
+}
+.pack-preview .learn-cat {
+  max-width: 240px;
+}
+.pack-preview .learn-primary {
+  margin-left: auto;
+}
+.pack-preview button:hover {
+  filter: brightness(0.94);
+}
+@media (max-width: 700px) {
+  .pack-preview header {
+    gap: 9px;
+    padding: 12px;
+  }
+  .pack-preview header small {
+    font-size: 11px;
+  }
+  .pack-preview main {
+    grid-template-columns: 100%;
+    margin: 16px auto;
+    gap: 18px;
+  }
+  .pack-preview aside {
+    min-width: 0;
+  }
+  .pack-preview aside p {
+    margin: 6px 0;
+  }
+  .pack-preview nav {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 10px 0;
+    gap: 2px;
+  }
+  .pack-preview nav button {
+    max-width: 100%;
+    font-size: 13px;
+    padding: 6px;
+    gap: 6px;
+  }
+  .pack-preview .guide {
+    padding: 0;
+  }
+  .pack-preview .learn-activity {
+    padding: 18px;
+  }
+  .pack-preview .learn-actions button {
+    padding: 10px;
+    font-size: 14px;
+  }
+}

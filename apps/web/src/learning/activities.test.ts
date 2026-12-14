@@ -13,6 +13,7 @@ const steps = {
     kind: "geometry-lab",
     geometry: { mode: "observe" },
   },
+  "balance-lab":{...base,kind:"balance-lab",balance:{mass:3,arm:2}},
   "model-lab": { ...base, kind: "model-lab", model: { mode: "train" } },
 } satisfies { [K in LessonStepKind]: Extract<LessonViewStep, { kind: K }> };
 

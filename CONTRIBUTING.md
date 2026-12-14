@@ -3,6 +3,10 @@
 
 感谢你愿意让这座岛变得更好。
 
+从零开始可先构建共享包，运行 `pnpm island world`，逐站核对任务、练习与回程后导出。第一次改已有地图可以在构建共享包后运行 `pnpm island edit examples/geometry-kingdom`。打开「许愿生成」用模板试做木桥，检查题目和路线，试玩、采纳并导出。作为子模块时在外层根目录运行并在示例路径前加 `open/`。增加受审查的互动能力见[活动 SDK 与杠杆示例](packages/pack-tools/ACTIVITY-SDK.md)。
+
+只想用已有活动编写新课，可以从[本机制作课程包](packages/pack-tools/README.md)开始。小猫模板适合单课，[林间观察站](examples/forest-study/)展示了两处场景如何连接。要做多层地图，可复制[木桥上的几何课](examples/bridge-lab/)，按[楼梯与平台指南](packages/pack-tools/README.md#用楼梯把两层课连起来)编辑 JSON、校验通路和试玩。跨场景多层地图参考[几何王国](examples/geometry-kingdom/)。单课包、格式 1 和格式 2 地图包可交给支持对应能力的站点管理员审核。多层地图要求站点和客户端支持 `surfaces@1`。包内含答案，分发前请核对授权。增加全新的互动类型仍按下文的代码贡献流程进行。
+
 这个仓库是什么
 --------------
 

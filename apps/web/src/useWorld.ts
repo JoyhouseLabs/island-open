@@ -98,7 +98,7 @@ export type SceneScope = {
   scene: SubSceneId;
   label: string;
 };
-export function useWorld(scope?: SceneScope) {
+export function useWorld(scope?: SceneScope, viewOnly = false) {
   const [snapshot, setSnapshot] = useState<WorldSnapshot>(() =>
     scope ? subScenes[scope.scene].create(scope.seed) : createWorld(),
   );
@@ -137,6 +137,7 @@ export function useWorld(scope?: SceneScope) {
       u: User | null,
       dirty: boolean,
     ) => {
+      if (viewOnly) return;
       try {
         await writeDraft(key(u, r), {
           snapshot: w,
@@ -149,7 +150,7 @@ export function useWorld(scope?: SceneScope) {
         notify("浏览器无法保存本地草稿，请尽快同步或导出。");
       }
     },
-    [notify],
+    [notify, viewOnly],
   );
   const acquire = useCallback(async (r: WorldRecord, takeover = false) => {
     const l = await api<Lease>(`/worlds/${r.id}/lease`, {
@@ -304,21 +305,31 @@ export function useWorld(scope?: SceneScope) {
         const worlds = await api<WorldRecord[]>("/worlds");
         if (cancelled) return;
         setUser(u);
-        const r =
+        const existing =
           worlds.find(
             (w) =>
               w.id ===
                 new URLSearchParams(window.location.search).get("world") &&
               worldSchema.safeParse(w.snapshot).success,
           ) ??
-          worlds.find((w) => worldSchema.safeParse(w.snapshot).success) ??
-          (await api<WorldRecord>("/worlds", {
+          worlds.find((w) => worldSchema.safeParse(w.snapshot).success);
+        // A learning device can use a home's environment and companions
+        // without creating a world, restoring a draft or claiming its lease.
+        if (viewOnly) {
+          if (existing) {
+            setRecord(existing);
+            setSnapshot(existing.snapshot);
+            setStatus("synced");
+          }
+          return;
+        }
+        const r = existing ?? (await api<WorldRecord>("/worlds", {
             method: "POST",
             body: JSON.stringify({}),
           }));
         if (!cancelled) await openWorld(u, r);
       } catch (e) {
-        if (cancelled) return;
+        if (cancelled || viewOnly) return;
         if (!(e instanceof RequestError && e.status === 401))
           notify("未连接到服务器，当前为本地体验。");
         try {
@@ -335,6 +346,7 @@ export function useWorld(scope?: SceneScope) {
     };
   }, [
     openWorld,
+    viewOnly,
     notify,
     scope?.parentId,
     scope?.seed,
@@ -344,6 +356,7 @@ export function useWorld(scope?: SceneScope) {
   ]);
   const edit = useCallback(
     (update: (w: WorldSnapshot) => WorldSnapshot) => {
+      if (viewOnly) return false;
       const c = current.current;
       if (unsupportedRaw.current) {
         notify("请更新客户端后再编辑这个房间。");
@@ -365,7 +378,7 @@ export function useWorld(scope?: SceneScope) {
       void persist(next, c.record, c.user, true);
       return true;
     },
-    [persist, notify],
+    [persist, notify, viewOnly],
   );
   const rebaseDraft = useCallback(async () => {
     const c = current.current;
@@ -413,6 +426,7 @@ export function useWorld(scope?: SceneScope) {
     return true;
   }, [persist]);
   const save = useCallback(async () => {
+    if (viewOnly) return;
     const c = current.current;
     if (!c.user || !c.record) {
       notify("本地草稿已保留。登录后可保存到服务器。");
@@ -532,7 +546,7 @@ export function useWorld(scope?: SceneScope) {
     } finally {
       saving.current = false;
     }
-  }, [acquire, notify, persist, rebaseDraft]);
+  }, [acquire, notify, persist, rebaseDraft, viewOnly]);
   // Browser back/forward can leave a scene before its debounce timer fires.
   // The draft was already persisted; also try to finish the cloud save.
   useEffect(
@@ -555,7 +569,7 @@ export function useWorld(scope?: SceneScope) {
     return () => clearTimeout(timer);
   }, [snapshot, status, save]);
   useEffect(() => {
-    if (!user || !record) return;
+    if (viewOnly || !user || !record) return;
     const timer = setInterval(() => {
       if (current.current.status === "conflict" || saving.current) return;
       void acquire(record).catch(() => {
@@ -563,8 +577,9 @@ export function useWorld(scope?: SceneScope) {
       });
     }, 30000);
     return () => clearInterval(timer);
-  }, [user, record?.id, acquire]);
+  }, [viewOnly, user, record?.id, acquire]);
   useEffect(() => {
+    if (viewOnly) return;
     const onOnline = () => {
       if (current.current.status === "offline") setStatus("dirty");
     };
@@ -580,7 +595,7 @@ export function useWorld(scope?: SceneScope) {
       window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onHidden);
     };
-  }, [persist]);
+  }, [persist, viewOnly]);
   /** Bring this browser's island over to a session the server has just
    *  issued: the account's own island opens if it has one, and otherwise the
    *  island on screen, with everything done on it so far, becomes its first. */

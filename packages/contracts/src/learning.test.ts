@@ -20,6 +20,7 @@ const samples = {
   },
   "cat-shapes": { ...base, kind: "cat-shapes" },
   "geometry-lab": { ...base, kind: "geometry-lab", geometry: { mode: "observe" } },
+  "balance-lab": { ...base, kind:"balance-lab",balance:{mass:2,arm:3} },
   "model-lab": { ...base, kind: "model-lab", model: { mode: "train" } },
 } satisfies { [K in LessonStepKind]: LessonStepOf<K> };
 
